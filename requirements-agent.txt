@@ -1,0 +1,2 @@
+-r requirements-worker.txt
+mcp==2.4.0

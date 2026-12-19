@@ -5,7 +5,6 @@ import getpass
 import json
 import os
 import sys
-import tempfile
 import time
 from importlib.util import find_spec
 from pathlib import Path
@@ -17,7 +16,7 @@ from . import __version__
 from .client import Client, Rejected, export
 from .contracts import Id, Job, Result, Strict, Submission, plan, uid
 from .controller import create_app
-from .local import local_queue
+from .local import calculate
 from .worker import work
 
 
@@ -97,13 +96,10 @@ def collect(api: Client, id: str, dest: Path | None):
 
 
 def demo(job: Job, dest: Path | None):
-    with tempfile.TemporaryDirectory() as tmp:
-        base = Path(tmp)
-        with local_queue(base / "queue.sqlite") as (op, node):
-            submission = Submission(job=job)
-            op.request("/jobs", submission)
-            work(node, base / "worker", "demo", True)
-            collect(op, submission.id, dest)
+    job_id, result = calculate(job)
+    path = dest or Path("results") / job_id
+    export(result, path)
+    show({"id": job_id, "output": str(path.resolve()), "files": list(result.files)})
 
 
 def main():

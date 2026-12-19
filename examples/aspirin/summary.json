@@ -1,0 +1,72 @@
+{
+  "job": {
+    "version": "screen-v1",
+    "smiles": "CC(=O)Oc1ccccc1C(=O)O",
+    "samples": 64,
+    "seed": 1729
+  },
+  "name": "aspirin",
+  "canonical_smiles": "CC(=O)Oc1ccccc1C(=O)O",
+  "formula": "C9H8O4",
+  "charge": 0,
+  "assumed_multiplicity": 1,
+  "embedded": 64,
+  "converged": 64,
+  "method": "ETKDGv3 / MMFF94s",
+  "max_iters": 1000,
+  "rmsd_excluding_carbon_h_angstrom": 0.3,
+  "hydroxyl_flip_sites": 1,
+  "rdkit": "2026.09.3",
+  "python": "3.14.6",
+  "molrelay": "0.1.0",
+  "candidates": [
+    {
+      "rank": 1,
+      "id": 28,
+      "energy_kcal_mol": 18.90976897784682,
+      "delta_kcal_mol": 0.0
+    },
+    {
+      "rank": 2,
+      "id": 18,
+      "energy_kcal_mol": 18.909768978919967,
+      "delta_kcal_mol": 1.0731469046731945e-09
+    },
+    {
+      "rank": 3,
+      "id": 2,
+      "energy_kcal_mol": 20.83314517197527,
+      "delta_kcal_mol": 1.9233761941284513
+    },
+    {
+      "rank": 4,
+      "id": 26,
+      "energy_kcal_mol": 20.833145172553323,
+      "delta_kcal_mol": 1.9233761947065027
+    },
+    {
+      "rank": 5,
+      "id": 45,
+      "energy_kcal_mol": 24.48264565401834,
+      "delta_kcal_mol": 5.572876676171521
+    },
+    {
+      "rank": 6,
+      "id": 61,
+      "energy_kcal_mol": 24.482645654492607,
+      "delta_kcal_mol": 5.572876676645787
+    },
+    {
+      "rank": 7,
+      "id": 43,
+      "energy_kcal_mol": 28.80700664615263,
+      "delta_kcal_mol": 9.89723766830581
+    },
+    {
+      "rank": 8,
+      "id": 5,
+      "energy_kcal_mol": 28.807006649097843,
+      "delta_kcal_mol": 9.897237671251023
+    }
+  ]
+}

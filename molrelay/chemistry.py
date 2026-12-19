@@ -146,15 +146,21 @@ def screen(job: Job) -> Result:
         "molrelay": __version__,
         "candidates": rows,
     }
+    tied = [str(row["id"]) for row in rows if row["delta_kcal_mol"] < 0.0001]
+    ranking = (
+        f"按 0.0001 kcal/mol 的报告精度，构象 {'、'.join(tied)} 并列最低，"
+        if len(tied) > 1
+        else f"本次采样中，构象 {selected[0]} 排名第一，"
+    )
     report = [
         f"# {name.capitalize()} · {formula} 构象筛选",
         "",
         (
-            f"本次采样中，构象 {selected[0]} 的 MMFF94s 能量最低，为 {ranked[0][0]:.4f} kcal/mol。"
+            f"{ranking}MMFF94s 能量为 {ranked[0][0]:.4f} kcal/mol。"
             "该值只用于同一分子、同一模型下的比较，不能据此认定全局最低构象或热力学优势。"
         ),
         "",
-        f"中性分子，按单重态准备输入。SMILES 为 {chr(96)}{canonical}{chr(96)}。",
+        f"中性分子，按单重态准备输入。SMILES 为 `{canonical}`。",
         "",
         (
             f"RDKit {rdBase.rdkitVersion} · ETKDGv3 · 随机种子 {job.seed}。请求 {job.samples} 个初始构象，"

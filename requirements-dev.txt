@@ -1,3 +1,3 @@
--r requirements-worker.txt
+-r requirements-agent.txt
 mypy==2.5.0
 ruff==0.17.8

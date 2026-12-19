@@ -69,9 +69,9 @@ def execute(api: Client, ticket: Ticket, folder: Path, timeout: float = 300) -> 
 
 def cycle(api: Client, root: Path, worker: str) -> str | None:
     pending = root / "pending.json"
+    if shutil.disk_usage(root).free < 100_000_000 and not pending.exists():
+        raise RuntimeError("Less than 100 MB available. Pausing claims.")
     if not pending.exists():
-        if shutil.disk_usage(root).free < 100_000_000:
-            raise RuntimeError("Less than 100 MB available. Pausing claims.")
         save(pending, Claim(worker=worker, attempt=uid()))
     claim = Claim.model_validate_json(pending.read_bytes())
     folder = root / claim.attempt

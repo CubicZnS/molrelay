@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+VENV="${MOLRELAY_VENV:-$HOME/Library/Application Support/MolRelay/venv}"
+exec "$VENV/bin/python" -m molrelay.agent

@@ -2,6 +2,7 @@
 
 import secrets
 import socket
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -10,7 +11,9 @@ from pathlib import Path
 import uvicorn
 
 from .client import Client
+from .contracts import Job, Result, Submission
 from .controller import create_app
+from .worker import work
 
 
 @contextmanager
@@ -35,3 +38,15 @@ def local_queue(db: Path):
         finally:
             server.should_exit = True
             thread.join(10)
+
+
+def calculate(job: Job) -> tuple[str, Result]:
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        with local_queue(base / "queue.sqlite") as (op, node):
+            submission = Submission(job=job)
+            op.request("/jobs", submission)
+            work(node, base / "worker", "demo", True)
+            return submission.id, Result.model_validate(
+                op.request(f"/jobs/{submission.id}/result")
+            )
