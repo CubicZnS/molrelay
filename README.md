@@ -1,13 +1,65 @@
 # MolRelay
 
-Personal computational chemistry queue for a laptop, Mac mini and Windows workstation.
+[中文上手与三机部署](docs/Deployment.md) · [Acceptance](docs/Acceptance.md) · [Research notes](docs/Research.md) · [Aspirin example](examples/aspirin/report.md) · [CI](https://github.com/CubicZnS/molrelay/actions)
+
+Run a real conformer screen from a short request. Use one computer or let a Windows workstation pull jobs from a Mac mini. An optional local MCP server exposes two bounded tools.
+
+## Try it
+
+Use 64-bit CPython 3.12 on Windows with the Python launcher, or Python 3.12–3.14 on Apple Silicon. The first setup needs access to PyPI. No API subscription or Gaussian license is required for screening.
+
+```sh
+git clone https://github.com/CubicZnS/molrelay.git
+cd molrelay
+```
+
+- **Windows** · Double-click `scripts\demo.cmd`. It installs the worker dependencies in a local virtual environment and runs aspirin through a temporary controller. For a failed installation, run `scripts\setup.cmd` in Command Prompt and retry.
+- **Mac** · Open `Start.command` or run the following from the project directory.
+
+```sh
+./scripts/setup.sh
+./scripts/molrelay plan "帮我算一下阿司匹林分子的最佳构象"
+./scripts/molrelay demo "帮我算一下阿司匹林分子的最佳构象"
+./scripts/molrelay demo --smiles "CCCO" --samples 32
+```
+
+Each demo creates a fresh folder under `results/`. See the [sample](examples/aspirin) for the ranked SDF, report, JSON, SHA-256 manifest and a Gaussian input draft. A local demo uses the same HTTP contract as the private queue. It discards its temporary queue after export.
+
+## What works
+
+| Component | Scope |
+| --- | --- |
+| Laptop | Plan, submit, wait, fetch, list, inspect nodes and cancel. The offline grammar recognizes aspirin, caffeine, ethanol and n-butane in English or Chinese. |
+| Mac mini | SQLite-backed controller on IPv4 loopback with separate operator and worker roles. Use Tailscale Serve for private HTTPS. |
+| Windows | Logged-in foreground worker, isolated RDKit child, bounded runtime, heartbeat, disk journal and upload recovery. |
+| Agent | Optional MCP over local stdio. The host model interprets open-ended questions. Tools only resolve known requests and screen supplied SMILES locally. |
+| Gaussian | Local water input, experimental launch harness and output checks. Remote Gaussian execution stays disabled pending workstation validation. |
+
+**Limits** · One trusted operator and trusted workers. No unattended restart, general chat server, public endpoint, docking or checkpoint transfer. Screens are restricted to supported neutral, closed-shell single fragments with 2–40 heavy atoms, defined stereochemistry and available MMFF parameters. Isotope effects, protonation searches, solvent, entropy and quantum energies are outside this model. Use the output as candidates for independent verification.
+
+## Project map
+
+| Path | Purpose |
+| --- | --- |
+| [PRD.md](PRD.md) / [Tech-Spec.md](Tech-Spec.md) | Scope, three milestones and protocol |
+| [molrelay/contracts.py](molrelay/contracts.py) | Shared strict models, request grammar, artifact verification |
+| [controller.py](molrelay/controller.py) / [client.py](molrelay/client.py) | Queue transactions, access control, HTTP client, export |
+| [worker.py](molrelay/worker.py) / [chemistry.py](molrelay/chemistry.py) | Claims, progress, persistence and chemistry |
+| [gaussian.py](molrelay/gaussian.py) / [agent.py](molrelay/agent.py) | Local qualification and optional tools |
+| [scripts](scripts) / [tests](tests) | Platform entry points and automated checks |
 
 ## Development
 
-Use 64-bit Python 3.12–3.14 in a local virtual environment. Run pip install -r requirements-dev.txt and python -m molrelay --help from the repository root. See AGENTS.md for tests, formatting, types and bytecode build. The source tree runs directly without a compiler toolchain.
+Activate a fresh Python virtual environment in a local checkout. Install with `python -m pip install -r requirements-dev.txt`. Run from the repository root.
 
-## Map
+```sh
+python -m molrelay --help
+python -m unittest discover -s tests -v
+ruff check .
+ruff format --check .
+mypy molrelay
+python -m compileall -q molrelay
+python -m molrelay demo
+```
 
-molrelay/ contains the CLI, controller, worker and chemistry modules. tests/ holds verification. scripts/ holds host launchers. docs/ covers research and machine acceptance. See PRD.md for the three gates and Tech-Spec.md for protocol decisions.
-
-Initial status: starting phase 1.
+The application runs from source. The build check compiles bytecode. CI runs on macOS and Windows with Python 3.12 and tests the native Windows launchers. Third-party RDKit stubs are excluded from mypy due to invalid syntax in the Windows wheel. Native calculations and SDF round trips are tested on both systems.

@@ -17,7 +17,7 @@ One researcher wants to request a small-molecule calculation from a laptop, leav
 
 - Start with a fixed water Opt + Freq probe. Check termination, optimization, energy, three frequencies and local checkpoint. Test the installed Windows revision, lock screen and failure cases before enabling unattended Gaussian jobs.
 - Compare multiple distinct aspirin candidates at the same electronic structure level. Review charge, multiplicity, environment, imaginary modes and thermal corrections before any thermodynamic ranking.
-- Add restricted AI tools once physical acceptance passes. General natural language, arbitrary commands, commercial binaries, docking, public hosting, billing and multi-user access are outside the first release.
+- Offer local screening tools early. Connect agent tools to remote execution only once physical acceptance passes. General natural language, arbitrary commands, commercial binaries, docking, public hosting, billing and multi-user access are outside the first release.
 
 ## Assumptions
 

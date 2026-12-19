@@ -1,0 +1,27 @@
+# Design research · 2026-12-19
+
+## Decisions for one workstation
+
+| Reference | What we learned | Decision in this release |
+| --- | --- | --- |
+| [QCArchive tasks](https://docs.qcarchive.molssi.org/overview/tasks_services.html) and [QCFractal](https://github.com/MolSSI/QCFractal) | Managers claim queued tasks. Multi-step services can generate further tasks. | One transactional claim per calculation. A stale heartbeat flags uncertainty. The owner must check before resubmitting. Revisit QCFractal for a shared group installation. |
+| [QCEngine](https://github.com/MolSSI/QCEngine) and [QCSchema](https://github.com/MolSSI/QCSchema) | Program-specific harnesses isolate execution from data representation. The schema repository points to QCElemental for current models. | Use a small versioned contract for screening. This protocol does not implement QCSchema. Evaluate QCElemental when adding electronic-structure backends. |
+| [AiiDA provenance](https://aiida.readthedocs.io/projects/aiida-core/en/stable/topics/provenance/implementation.html) | Inputs, processes and outputs are different provenance objects. | Keep the request, attempt, program versions, seed, energies, coordinates and checksums. A complete workflow graph remains future work. |
+| [SQLite deployment](https://www.sqlite.org/useovernet.html) | Filesystem locking and synchronization semantics matter. | One controller owns the active database. Never merge live SQLite copies through iCloud. The sync folder holds source and completed examples. |
+| [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) and [CLI](https://tailscale.com/docs/reference/tailscale-cli/serve) | Serve can reverse-proxy localhost inside a tailnet. | Keep Uvicorn on 127.0.0.1, use private HTTPS and separate in-memory credentials. No inbound Windows listener. |
+| [Microsoft interactive services](https://learn.microsoft.com/en-us/windows/win32/services/interactive-services) | Windows service sessions cannot be assumed to share a desktop with the signed-in operator. | Run the worker as an ordinary signed-in user. Test locked sessions separately from sign-out and boot. |
+| [MCP Python SDK](https://py.sdk.modelcontextprotocol.io/) | A local stdio transport lets a host choose tools. | Expose only planning and local screening. Do not give a tool general process or file access. |
+
+## Scientific choices
+
+[RDKit documentation](https://rdkit.org/docs/GettingStartedInPython.html) describes 3D embedding and force-field minimization. We add explicit hydrogen atoms before ETKDGv3, seed alternate initial C–O–H torsions where possible and run MMFF94s with a single thread. We discard nonconverged and nonfinite values. The implementation uses a greedy 0.30 Å RMSD filter excluding carbon-bound H, retains heteroatom-bound H, caps matching at 1,000 mappings and stops after ten representatives. These are engineering choices for screening. They can merge distinct structures or retain nearly degenerate ones. A single seed and energy window cannot establish exhaustive coverage.
+
+In the [aspirin run](../examples/aspirin/report.md) the 64 starts yield eight representatives in four nearly degenerate pairs. The two lowest are indistinguishable at the reported precision. The closest carboxyl H to ester carbonyl O contact measures 1.808 Å with an O–H···O angle of 139.0°, in a pair 5.5729 kcal/mol above the minimum in this model. The nearest contact and lowest total energy answer different questions. Do not infer a hydrogen bond energy or solution population from this table. See [IUPAC terminology](https://goldbook.iupac.org/terms/view/H02899.html) and [the independent quantum study of aspirin conformations](https://pubs.acs.org/joceah/article/66/3/771/3565262/Aspirin-An-ab-Initio-Quantum-Mechanical-Study-of). No literature energies are used in the example.
+
+For a defensible follow-up, repeat independent searches, check protonation and solvent, optimize several distinct geometries with the same reviewed method and basis, remove post-optimization duplicates and inspect all frequencies. Evaluate low-frequency corrections and conformer degeneracy before any population estimate. [GoodVibes](https://github.com/patonlab/goodvibes) is an option at that stage.
+
+## Gaussian qualification
+
+[Gaussian 16W installation](https://gaussian.com/g16/g16win_install.pdf) and [Winmostar's integration example](https://winmostar.com/en/tutorials/Gaussian_tutorial_1%28Basic%29.pdf) do not establish a universal unattended Windows command line. The two local probe modes are hypotheses. The executable must be verified on the actual licensed machine. [Gaussian's frequency notes](https://gaussian.com/wp-content/uploads/dl/vib.pdf) inform interpretation. Use [cclib](https://github.com/cclib/cclib) when broadening beyond one water test.
+
+A read-only test of the narrow parser used [cclib-data's public Gaussian 16 water output](https://github.com/cclib/cclib-data/blob/fe0f0f7fa4a36e3693a6ec36c5ce6250627bd7cf/Gaussian/Gaussian16/water_neutral_nbo_opt_freq.out). The file has multiple termination markers, so checking the first one would miss an incomplete second stage. The parser reported RHF energy −74.9659011806 Hartree and three positive frequencies at 2169.7613, 4141.3837 and 4392.5759 cm⁻¹. This is third-party HF/STO-3G data. Our proposed water probe uses B3LYP/6-31G(d). The two values must not be compared as a numerical acceptance test. The public log is not bundled. Unit tests use labeled synthetic data.
