@@ -5,7 +5,9 @@ import re
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+
+from .deck import Quantum
 
 Id = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 WorkerName = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")]
@@ -49,19 +51,24 @@ def plan(text: str, samples: int = 64) -> Job:
     return Job(smiles=NAMES[ALIASES[match[1]]], samples=samples)
 
 
+Task = Job | Quantum
+task_model = TypeAdapter(Task)
+
+
 class Submission(Strict):
     id: Id = Field(default_factory=uid)
-    job: Job
+    job: Task
 
 
 class Claim(Strict):
+    engine: Literal["screen-v1", "gaussian-v1"] = "screen-v1"
     worker: WorkerName
     attempt: Id
 
 
 class Ticket(Claim):
     id: Id
-    job: Job
+    job: Task
 
 
 class Artifact(Strict):
@@ -84,7 +91,9 @@ class Result(Strict):
 
     @model_validator(mode="after")
     def verify(self):
-        if set(self.files) != (set() if self.error else ARTIFACTS):
+        if set(self.files) not in (
+            [set()] if self.error else [ARTIFACTS, {"summary.json", "job.gjf", "report.md"}]
+        ):
             raise ValueError("Unexpected artifact list")
         return self
 

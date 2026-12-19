@@ -93,6 +93,10 @@ def collect(api: Client, id: str, dest: Path | None):
     path = dest or Path("results") / id
     result = Result.model_validate(api.request(f"/jobs/{id}/result"))
     export(result, path)
+    if "job.gjf" in result.files:
+        from .transfer import fetch_files
+
+        fetch_files(api, id, path, json.loads(result.files["summary.json"].text)["artifacts"])
     show({"id": id, "output": str(path.resolve()), "files": list(result.files)})
 
 
@@ -104,6 +108,11 @@ def demo(job: Job, dest: Path | None):
 
 
 def main():
+    if sys.argv[1:2] == ["quantum"]:
+        from .quantum import cli
+
+        cli(sys.argv[2:], prompt)
+        return
     args = parser().parse_args()
     cmd = args.cmd
     if cmd == "doctor":

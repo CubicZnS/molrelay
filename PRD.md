@@ -1,24 +1,19 @@
-# MolRelay · Product scope
+# MolRelay · Gaussian roadmap
 
-One researcher wants to request a small-molecule calculation from a laptop, leave the workstation locked and retrieve auditable results later. A Mac mini holds the queue while a Windows workstation pulls work. The same pipeline must work on one Mac for development.
+The owner needs auditable Gaussian calculations from a laptop, with the queue on a Mac mini and a licensed Windows workstation. No paid API, general shell, public hosting or account system. The existing MMFF demo stays available separately. It is never a step in the Gaussian pipeline.
 
-## Phase 1 — Prove the calculation path
+## 1 — Prepare and interpret Gaussian jobs
 
-- Accept a small set of unambiguous Chinese or English conformer requests and explicit SMILES. Show the interpreted job before submission.
-- Run real RDKit ETKDGv3 and MMFF94s, export ranked SDF, a JSON record, a readable report and a Gaussian starting deck.
-- Pass a fresh-install aspirin demo on macOS and Windows. Confirm convergence, units, identity, reproducibility parameters and structure readability.
+Build reproducible input from explicit coordinates, electronic state, resources, method, basis and solvent. Support SP, Opt, Freq, Opt+Freq, TS, IRC, TD and linked refinement. Read real 09/16 outputs, keep link boundaries, units and incomplete values visible. Check energy, modes and geometry against independent data. Diagnose failures and recommend a bounded next step. Never silently change the requested model.
 
-## Phase 2 — Operate across machines
+## 2 — Execute and deliver
 
-- Authenticated submission, status, cancellation and result retrieval. A single worker pulls each job, reports progress, persists results before delivery and retries transmission after outages.
-- Test concurrent claims, controller restart, duplicate delivery, wrong roles, stale worker and corrupted artifacts. Then prove an actual laptop → mini → locked Windows → laptop run, including a network interruption.
+Exercise a local executable adapter with isolated scratch, preflight, timeout, cancellation and progress. Rehearse remote submission and delivery with explicit dry-run jobs and role-bound checkpoint transport. Require the installed Windows revision and license for final qualification. Compare manual and automated water jobs, then locked launch, process-tree cleanup, interrupted upload and checkpoint restart before enabling remote production execution.
 
-## Phase 3 — Qualify Gaussian and agent tools
+## 3 — Scientific agent
 
-- Start with a fixed water Opt + Freq probe. Check termination, optimization, energy, three frequencies and local checkpoint. Test the installed Windows revision, lock screen and failure cases before enabling unattended Gaussian jobs.
-- Compare multiple distinct aspirin candidates at the same electronic structure level. Review charge, multiplicity, environment, imaginary modes and thermal corrections before any thermodynamic ranking.
-- Offer local screening tools early. Connect agent tools to remote execution only once physical acceptance passes. General natural language, arbitrary commands, commercial binaries, docking, public hosting, billing and multi-user access are outside the first release.
+After qualification, let a planner propose structured jobs with review of charge, spin, method, resources and expected stationary point. Add audited retry decisions, automated workflows and a restricted remote MCP surface. Never infer a minimum solely from normal termination.
 
-## Assumptions
+## 4 — Workbench
 
-Autonomous start, private repository, Python on all three computers, no paid APIs. Only the owner operates the clients. Research data stays on the selected machines. Code, plans and example outputs live together in iCloud. Active databases, virtual environments and scratch files stay on local disks.
+Compare consistent methods, thermochemical conditions, geometries and spectra. Add project history and mobile monitoring after stable physical deployment.

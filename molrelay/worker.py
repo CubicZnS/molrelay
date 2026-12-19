@@ -28,6 +28,10 @@ def child(folder: Path):
     from .chemistry import screen
 
     ticket = Ticket.model_validate_json((folder / "ticket.json").read_bytes())
+    from .contracts import Job
+
+    if not isinstance(ticket.job, Job):
+        raise TypeError("Wrong engine")
     result = screen(ticket.job)
     save(folder / "result.json", result)
 

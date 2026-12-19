@@ -12,7 +12,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from .contracts import Claim, Delivery, Id, Job, Result, Submission, Ticket
+from .contracts import ARTIFACTS, Claim, Delivery, Id, Result, Submission, Ticket, task_model
 
 
 def create_app(database: Path, operator: str, worker: str) -> FastAPI:
@@ -84,7 +84,7 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
         fields = ("id", "state", "worker", "created", "updated", "error")
         return {
             **{k: row[k] for k in fields},
-            "job": Job.model_validate_json(row["job"]),
+            "job": task_model.validate_json(row["job"]),
             "stale": row["state"] == "running" and time.time() - row["updated"] > 60,
         }
 
@@ -97,7 +97,7 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                 (body.id, body.job.model_dump_json(), now, now),
             )
             row = lookup(db, body.id)
-            if Job.model_validate_json(row["job"]) != body.job:
+            if task_model.validate_json(row["job"]) != body.job:
                 raise HTTPException(409, "Job ID already used")
             return info(row)
 
@@ -165,7 +165,8 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                     raise HTTPException(409, "Attempt closed")
             else:
                 row = db.execute(
-                    "SELECT * FROM jobs WHERE state='queued' ORDER BY rowid LIMIT 1"
+                    "SELECT * FROM jobs WHERE state='queued' AND json_extract(job,'$.version')=? ORDER BY rowid LIMIT 1",
+                    (body.engine,),
                 ).fetchone()
                 if row is None:
                     return None
@@ -173,8 +174,10 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                     "UPDATE jobs SET worker=?,attempt=?,state='running',updated=? WHERE id=?",
                     (body.worker, body.attempt, time.time(), row["id"]),
                 )
+            if task_model.validate_json(row["job"]).version != body.engine:
+                raise HTTPException(409, "Wrong engine")
             return Ticket(
-                **body.model_dump(), id=row["id"], job=Job.model_validate_json(row["job"])
+                **body.model_dump(), id=row["id"], job=task_model.validate_json(row["job"])
             )
 
     def owner(db, id, body):
@@ -203,14 +206,24 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                 raise HTTPException(409, "Attempt closed")
             error = body.result.error
             if not error:
+                task = task_model.validate_json(row["job"])
+                if (task.version == "screen-v1") != (set(body.result.files) == ARTIFACTS):
+                    raise HTTPException(422, "Wrong artifact type")
                 try:
                     record = json.loads(body.result.files["summary.json"].text)
-                    if not isinstance(record, dict) or Job.model_validate(
+                    if not isinstance(record, dict) or task_model.validate_python(
                         record.get("job")
-                    ) != Job.model_validate_json(row["job"]):
+                    ) != task_model.validate_json(row["job"]):
                         raise ValueError
                 except (ValueError, RecursionError) as exc:
                     raise HTTPException(422, "Result does not match job") from exc
+                if task.version == "gaussian-v1":
+                    from .deck import deck
+                    from .transfer import validate_manifest
+
+                    if body.result.files["job.gjf"].text != deck(task):
+                        raise HTTPException(422, "Deck mismatch")
+                    validate_manifest(db, id, record.get("artifacts"))
             state = "failed" if error else "succeeded"
             db.execute(
                 "UPDATE jobs SET state=?,result=?,error=?,updated=? WHERE id=?",
@@ -218,4 +231,7 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
             )
             return {"state": state}
 
+    from .transfer import register
+
+    register(app, transaction, owner, lookup, node, op)
     return app
