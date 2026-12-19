@@ -55,11 +55,10 @@ def screen(job: Job) -> Result:
     mol = Chem.AddHs(base)
     if not rdForceFieldHelpers.MMFFHasAllMoleculeParams(mol):
         return Result(error="invalid_molecule")
-    # RDKit stubs currently type writable integer fields as EmbedParameters.
     params = rdDistGeom.ETKDGv3()
-    params.randomSeed = job.seed  # type: ignore[assignment]
-    params.numThreads = 1  # type: ignore[assignment]
-    params.maxIterations = 100  # type: ignore[assignment]
+    params.randomSeed = job.seed
+    params.numThreads = 1
+    params.maxIterations = 100
     ids = list(rdDistGeom.EmbedMultipleConfs(mol, numConfs=job.samples, params=params))
     if not ids:
         return Result(error="no_minimum")

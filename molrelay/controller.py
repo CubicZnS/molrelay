@@ -1,0 +1,178 @@
+"""Single-user queue. A timeout changes visibility, never ownership."""
+
+import hmac
+import sqlite3
+import time
+from contextlib import closing, contextmanager
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from .contracts import Claim, Delivery, Id, Job, Result, Submission, Ticket
+
+
+def create_app(database: Path, operator: str, worker: str) -> FastAPI:
+    if operator == worker or min(len(operator), len(worker)) < 24:
+        raise ValueError("Use two distinct random credentials of at least 24 characters.")
+    database.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
+
+    @contextmanager
+    def transaction(write=True):
+        with closing(sqlite3.connect(database, timeout=10)) as db, db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield db
+
+    with transaction() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS jobs(
+            id TEXT PRIMARY KEY, job TEXT NOT NULL, state TEXT NOT NULL,
+            created REAL NOT NULL, updated REAL NOT NULL, worker TEXT, attempt TEXT UNIQUE,
+            result TEXT, error TEXT)""")
+
+    def authorize(secret: str):
+        expected = ("Bearer " + secret).encode()
+
+        def check(authorization: Annotated[str, Header()] = ""):
+            if not hmac.compare_digest(authorization.encode(), expected):
+                raise HTTPException(401, "Authentication required")
+
+        return [Depends(check)]
+
+    op, node = authorize(operator), authorize(worker)
+
+    @app.middleware("http")
+    async def limit(request: Request, call_next):
+        size = request.headers.get("content-length", "")
+        if request.method == "POST" and (
+            not size.isascii()
+            or not size.isdigit()
+            or len(size) > 7
+            or int(size) > 2000000
+            or "transfer-encoding" in request.headers
+        ):
+            return JSONResponse({"detail": "Missing or excessive request size"}, 413)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request, exc):
+        return JSONResponse({"detail": "Invalid job or artifact"}, 422)
+
+    def lookup(db, id):
+        row = db.execute("SELECT * FROM jobs WHERE id=?", (id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Unknown job")
+        return row
+
+    def info(row):
+        fields = ("id", "state", "worker", "created", "updated", "error")
+        return {
+            **{k: row[k] for k in fields},
+            "job": Job.model_validate_json(row["job"]),
+            "stale": row["state"] == "running" and time.time() - row["updated"] > 60,
+        }
+
+    @app.post("/jobs", dependencies=op)
+    def submit(body: Submission):
+        with transaction() as db:
+            now = time.time()
+            db.execute(
+                "INSERT OR IGNORE INTO jobs(id,job,state,created,updated) VALUES(?,?,'queued',?,?)",
+                (body.id, body.job.model_dump_json(), now, now),
+            )
+            row = lookup(db, body.id)
+            if Job.model_validate_json(row["job"]) != body.job:
+                raise HTTPException(409, "Job ID already used")
+            return info(row)
+
+    @app.get("/jobs", dependencies=op)
+    def recent():
+        with transaction(False) as db:
+            return [
+                info(r)
+                for r in db.execute(
+                    "SELECT id,state,worker,created,updated,error,job FROM jobs ORDER BY rowid DESC LIMIT 50"
+                )
+            ]
+
+    @app.get("/jobs/{id}", dependencies=op)
+    def status(id: Id):
+        with transaction(False) as db:
+            return info(lookup(db, id))
+
+    @app.get("/jobs/{id}/result", dependencies=op)
+    def fetch(id: Id):
+        with transaction(False) as db:
+            row = lookup(db, id)
+            if not row["result"]:
+                raise HTTPException(409, "No result available")
+            return Result.model_validate_json(row["result"])
+
+    @app.post("/jobs/{id}/cancel", dependencies=op)
+    def cancel(id: Id):
+        with transaction() as db:
+            row = lookup(db, id)
+            if row["state"] in ("succeeded", "failed"):
+                raise HTTPException(409, "Already finished")
+            db.execute(
+                "UPDATE jobs SET state='cancelled',updated=? WHERE id=?", (time.time(), id)
+            )
+            return info(lookup(db, id))
+
+    @app.post("/claim", dependencies=node)
+    def claim(body: Claim) -> Ticket | None:
+        with transaction() as db:
+            row = db.execute("SELECT * FROM jobs WHERE attempt=?", (body.attempt,)).fetchone()
+            if row is not None:
+                if row["worker"] != body.worker or row["state"] != "running":
+                    raise HTTPException(409, "Attempt closed")
+            else:
+                row = db.execute(
+                    "SELECT * FROM jobs WHERE state='queued' ORDER BY rowid LIMIT 1"
+                ).fetchone()
+                if row is None:
+                    return None
+                db.execute(
+                    "UPDATE jobs SET worker=?,attempt=?,state='running',updated=? WHERE id=?",
+                    (body.worker, body.attempt, time.time(), row["id"]),
+                )
+            return Ticket(
+                **body.model_dump(), id=row["id"], job=Job.model_validate_json(row["job"])
+            )
+
+    def owner(db, id, body):
+        row = lookup(db, id)
+        if row["worker"] != body.worker or row["attempt"] != body.attempt:
+            raise HTTPException(409, "Wrong attempt")
+        return row
+
+    @app.post("/jobs/{id}/heartbeat", dependencies=node)
+    def heartbeat(id: Id, body: Claim):
+        with transaction() as db:
+            row = owner(db, id, body)
+            if row["state"] == "running":
+                db.execute("UPDATE jobs SET updated=? WHERE id=?", (time.time(), id))
+            return {"state": row["state"]}
+
+    @app.post("/jobs/{id}/finish", dependencies=node)
+    def finish(id: Id, body: Delivery):
+        with transaction() as db:
+            row = owner(db, id, body)
+            if row["state"] != "running":
+                if row["result"] and Result.model_validate_json(row["result"]) == body.result:
+                    return {"state": row["state"]}
+                raise HTTPException(409, "Attempt closed")
+            error = body.result.error
+            state = "failed" if error else "succeeded"
+            db.execute(
+                "UPDATE jobs SET state=?,result=?,error=?,updated=? WHERE id=?",
+                (state, body.result.model_dump_json(), error, time.time(), id),
+            )
+            return {"state": state}
+
+    return app
