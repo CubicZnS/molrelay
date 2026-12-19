@@ -1,6 +1,7 @@
 """Single-user queue. A timeout changes visibility, never ownership."""
 
 import hmac
+import json
 import sqlite3
 import time
 from contextlib import closing, contextmanager
@@ -32,6 +33,16 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
             id TEXT PRIMARY KEY, job TEXT NOT NULL, state TEXT NOT NULL,
             created REAL NOT NULL, updated REAL NOT NULL, worker TEXT, attempt TEXT UNIQUE,
             result TEXT, error TEXT)""")
+
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS nodes(name TEXT PRIMARY KEY, last_seen REAL NOT NULL)"
+        )
+
+    def touch(db, name):
+        db.execute(
+            "INSERT INTO nodes VALUES(?,?) ON CONFLICT(name) DO UPDATE SET last_seen=excluded.last_seen WHERE excluded.last_seen-nodes.last_seen>=10",
+            (name, time.time()),
+        )
 
     def authorize(secret: str):
         expected = ("Bearer " + secret).encode()
@@ -124,9 +135,30 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
             )
             return info(lookup(db, id))
 
+    @app.get("/nodes", dependencies=op)
+    def nodes():
+        with transaction(False) as db:
+            now = time.time()
+            return [
+                {
+                    "name": row["name"],
+                    "last_seen": row["last_seen"],
+                    "seen_within_60s": now - row["last_seen"] <= 60,
+                    "running": [
+                        item[0]
+                        for item in db.execute(
+                            "SELECT id FROM jobs WHERE state='running' AND worker=?",
+                            (row["name"],),
+                        )
+                    ],
+                }
+                for row in db.execute("SELECT * FROM nodes ORDER BY last_seen DESC LIMIT 50")
+            ]
+
     @app.post("/claim", dependencies=node)
     def claim(body: Claim) -> Ticket | None:
         with transaction() as db:
+            touch(db, body.worker)
             row = db.execute("SELECT * FROM jobs WHERE attempt=?", (body.attempt,)).fetchone()
             if row is not None:
                 if row["worker"] != body.worker or row["state"] != "running":
@@ -155,6 +187,7 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
     def heartbeat(id: Id, body: Claim):
         with transaction() as db:
             row = owner(db, id, body)
+            touch(db, body.worker)
             if row["state"] == "running":
                 db.execute("UPDATE jobs SET updated=? WHERE id=?", (time.time(), id))
             return {"state": row["state"]}
@@ -163,11 +196,21 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
     def finish(id: Id, body: Delivery):
         with transaction() as db:
             row = owner(db, id, body)
+            touch(db, body.worker)
             if row["state"] != "running":
                 if row["result"] and Result.model_validate_json(row["result"]) == body.result:
                     return {"state": row["state"]}
                 raise HTTPException(409, "Attempt closed")
             error = body.result.error
+            if not error:
+                try:
+                    record = json.loads(body.result.files["summary.json"].text)
+                    if not isinstance(record, dict) or Job.model_validate(
+                        record.get("job")
+                    ) != Job.model_validate_json(row["job"]):
+                        raise ValueError
+                except (ValueError, RecursionError) as exc:
+                    raise HTTPException(422, "Result does not match job") from exc
             state = "failed" if error else "succeeded"
             db.execute(
                 "UPDATE jobs SET state=?,result=?,error=?,updated=? WHERE id=?",

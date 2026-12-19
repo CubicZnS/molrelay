@@ -68,5 +68,95 @@
       "energy_kcal_mol": 28.807006649097843,
       "delta_kcal_mol": 9.897237671251023
     }
+  ],
+  "aspirin_contacts": [
+    {
+      "id": 28,
+      "ester_carbonyl": {
+        "h_o_angstrom": 4.977813231999311,
+        "o_h_o_deg": 62.245282750556065
+      },
+      "ester_aryloxy": {
+        "h_o_angstrom": 4.672669160194767,
+        "o_h_o_deg": 58.09093155936157
+      }
+    },
+    {
+      "id": 18,
+      "ester_carbonyl": {
+        "h_o_angstrom": 4.977817107391569,
+        "o_h_o_deg": 62.245328734637674
+      },
+      "ester_aryloxy": {
+        "h_o_angstrom": 4.672668831554499,
+        "o_h_o_deg": 58.09093805720157
+      }
+    },
+    {
+      "id": 2,
+      "ester_carbonyl": {
+        "h_o_angstrom": 4.178337255610406,
+        "o_h_o_deg": 38.21189551188607
+      },
+      "ester_aryloxy": {
+        "h_o_angstrom": 3.593008556839282,
+        "o_h_o_deg": 12.128116839444084
+      }
+    },
+    {
+      "id": 26,
+      "ester_carbonyl": {
+        "h_o_angstrom": 4.178346073950514,
+        "o_h_o_deg": 38.21166233391916
+      },
+      "ester_aryloxy": {
+        "h_o_angstrom": 3.5930076935100006,
+        "o_h_o_deg": 12.128057324324967
+      }
+    },
+    {
+      "id": 45,
+      "ester_carbonyl": {
+        "h_o_angstrom": 1.8081673152444593,
+        "o_h_o_deg": 139.0218213875618
+      },
+      "ester_aryloxy": {
+        "h_o_angstrom": 2.9742197123167426,
+        "o_h_o_deg": 95.53773413203845
+      }
+    },
+    {
+      "id": 61,
+      "ester_carbonyl": {
+        "h_o_angstrom": 1.8081711128159998,
+        "o_h_o_deg": 139.02172568300017
+      },
+      "ester_aryloxy": {
+        "h_o_angstrom": 2.974220938590989,
+        "o_h_o_deg": 95.5376661890612
+      }
+    },
+    {
+      "id": 43,
+      "ester_carbonyl": {
+        "h_o_angstrom": 4.05620210031011,
+        "o_h_o_deg": 93.62360938782139
+      },
+      "ester_aryloxy": {
+        "h_o_angstrom": 2.0893445008783296,
+        "o_h_o_deg": 118.41100300245077
+      }
+    },
+    {
+      "id": 5,
+      "ester_carbonyl": {
+        "h_o_angstrom": 4.056205076974793,
+        "o_h_o_deg": 93.62350101610625
+      },
+      "ester_aryloxy": {
+        "h_o_angstrom": 2.08934655988386,
+        "o_h_o_deg": 118.4108568987994
+      }
+    }
   ]
 }

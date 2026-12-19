@@ -4,3 +4,4 @@
 *.command text eol=lf
 *.sdf text eol=lf
 *.gjf text eol=lf
+examples/** text eol=lf

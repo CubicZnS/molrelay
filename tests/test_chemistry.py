@@ -22,6 +22,19 @@ class TestScreen(unittest.TestCase):
         mols = list(Chem.ForwardSDMolSupplier(io.BytesIO(sdf), removeHs=False))
         self.assertEqual(len(mols), len(rows))
         self.assertEqual(rows[0]["delta_kcal_mol"], 0)
+        from rdkit.Chem import rdMolTransforms
+
+        for m, c in zip(mols, data["aspirin_contacts"], strict=True):
+            self.assertAlmostEqual(
+                rdMolTransforms.GetBondLength(m.GetConformer(), 20, 2),
+                c["ester_carbonyl"]["h_o_angstrom"],
+                delta=0.0003,
+            )
+            self.assertAlmostEqual(
+                rdMolTransforms.GetAngleDeg(m.GetConformer(), 12, 20, 3),
+                c["ester_aryloxy"]["o_h_o_deg"],
+                delta=0.03,
+            )
         for mol, row in zip(mols, rows):
             self.assertEqual(mol.GetNumAtoms(), 21)
             self.assertAlmostEqual(

@@ -36,6 +36,50 @@ def gaussian_deck(mol, cid: int) -> str:
     return "\n".join(rows) + "\n\n"
 
 
+def aspirin_contacts(mol, selected: list[int]) -> tuple[list[dict], list[str]]:
+    """Measure both ester oxygen contacts for the aspirin example, independent of atom order."""
+    if mol.GetNumHeavyAtoms() != 13:
+        return [], []
+    match = mol.GetSubstructMatch(Chem.MolFromSmarts("CC(=O)Oc1ccccc1C(=O)O[H]"))
+    if not match:
+        return [], []
+    donor, hydrogen = match[-2:]
+    contacts = []
+    lines = [
+        "## 羧基 O–H 与酯基的空间关系",
+        "",
+        "下表给出羧基氢到两个酯氧的距离及 O–H···O 夹角。编号与上表相同。",
+        "",
+        "| 构象编号 | H···O=C 距离 (Å) | 夹角 (°) | H···O–Ar 距离 (Å) | 夹角 (°) |",
+        "|---:|---:|---:|---:|---:|",
+    ]
+    for cid in selected:
+        conf = mol.GetConformer(cid)
+        measurements = []
+        for oxygen in (match[2], match[3]):
+            distance = rdMolTransforms.GetBondLength(conf, hydrogen, oxygen)
+            angle = rdMolTransforms.GetAngleDeg(conf, donor, hydrogen, oxygen)
+            measurements.append({"h_o_angstrom": distance, "o_h_o_deg": angle})
+        contacts.append(
+            {"id": cid, "ester_carbonyl": measurements[0], "ester_aryloxy": measurements[1]}
+        )
+        lines.append(
+            f"| {cid} | "
+            + " | ".join(
+                f"{m['h_o_angstrom']:.3f} | {m['o_h_o_deg']:.1f}" for m in measurements
+            )
+            + " |"
+        )
+    lines.extend(
+        [
+            "",
+            "短接触可用于挑选待复核的结构。距离和夹角不能单独证明氢键形成，构象总能量之差也不能直接当作氢键能。",
+            "",
+        ]
+    )
+    return contacts, lines
+
+
 def screen(job: Job) -> Result:
     with rdBase.BlockLogs():
         base = Chem.MolFromSmiles(job.smiles)
@@ -128,6 +172,7 @@ def screen(job: Job) -> Result:
     writer.close()
     formula = rdMolDescriptors.CalcMolFormula(mol)
     canonical = Chem.MolToSmiles(base)
+    contacts, geometry_lines = aspirin_contacts(mol, selected)
     record = {
         "job": job.model_dump(),
         "name": name,
@@ -145,6 +190,7 @@ def screen(job: Job) -> Result:
         "python": platform.python_version(),
         "molrelay": __version__,
         "candidates": rows,
+        "aspirin_contacts": contacts,
     }
     tied = [str(row["id"]) for row in rows if row["delta_kcal_mol"] < 0.0001]
     ranking = (
@@ -180,6 +226,7 @@ def screen(job: Job) -> Result:
         ),
         "",
     ]
+    report.extend(geometry_lines)
     files = {
         "report.md": "\n".join(report),
         "summary.json": json.dumps(record, indent=2) + "\n",

@@ -28,3 +28,6 @@ jobs:
         run: call scripts\demo.cmd
       - if: runner.os == 'macOS'
         run: python -m molrelay demo
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: call scripts\water.cmd

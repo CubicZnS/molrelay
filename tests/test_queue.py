@@ -142,3 +142,35 @@ class TestQueue(unittest.TestCase):
             cycle(self.node, self.root, "win")
         self.assertEqual(cycle(self.node, self.root, "win"), "failed")
         self.assertEqual(self.op.request(self.url)["error"], "interrupted")
+
+    def test_node_presence_and_idle(self):
+        self.assertEqual(self.op.request("/nodes"), [])
+        self.op.request(self.url + "/cancel", Strict())
+        self.assertIsNone(cycle(self.node, self.root, "worker_01"))
+        node = self.op.request("/nodes")[0]
+        self.assertEqual(node["name"], "worker_01")
+        self.assertEqual(node["running"], [])
+        self.assertTrue(node["seen_within_60s"])
+        with self.assertRaises(Rejected):
+            self.node.request("/nodes")
+
+    def test_wrong_result(self):
+        from molrelay.chemistry import screen
+
+        claim = Claim(worker="node", attempt=uid())
+        self.node.request("/claim", claim)
+        payload = Delivery(**claim.model_dump(), result=screen(plan("butane", 2)))
+        with self.assertRaises(Rejected) as ctx:
+            self.node.request(self.url + "/finish", payload)
+        self.assertEqual(ctx.exception.status, 422)
+        self.assertEqual(self.op.request(self.url)["state"], "running")
+
+    def test_timeout(self):
+        from molrelay.contracts import Ticket
+        from molrelay.worker import execute, save
+
+        ticket = Ticket.model_validate(
+            self.node.request("/claim", Claim(worker="win", attempt=uid()))
+        )
+        save(self.root / "ticket.json", ticket)
+        self.assertEqual(execute(self.node, ticket, self.root, 0).error, "timeout")

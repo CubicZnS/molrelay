@@ -69,8 +69,8 @@ def execute(api: Client, ticket: Ticket, folder: Path, timeout: float = 300) -> 
 
 def cycle(api: Client, root: Path, worker: str) -> str | None:
     pending = root / "pending.json"
-    if shutil.disk_usage(root).free < 100_000_000 and not pending.exists():
-        raise RuntimeError("Less than 100 MB available. Pausing claims.")
+    if not pending.exists() and shutil.disk_usage(root).free < 100_000_000:
+        raise RuntimeError("Less than 100 MB available. Worker stopped before claiming.")
     if not pending.exists():
         save(pending, Claim(worker=worker, attempt=uid()))
     claim = Claim.model_validate_json(pending.read_bytes())
@@ -91,7 +91,10 @@ def cycle(api: Client, root: Path, worker: str) -> str | None:
             pending.unlink()
             return "closed"
         if response is None:
-            pending.unlink()
+            # Reuse the same attempt while idle to avoid constant disk writes.
+            if shutil.disk_usage(root).free < 100_000_000:
+                pending.unlink()
+                raise RuntimeError("Less than 100 MB available. Worker stopped while idle.")
             return None
         ticket = Ticket.model_validate(response)
         if (ticket.worker, ticket.attempt) != (claim.worker, claim.attempt):

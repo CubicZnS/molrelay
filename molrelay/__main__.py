@@ -57,6 +57,7 @@ def parser() -> argparse.ArgumentParser:
         "cancel",
         "fetch",
         "list",
+        "nodes",
         "doctor",
     ):
         cmd = commands.add_parser(name)
@@ -118,7 +119,7 @@ def main():
         )
         return
     if cmd in ("plan", "demo", "submit", "run"):
-        if args.request and args.smiles:
+        if (args.request is not None and args.smiles is not None) or args.smiles == "":
             raise ValueError("Supply one request or --smiles")
         text = args.request or ("aspirin" if cmd == "demo" else "")
         job = (
@@ -153,8 +154,8 @@ def main():
         work(api, args.data / "worker", args.name, args.once)
         return
     api = Client(args.url, prompt("Operator"))
-    if cmd == "list":
-        show(api.request("/jobs"))
+    if cmd in ("list", "nodes"):
+        show(api.request("/jobs" if cmd == "list" else "/nodes"))
         return
     if cmd in ("submit", "run"):
         body = Submission(id=args.id or uid(), job=job)
