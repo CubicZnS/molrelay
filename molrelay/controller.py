@@ -81,10 +81,16 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
         return row
 
     def info(row):
+        science = None
+        if row["state"] == "succeeded" and '"gaussian-v1"' in row["job"]:
+            science = json.loads(json.loads(row["result"])["files"]["summary.json"]["text"])[
+                "analysis"
+            ]["status"]
         fields = ("id", "state", "worker", "created", "updated", "error")
         return {
             **{k: row[k] for k in fields},
             "job": task_model.validate_json(row["job"]),
+            "scientific_status": science,
             "stale": row["state"] == "running" and time.time() - row["updated"] > 60,
         }
 
@@ -107,7 +113,7 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
             return [
                 info(r)
                 for r in db.execute(
-                    "SELECT id,state,worker,created,updated,error,job FROM jobs ORDER BY rowid DESC LIMIT 50"
+                    "SELECT id,state,worker,created,updated,error,job,result FROM jobs ORDER BY rowid DESC LIMIT 50"
                 )
             ]
 
@@ -223,13 +229,20 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
 
                     if body.result.files["job.gjf"].text != deck(task):
                         raise HTTPException(422, "Deck mismatch")
+                    if not isinstance(record.get("analysis"), dict) or record["analysis"].get(
+                        "status"
+                    ) not in ("normal", "review", "error"):
+                        raise HTTPException(422, "Missing scientific status")
                     validate_manifest(db, id, record.get("artifacts"))
             state = "failed" if error else "succeeded"
             db.execute(
                 "UPDATE jobs SET state=?,result=?,error=?,updated=? WHERE id=?",
                 (state, body.result.model_dump_json(), error, time.time(), id),
             )
-            return {"state": state}
+            return {
+                "state": state,
+                "scientific_status": info(lookup(db, id))["scientific_status"],
+            }
 
     from .transfer import register
 

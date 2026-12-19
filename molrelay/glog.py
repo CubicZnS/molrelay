@@ -5,6 +5,8 @@ import math
 import re
 from pathlib import Path
 
+from .qreport import export_step
+
 NUM = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[DdEe][-+]?\d+)?"
 END = re.compile(
     r"(?im)^[ \t]*(Normal termination of Gaussian|Error termination via|Error termination\.)([^\n]*)$"
@@ -110,6 +112,8 @@ def charges(lines: list[str], npa: bool) -> list:
 
 def section(text: str, state: str) -> dict:
     lines = text.splitlines()
+    # Fragment-only follow-up calculations can print their own charges.
+    whole = text.split("Fragment guess: doing MCBS calculation for fragment", 1)[0].splitlines()
     scf = re.findall(r"SCF Done:\s+E\(([^)]+)\)\s*=\s*(" + NUM + r")", text)
     data: dict = {
         "termination": state,
@@ -117,8 +121,8 @@ def section(text: str, state: str) -> dict:
         "scf_method": scf[-1][0] if scf else None,
         "optimization_completed": "Optimization completed" in text,
         "geometry_atomic_number_angstrom": geometry(lines),
-        "mulliken_e": charges(lines, False),
-        "npa_e": charges(lines, True),
+        "mulliken_e": charges(whole, False),
+        "npa_e": charges(whole, True),
     }
     for key, pattern in {
         "zpe": "Zero-point correction",
@@ -175,6 +179,18 @@ def section(text: str, state: str) -> dict:
             r"Excited State\s+(\d+):[^\n]*?\s+([\d.-]+) eV\s+([\d.-]+) nm\s+f=([\d.-]+)", text
         )
     ]
+    data["scf_cycles"] = [
+        int(v) for v in re.findall(r"SCF Done:[^\n]+after\s+(\d+) cycles", text)
+    ]
+    data["convergence"] = [
+        {"metric": a + " " + b, "value": num(v), "threshold": num(t), "passed": flag == "YES"}
+        for a, b, v, t, flag in re.findall(
+            r"(Maximum|RMS)\s+(Force|Displacement)\s+([\d.]+)\s+([\d.]+)\s+(YES|NO)", text
+        )
+    ]
+    pol = re.findall(r"Isotropic polarizability for W=\s+0\.0+\s+([\d.]+) Bohr", text)
+    if pol:
+        data["polarizability_bohr3"] = num(pol[-1])
     orbitals: dict = {}
     for line in lines:
         if "eigenvalues --" not in line:
@@ -206,6 +222,24 @@ def section(text: str, state: str) -> dict:
             data.update(diagnosis=code, advice=advice)
             break
     return data
+
+
+def mode_count(coords: list) -> int:
+    """3N-5 for a linear geometry, 3N-6 for a nonlinear geometry."""
+    n = len(coords)
+    if n < 2:
+        return 0
+    origin = coords[0][1:]
+    vectors = [[x - y for x, y in zip(a[1:], origin, strict=True)] for a in coords[1:]]
+    v = max(vectors, key=lambda vec: math.hypot(*vec))
+    norm = math.hypot(*v)
+    if norm < 1e-8:
+        return 0
+    for u in vectors:
+        cross = [v[i] * u[(i + 1) % 3] - u[i] * v[(i + 1) % 3] for i in range(3)]
+        if math.hypot(*cross) > 1e-5 * norm:
+            return 3 * n - 6
+    return 3 * n - 5
 
 
 def parse(text: str, target: str = "inspect") -> dict:
@@ -245,7 +279,7 @@ def parse(text: str, target: str = "inspect") -> dict:
         if (
             not f
             or n < 2
-            or len(f) not in {3 * n - 6, 3 * n - 5}
+            or len(f) != mode_count(last["geometry_atomic_number_angstrom"])
             or min(map(abs, f)) < 1
             or last["imaginary_modes"] != int(target == "ts")
             or not last["optimization_completed"]
@@ -273,8 +307,16 @@ def analyze(path: Path, output: Path, target: str = "inspect") -> dict:
         for k, v in p.items():
             if k == "scf_hartree" and v:
                 report.append(f"- Last SCF (Hartree)  {v[-1]}")
-            elif isinstance(v, (float, int, str)):
+            elif k != "route" and isinstance(v, (float, int, str)):
                 report.append(f"- {k}  {v}")
+        if p["frequencies_cm_inverse"]:
+            report.append(
+                "- 振动频率 (cm⁻¹)  " + ", ".join(map(str, p["frequencies_cm_inverse"]))
+            )
+        for spin in ("alpha", "beta"):
+            frontier = p.get(spin + "_frontier")
+            if frontier:
+                report.append(f"- {spin} HOMO–LUMO gap (eV)  {frontier['gap_eV']:.5f}")
         report.append("")
         prefix = output / f"step-{i}"
         prefix.with_suffix(".csv").write_text(
@@ -282,6 +324,7 @@ def analyze(path: Path, output: Path, target: str = "inspect") -> dict:
             + "".join(f"{j},{e}\n" for j, e in enumerate(p["scf_hartree"], 1)),
             encoding="ascii",
         )
+        export_step(prefix, p)
         modes = p["frequencies_cm_inverse"]
         ir = p["ir_km_mol"]
         if modes:

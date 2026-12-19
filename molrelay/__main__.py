@@ -94,17 +94,32 @@ def collect(api: Client, id: str, dest: Path | None):
     result = Result.model_validate(api.request(f"/jobs/{id}/result"))
     export(result, path)
     if "job.gjf" in result.files:
+        from .glog import analyze
         from .transfer import fetch_files
 
-        fetch_files(api, id, path, json.loads(result.files["summary.json"].text)["artifacts"])
-    show({"id": id, "output": str(path.resolve()), "files": list(result.files)})
+        summary = json.loads(result.files["summary.json"].text)
+        fetch_files(api, id, path, summary["artifacts"])
+        analyze(path / "job.log", path / "analysis", summary["analysis"]["target"])
+    show(
+        {
+            "id": id,
+            "output": str(path.resolve()),
+            "files": sorted(p.name for p in path.iterdir()),
+        }
+    )
 
 
 def demo(job: Job, dest: Path | None):
     job_id, result = calculate(job)
     path = dest or Path("results") / job_id
     export(result, path)
-    show({"id": job_id, "output": str(path.resolve()), "files": list(result.files)})
+    show(
+        {
+            "id": job_id,
+            "output": str(path.resolve()),
+            "files": sorted(p.name for p in path.iterdir()),
+        }
+    )
 
 
 def main():

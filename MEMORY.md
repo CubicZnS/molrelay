@@ -9,3 +9,7 @@
 - The tested Windows RDKit wheel supplied invalid type stubs. Scope the mypy skip to RDKit and keep native Windows real-chemistry tests.
 - A Gaussian opt/freq output may contain intermediate normal termination markers. Validate the final step separately.
 - Local MCP tools use an ephemeral controller. They do not inherit operator or remote worker credentials.
+
+- The primary goal is Gaussian quantum chemistry. Keep MMFF outside quantum jobs. A SMILES draft uses geometry embedding only.
+- SCF, IR and charges can have different layer semantics for ONIOM. Require manual review. Fragment-only population blocks must not replace whole-system charges.
+- Transport success and scientific status are separate. Keep the 16W launch behind operator action until physical qualification.

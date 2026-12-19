@@ -3,7 +3,7 @@ sample,state,segments,reference,last_scf,frequencies,ir,mulliken,geometry
 09_1504.log,normal,2,parsed,match,match,match,match,match
 09_534.out,normal,2,parsed,match,,,match,match
 09_BH3CO_fragment_guess.log,review,1,parsed,,,,,match
-09_BH3CO_fragment_guess.pop_minimal.log,review,1,parsed,,,,different,match
+09_BH3CO_fragment_guess.pop_minimal.log,review,1,parsed,,,,match,match
 09_BSL_opt_freq_DFT.out,normal,2,parsed,match,match,match,match,match
 09_Dahlgren_TS.log,normal,1,parsed,match,,,match,match
 09_OPT_oniom.log,review,1,parsed,different,,,different,match

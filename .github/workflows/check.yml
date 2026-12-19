@@ -31,3 +31,8 @@ jobs:
       - if: runner.os == 'Windows'
         shell: cmd
         run: call scripts\water.cmd
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: call scripts\quantum.cmd prepare examples\quantum\water.json runs\water
+      - if: runner.os == 'macOS'
+        run: python -m molrelay quantum draft runs/ethanol --smiles CCO --solvent Water

@@ -1,4 +1,11 @@
-# Release gates · v0.1
+# Release gates · v0.2
+
+1. **Gaussian preparation and analysis** · Implemented and tested against [74 public files](../validation/README.md). Multilayer observables remain under review. No physical Gaussian job was performed.
+2. **Execution and delivery** · Offline tests cover both synthetic subprocess interfaces, preflight inputs, termination handling, cancellation, per-engine routing, wrong log detection, replay-safe upload, checkpoint reassembly and error delivery. The [Windows procedure](Gaussian.md) still needs a licensed host, physical locking and a real private network.
+3. **Planning** · Keep calculations operator-initiated. Validate checkpoint reuse and process ownership before enabling unattended retries or remote agent calls.
+4. **Workbench** · Local SVG and CSV exports are available. Remote monitoring and project comparisons remain future work.
+
+## Archived v0.1 baseline
 
 The [cross-platform run](https://github.com/CubicZnS/molrelay/actions/runs/50472141435) tested commit 806cba2 on hosted macOS and Windows with Python 3.12. The same 16 tests passed locally on Apple Silicon with Python 3.14.6. See [machine instructions](Deployment.md) for physical acceptance.
 

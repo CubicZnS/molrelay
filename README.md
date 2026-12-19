@@ -2,9 +2,21 @@
 
 [中文上手与三机部署](docs/Deployment.md) · [Acceptance](docs/Acceptance.md) · [Research notes](docs/Research.md) · [Aspirin example](examples/aspirin/report.md) · [CI](https://github.com/CubicZnS/molrelay/actions)
 
-Run a real conformer screen from a short request. Use one computer or let a Windows workstation pull jobs from a Mac mini. An optional local MCP server exposes two bounded tools.
+## Gaussian first · v0.2
 
-## Try it
+[中文 Gaussian 操作指南](docs/Gaussian.md) · [74-file validation](validation/README.md) · [Development plan](PRD.md)
+
+Prepare reviewed Gaussian inputs, analyze existing logs and hand off files through a private queue. This workflow performs no MMFF minimization. The licensed quantum engine runs only on a separately qualified host. For an existing checkout refresh dependencies with `./scripts/setup.sh` on macOS or `scripts\setup.cmd` on Windows.
+
+```sh
+./scripts/molrelay quantum prepare examples/quantum/water.json runs/water
+./scripts/molrelay quantum draft runs/ethanol --smiles CCO --solvent Water --npa
+./scripts/molrelay quantum analyze /path/to/output.log results/analysis
+```
+
+On Windows use `scripts\quantum.cmd` in place of `./scripts/molrelay quantum`. A successful delivery and a scientifically acceptable result are separate. Review scientific_status and the source output. See [acceptance](docs/Acceptance.md) for the remaining Gaussian 16W checks.
+
+## Legacy screening demo
 
 Use 64-bit CPython 3.12 on Windows with the Python launcher, or Python 3.12–3.14 on Apple Silicon. The first setup needs access to PyPI. No API subscription or Gaussian license is required for screening.
 
@@ -33,15 +45,15 @@ Each demo creates a fresh folder under `results/`. See the [sample](examples/asp
 | Mac mini | SQLite-backed controller on IPv4 loopback with separate operator and worker roles. Use Tailscale Serve for private HTTPS. |
 | Windows | Logged-in foreground worker, isolated RDKit child, bounded runtime, heartbeat, disk journal and upload recovery. |
 | Agent | Optional MCP over local stdio. The host model interprets open-ended questions. Tools only resolve known requests and screen supplied SMILES locally. |
-| Gaussian | Local water input, experimental launch harness and output checks. Remote Gaussian execution stays disabled pending workstation validation. |
+| Gaussian | Local water input, experimental launch harness and output checks. Operator-controlled handoff, file return and diagnostics. Unattended production launch remains gated. |
 
-**Limits** · One trusted operator and trusted workers. No unattended restart, general chat server, public endpoint, docking or checkpoint transfer. Screens are restricted to supported neutral, closed-shell single fragments with 2–40 heavy atoms, defined stereochemistry and available MMFF parameters. Isotope effects, protonation searches, solvent, entropy and quantum energies are outside this model. Use the output as candidates for independent verification.
+**Limits** · One trusted operator and trusted workers. No unattended restart, general chat server, public endpoint, docking or automatic checkpoint restart. Screens are restricted to supported neutral, closed-shell single fragments with 2–40 heavy atoms, defined stereochemistry and available MMFF parameters. Isotope effects, protonation searches, solvent, entropy and quantum energies are outside this model. Use the output as candidates for independent verification.
 
 ## Project map
 
 | Path | Purpose |
 | --- | --- |
-| [PRD.md](PRD.md) / [Tech-Spec.md](Tech-Spec.md) | Scope, three milestones and protocol |
+| [PRD.md](PRD.md) / [Tech-Spec.md](Tech-Spec.md) | Scope, four milestones and protocol |
 | [molrelay/contracts.py](molrelay/contracts.py) | Shared strict models, request grammar, artifact verification |
 | [controller.py](molrelay/controller.py) / [client.py](molrelay/client.py) | Queue transactions, access control, HTTP client, export |
 | [worker.py](molrelay/worker.py) / [chemistry.py](molrelay/chemistry.py) | Claims, progress, persistence and chemistry |

@@ -31,3 +31,11 @@ All routes require a role-specific bearer value. Only a trusted HTTPS proxy may 
 Queued → running → succeeded or failed. Queued and running may become cancelled. Stale is a derived flag. Launch timeout is 300 seconds for RDKit. Child processes are isolated for reliability, not sandboxed for hostile workloads. Use individual trusted accounts on owned machines. The transport authenticates by role, not by unique device.
 
 The local stdio MCP adapter invokes an ephemeral queue and writes a new output directory per request. Its tool schema contains no endpoint, shell, executable, file path, Gaussian keywords or credential fields. A host model may see the structure and the summary. Remote work remains a CLI operation.
+
+## Gaussian v1 extension
+
+Quantum requests use a tagged union and a separate claim capability. A worker without an explicit engine defaults to screen-v1. The controller never sends an executable or arbitrary route. Local operators prepare fixed job.gjf files and choose a verified mode. The job title binds the normalized request to the log by a deterministic fingerprint. It cannot authenticate a worker or distinguish two runs of identical inputs.
+
+- deck.py and structure.py validate requests and produce inputs. glog.py and qreport.py handle per-section parsing and file export. quantum.py manages explicit operator actions and local process supervision.
+- transfer.py accepts only job.log, job.chk and job.fchk, using authenticated POST parts and resume requests, and operator-only GET retrieval after completion. SQLite stores 512 KiB BLOBs. The final transaction verifies contiguous indices, sizes and SHA-256. The transfer is not benchmarked at the 4 GiB per-file protocol ceiling. Full verification holds the write lock and may exceed the client timeout on slow storage. Replaying a saved delivery is idempotent.
+- The analysis cap is 128 MB of log text, read in memory. Large JSON analyses are rebuilt from the downloaded raw log. The original water probe and screen-v1 remain isolated compatibility paths. No installed service, automatic remediation or unattended remote quantum execution.

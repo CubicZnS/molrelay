@@ -1,5 +1,7 @@
 # MolRelay 三机上手指南
 
+量化计算请先看 [Gaussian 操作指南](Gaussian.md)。下方的旧版演示只验证力场和队列。
+
 ## 先在一台电脑上跑通
 
 在当前 Mac 的「iCloud 云盘 → MolRelay」中双击 `Start.command`，回车即可计算阿司匹林。也可以输入“帮我算一下乙醇的最佳构象”。结果文件夹会自动打开。首次加载 RDKit 可能需要几十秒。

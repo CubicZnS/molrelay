@@ -51,6 +51,37 @@ def claim_job(api: Client, folder: Path, name: str):
     return ticket.id
 
 
+def assess(q: Quantum, text: str) -> dict:
+    target = {"optfreq": "minimum", "ts": "ts"}.get(q.task, "inspect")
+    result = parse(text, target)
+    sections = result["sections"]
+    last = sections[-1]
+    if result["status"] == "normal" and (
+        not sections[0].get("route")
+        or (q.method + "/" + q.basis).lower() not in sections[0]["route"].lower()
+        or len(last["geometry_atomic_number_angstrom"]) != len(q.atoms)
+        or (q.task == "opt" and not last["optimization_completed"])
+        or (q.task == "freq" and not last["frequencies_cm_inverse"])
+        or (q.task == "td" and not last["excitations"])
+        or (
+            q.task == "refine"
+            and (
+                not any(
+                    s["frequencies_cm_inverse"]
+                    and s["imaginary_modes"] == 0
+                    and s["optimization_completed"]
+                    for s in sections[:-1]
+                )
+                or (q.final_basis or "").lower() not in last.get("route", "").lower()
+            )
+        )
+        or q.task.startswith("irc")
+        or (last.get("charge"), last.get("multiplicity")) != (q.charge, q.multiplicity)
+    ):
+        result["status"] = "review"
+    return result
+
+
 def deliver(api: Client, folder: Path):
     ticket = Ticket.model_validate_json((folder / "ticket.json").read_bytes())
     q = ticket.job
@@ -68,31 +99,23 @@ def deliver(api: Client, folder: Path):
         text = log.read_text(encoding="latin1")
         if gjf.splitlines()[5] not in text:
             raise ValueError("Wrong job signature")
-        target = {"optfreq": "minimum", "ts": "ts"}.get(q.task, "inspect")
-        result = parse(text, target)
+        result = assess(q, text)
         if result["status"] == "incomplete":
             raise ValueError("Incomplete log. Wait for exit.")
-        sections = result["sections"]
-        last = sections[-1]
-        if result["status"] == "normal" and (
-            (q.task == "opt" and not last["optimization_completed"])
-            or (q.task == "freq" and not last["frequencies_cm_inverse"])
-            or (q.task == "td" and not last["excitations"])
-            or (
-                q.task == "refine"
-                and (
-                    not any(s["frequencies_cm_inverse"] for s in sections[:-1])
-                    or (q.final_basis or "").lower() not in last.get("route", "").lower()
-                )
-            )
-            or q.task.startswith("irc")
-            or (last.get("charge"), last.get("multiplicity")) != (q.charge, q.multiplicity)
-        ):
-            result["status"] = "review"
+        if (jobdir / "execution.json").exists() and json.loads(
+            (jobdir / "execution.json").read_bytes()
+        )["process"] != "exited":
+            result["status"] = "error"
         claim = Claim.model_validate_json((folder / "assignment.json").read_bytes())
         manifest = upload(api, ticket.id, claim, jobdir)
         state = result["status"]
         summary = {"job": q.model_dump(), "artifacts": manifest, "analysis": result}
+        if len(json.dumps(summary, allow_nan=False)) > 700000:
+            summary["analysis"] = {
+                "status": state,
+                "target": result["target"],
+                "detail": "See full job.log",
+            }
         files = {
             "job.gjf": gjf,
             "summary.json": json.dumps(summary, allow_nan=False),
@@ -236,14 +259,37 @@ def run_local(folder: Path, exe: Path, mode: str, timeout: int, heartbeat=None):
     record = monitor(folder, [str(exe)], mode, timeout, heartbeat)
     if record["process"] != "exited":
         raise RuntimeError(record["process"])
-    return analyze(folder / "job.log", folder / "analysis")["status"]
+    log = folder / "job.log"
+    analyze(log, folder / "analysis")
+    return assess(q, log.read_text(encoding="latin1"))["status"]
 
 
 def cli(argv, prompt):
     parser = argparse.ArgumentParser(prog="molrelay quantum")
     cmds = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("prepare", "analyze", "submit", "claim", "launch", "deliver", "doctor"):
+    for name in (
+        "draft",
+        "prepare",
+        "analyze",
+        "submit",
+        "claim",
+        "launch",
+        "deliver",
+        "doctor",
+    ):
         p = cmds.add_parser(name)
+        if name == "draft":
+            src = p.add_mutually_exclusive_group(required=True)
+            src.add_argument("--xyz", type=Path)
+            src.add_argument("--smiles")
+            p.add_argument("--task", default="optfreq")
+            p.add_argument("--method", default="B3LYP")
+            p.add_argument("--basis", default="6-31G(d)")
+            p.add_argument("--final-basis")
+            p.add_argument("--solvent")
+            p.add_argument("--charge", type=int, default=0)
+            p.add_argument("--multiplicity", type=int, default=1)
+            p.add_argument("--npa", action="store_true")
         if name != "doctor":
             p.add_argument("path", type=Path)
         if name in ("prepare", "analyze"):
@@ -263,6 +309,13 @@ def cli(argv, prompt):
     a = parser.parse_args(argv)
     if a.cmd == "doctor":
         print(json.dumps(resources(Path.cwd())))
+    elif a.cmd == "draft":
+        from .structure import from_smiles, from_xyz
+
+        options = {k: v for k, v in vars(a).items() if k in Quantum.model_fields}
+        q = from_xyz(a.xyz, options) if a.xyz else from_smiles(a.smiles, options)
+        prepare(q, a.path)
+        print(a.path / "job.gjf")
     elif a.cmd == "analyze":
         d = analyze(a.path, a.output, a.target)
         print(json.dumps({"status": d["status"], "sections": len(d["sections"])}))
@@ -283,7 +336,10 @@ def cli(argv, prompt):
             def check():
                 return api.request(f"/jobs/{ticket.id}/heartbeat", body)["state"] == "running"
 
-        print(run_local(a.path, a.exe, a.mode, a.timeout, check))
+        state = run_local(a.path, a.exe, a.mode, a.timeout, check)
+        print(state)
+        if state != "normal":
+            sys.exit(2)
     else:
         api = Client(
             a.url or "http://127.0.0.1:8731",

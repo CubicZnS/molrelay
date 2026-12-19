@@ -177,3 +177,69 @@ class QuantumTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             deliver(node, self.run_dir)
         self.assertEqual(op.request(url)["state"], "running")
+
+    def test_geometry_sources(self):
+        from molrelay.structure import from_smiles, from_xyz
+
+        q = from_smiles("CCO", {"solvent": "Water"})
+        self.assertEqual(len(q.atoms), 9)
+        self.assertIn("SCRF=(SMD,Solvent=Water)", deck(q))
+        with self.assertRaises(ValueError):
+            from_smiles("[NH4+]", {})
+        path = self.root / "water.xyz"
+        path.write_text("3\nH2O\nO 0 0 0\nH 0 0 1\nH 0 1 0\n")
+        self.assertEqual(len(from_xyz(path, {}).atoms), 3)
+        path.write_text("1\ninvalid\nO 0 0 0\nH 0 0 1\n")
+        with self.assertRaises(ValueError):
+            from_xyz(path, {})
+
+    def test_fragment_and_multilayer(self):
+        fragment = "Mulliken charges:\n1 O -0.1\nSum of charges\nFragment guess: doing MCBS calculation for fragment 1\nMulliken charges:\n1 O 0.0\nSum of charges\n"
+        result = parse(fragment + "ONIOM: grid\n" + FIXTURE)
+        self.assertEqual(result["sections"][0]["mulliken_e"], [-0.1])
+        self.assertEqual(result["status"], "review")
+
+    def test_scientific_failure_is_visible(self):
+        op, node, url, folder = self.setup_queue()
+        with (folder / "job.log").open("ab") as f:
+            f.write(b"Convergence failure\n Error termination via Lnk1e\n")
+        deliver(node, self.run_dir)
+        self.assertEqual(op.request(url)["scientific_status"], "error")
+        self.assertEqual(op.request("/jobs")[0]["scientific_status"], "error")
+
+    def test_plots_and_geometry(self):
+        import xml.etree.ElementTree as ET
+
+        log = self.root / "run.log"
+        log.write_text("SCF Done: E(RB3LYP) = -75.0 A.U.\n" + FIXTURE)
+        analyze(log, self.root / "result")
+        for kind in ("ir", "scf"):
+            self.assertTrue(
+                ET.parse(self.root / "result" / f"step-1.{kind}.svg")
+                .getroot()
+                .tag.endswith("svg")
+            )
+        self.assertTrue((self.root / "result" / "step-1.xyz").read_text().startswith("3\n"))
+        self.assertEqual(
+            parse(FIXTURE.replace("1000 2000 3000", "1000 2000 3000 4000"), "minimum")[
+                "status"
+            ],
+            "review",
+        )
+
+    def test_requested_method_and_modes(self):
+        from molrelay.quantum import assess
+
+        self.assertEqual(assess(self.q, deck(self.q) + FIXTURE)["status"], "normal")
+        self.assertEqual(assess(self.q, " # HF/STO-3G\n" + FIXTURE)["status"], "review")
+
+    def test_failure_classification(self):
+        for code, marker in [
+            ("disk", "disk full"),
+            ("memory", "out of memory"),
+            ("input", "QPErr"),
+            ("checkpoint", "checkpoint file not found"),
+            ("optimization", "Optimization stopped."),
+        ]:
+            record = parse(marker + "\n Error termination via Lnk1e")
+            self.assertEqual(record["sections"][0]["diagnosis"], code)
