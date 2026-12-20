@@ -1,0 +1,158 @@
+# Windows 11 + Gaussian 16W 实机测试报告（v0.3）
+
+日期：2026-12-20（Asia/Shanghai）。机器：Windows 11 专业版 10.0.26300 x64，Intel i5-13400F（10 物理核 / 16 逻辑线程），31.8 GB 内存，C/D/E 盘约 131/94/224 GB 空闲。Gaussian 16 Revision A.03（EM64W-G16RevA.03）安装于 `D:\G16W`，GaussView 6.0.16。Python 3.12.10（`D:\Tools\Python312`）、Git 2.56.1.windows.2（`D:\Tools\Git`）、GitHub CLI 2.108.0（`D:\Tools\gh\bin`）。Tailscale 未安装，Mac mini 不可达。
+
+仓库：`https://github.com/CubicZnS/molrelay`，克隆于 `D:\MolRelay`，起始提交 `2895243`（main，2026-12-20 16:09）。所有测试产物位于 `D:\MolRelayTests\`（不入 Git；不提交真实日志、chk、fchk）。
+
+## 摘要
+
+- **真实 Gaussian 自动执行成功**：无 GaussView、无鼠标键盘操作。水分子 B3LYP/6-31G(d) Opt Freq Int=UltraFine（2 线程 / 1 GB）手动参考与三条自动路径（quantum launch、gaussian worker 自动领单回传、锁屏触发）**SCF 能量差 0.0 Hartree、三个频率差 0.0 cm⁻¹、最终几何最大分量差 0.0 Å**。
+- **自动 Worker 全链路**：提交 → /claim → 独立目录 + 单独 scratch → g16.exe → 增量进度/execution.json → 解析 → formchk → 分块上传 → finish → fetch。
+- **锁屏下运行成功**（locked03）：16:46:04 检测锁屏 → 16:46:07 启动 → 16:46:18 正常结束，结束后仍锁屏，无人工操作。
+- **恢复**：上传中断后续传成功（recovery01）；丢失 finish 应答后只重放 finish、不重算（recovery02）；超时清理后无残留 Gaussian 进程。
+- **追加真实计算**：甲烷、乙醇(+NPA)、乙醇 SMD(Water, +NPA)、refine（Opt+Freq+Link1 Def2TZVP SP）、checkpoint 独立 Freq、formchk/unfchk 回读全部成功。
+- **测试**：基线 30 → 69 个 unittest 全过；ruff check、ruff format --check、mypy、compileall 全过。GitHub Actions 结果见提交后的 CI。
+- **未做**：Mac mini/Tailscale 三机 HTTPS 联调；登录任务计划只提供安装/卸载脚本，未注册（需确认）；注销/重启后的恢复未实机验证。
+
+## 1 · 环境检查与工具安装
+
+| 项目 | 结果 |
+| --- | --- |
+| Windows | 11 专业版 10.0.26300，x64 |
+| CPU | i5-13400F，10 核 / 16 线程 |
+| 内存 | 31.8 GB 总，初始可用 21.7 GB |
+| 磁盘 | C 131 GB、D 94 GB、E 224 GB 空闲 |
+| 初始状态 | 无 Git / 无 gh / python 为 Microsoft Store 别名；无 MolRelay 目录；无运行中的 Gaussian 任务 |
+| Gaussian | D:\G16W\g16.exe，Rev A.03；g16w.ini scratch = D:\G16W\Scratch；GaussView 6.0.16 |
+| Tailscale | 未安装 |
+| 其他 | 本机无管理员权限；winget 安装 Git 下载卡住后改用官方安装包 |
+
+安装结果：Git 2.56.1.windows.2 → `D:\Tools\Git`；Python 3.12.10（含 py launcher、pip 25.0.1）→ `D:\Tools\Python312`；GitHub CLI 2.108.0 → `D:\Tools\gh`。三者的目录已加入用户 PATH；`python`、`py -3.12`、`git`、`gh` 均从新进程验证。GitHub 登录通过浏览器 OAuth 完成；`gh auth login --with-token` 在本机对 api.github.com 的 Go HTTPS 请求持续 EOF，未用；git 的 HTTPS 认证（Git Credential Manager）工作正常，git clone/fetch 成功，凭据未写入仓库或日志。
+
+`scripts\setup.cmd` 创建 `D:\MolRelay\.venv` 并安装 requirements-worker；`requirements-dev.txt`（ruff、mypy、mcp 等）装入同一 venv。
+
+## 2 · 基线、兼容性问题与修复
+
+- **起始基线**：`python -m unittest discover -s tests` 30 个通过；ruff check、ruff format --check、mypy molrelay、compileall 均通过。`molrelay doctor` 的 `g16_default_path_exists` 为 false——旧代码只看 `C:\G16W`；v0.3 改为 `winenv.discover()`（环境变量 + 候选盘符 + PATH + `--exe`），并返回版本/ formchk / scratch / warnings。
+- **GAUSS_EXEDIR 必须**：首次自动 `quantum launch`（auto01 第一次尝试）返回 2057，日志 `Search path GAUSS_EXEDIR is ""` / `No executable for file l1.exe.`。手动运行因为设置了 GAUSS_EXEDIR 与 PATH 而成功。修复：`winenv.gaussian_env()` 自动注入 `GAUSS_EXEDIR=<exe目录>`、`PATH=<exe目录>;<原PATH>`；monitor 的 `GAUSS_SCRDIR` 仍指向每个任务自己的 scratch。修复后重跑成功。失败目录保留为 `auto01-attempt1-missing-gauss-exedir`。
+- **stdio 接口不可用**：无参数、stdin 输入 gjf 的 `stdio` 尝试退出 0，但 job.log 仅 135 B，停在 `Initial command: ... "no-output-file"`，无完整输出。v0.3 默认且推荐 files（`g16.exe job.gjf job.log`）。`stdio_probe` 留作反例。
+- **超时残留 l502**：timeout=3 s 的 anomaly02 首次测试在杀进程后仍残留一个 `l502.exe`（父进程已死，命令行为 Gau-41088.inp）。原逻辑仅在 proc.kill 前取一次 children。修复：`_terminate_tree()` 先杀树，再按 `Gau-<g16 pid>` 命令标记与工作目录扫描并循环清理；anomaly03 重测：timeout 3.25 s，**无任何 Gaussian 进程残留**。手工清理了 anomaly02 的 40844 残留。
+- **fchk 没有 `FCHK` 魔数**：Gaussian 16 A.03 的 .fchk 首行是任务标题、第二行 `Freq RB3LYP 6-31G(d)`。以 `Number of atoms`、Charge、Multiplicity、basis functions 与 `unfchk.exe` 回读（成功，536,576 B chk）验证有效。formchk 7 个 chk 均 exit 0、非空。
+- **refine 的 minimum 审核**：`refine_water` 末段为 Link1 SP（无频率）；`quantum analyze --target minimum` 按设计 review（退出码 2）。`--target inspect` 与 `assess(task=refine)` 均为 normal，三段全部 normal。这是多步语义，不是计算失败。
+
+## 3 · 核心：手动 vs 自动水分子对照
+
+输入：H2O，0 1，B3LYP/6-31G(d) Opt Freq Int=UltraFine，2 线程 / 1 GB，气相，初始坐标与题述一致（O 0 0 0；H ±0.758602 0 0.504284）。手动与 auto01 的标题分别为 `MolRelay H2O qualification` 与请求指纹；其余方法/基组/坐标/参数一致。
+
+| 项目 | manual 手动 | auto01 quantum launch | auto02 gworker | locked03 锁屏 |
+| --- | --- | --- | --- | --- |
+| 触发 | 直接命令行 | 程序启动 | 提交→claim→g16→回传 | 锁屏检测后自动 |
+| exit / process | 0 | exited / 0 | succeeded / exited | exited / 0 |
+| elapsed_s | 16.06 | 12.48 | 17.32（全流程） | 10.72 |
+| SCF (Eh) | −76.4089539737 | −76.4089539737 | −76.4089539737 | −76.4089539737 |
+| 频率 (cm⁻¹) | 1712.923, 3727.7901, 3849.7982 | 同左 | 同左 | 同左 |
+| ZPE (Eh) | 0.021165 | 0.021165 | 0.021165 | 0.021165 |
+| Gibbs (Eh) | −76.405456 | −76.405456 | −76.405456 | −76.405456 |
+| Dipole (D) | 2.0952 | 2.0952 | 2.0952 | 2.0952 |
+| 状态 | normal，2 段 normal | normal | normal / succeeded | normal |
+
+**差值**：SCF |Δ|=0.0 Eh，频率逐项 |Δ|=0.0 cm⁻¹，几何 9 个坐标最大 |Δ|=0.0 Å，ZPE/Gibbs/dipole 相同；虚频 0。`gaussian check` 对 manual 通过（checkpoint 700,416 B）；manual 与 auto01 的 `quantum analyze --target minimum` 都给出 normal、2 个 sections（Opt 后与 Freq 后各一个 Normal termination）。
+
+`auto02` 通过完整本地 HTTP 队列完成：Submit → gworker 自动 /claim → 独立目录 → 进程 → /heartbeat → 解析 → 分块上传 → finish → `collect()` 下载。返回 job state `succeeded`、scientific_status `normal`，产出：request.json、job.gjf、job.log、job.chk（700,416 B）、job.fchk（102,332 B）、optimized.xyz、execution.json、summary.json、report.md、sha256.json、analysis/（analysis.json、report.md、step-*.csv/svg/xyz）。progress.jsonl 共 29 条快照，末条 phase=finished、scf_energy=−76.4089539737、frequency_modes=3、imaginary_modes=0、converged=true、normal_terminations=2。execution.json 含 PID 35476、started_at/finished_at、returncode 0、elapsed_s 16.84、peak_rss_bytes、formchk_returncode 0、checkpoint_bytes、fchk_bytes、last_progress。
+
+## 4 · 追加真实计算（g16-tester，D:\MolRelayTests\extra_tests_summary.json/.md）
+
+所有任务独立新目录、一次一个、2 核/1 GB、timeout 1200 s；全部 exit 0、所有段 normal、console 0 B。
+
+| 测试 | elapsed_s | 状态 | 最后 SCF (Eh) | ZPE | Gibbs | dipole (D) | gap (eV) | 虚频 |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| methane CH4 Opt+Freq | 16.80 | minimum=normal, assess=normal | −40.5183829050 | 0.045223 | −40.492830 | 0.0008 | 13.79264 | 0 |
+| ethanol Opt+Freq + NPA | 133.47 | normal | −155.0342898960 | 0.080399 | −154.979221 | 1.6735 | 9.22003 | 0 |
+| ethanol SMD(Water) Opt+Freq + NPA | 220.72 | normal | −155.0414089560 | 0.080238 | −154.986509 | 2.2356 | 9.82141 | 0 |
+| refine_water Opt+Freq 6-31G(d) → Link1 SP Def2TZVP | 11.91 | assess=normal；minimum=review（预期） | −76.4628933488（Link1 SP） | 0.021176 | −76.406099 | 2.0905 | 8.94465 | 0 |
+| chk_restart：复制的 methane chk，Geom=Check Guess=Read Freq | 5.38 | normal | −40.5183829050 | 0.045223 | −40.492830 | 0.0008 | 13.79264 | 0 |
+
+要点：
+
+- methane 9 个实频；ethanol 21 个实频；ethanol_water 21 个实频；NPA 9 原子总和 0；乙醇偶极与 HOMO/LUMO 解析成功（气相 gap 9.22003 eV → 水相 9.82141 eV，Δdipole +0.5621 D，ΔE −0.007119060 Eh）。
+- refine 三段分别保留：低水平 Opt+Freq SCF −76.4089538695，Link1 高水平 SP −76.4628933488；不得把 Link1 SCF 与低水平 Gibbs 混用。checkpoint 证据：2× Structure from the checkpoint file、4× Initial guess from the checkpoint file、Link1。
+- chk_restart 的频率与 methane 最大差 0.0001 cm⁻¹（1593.0664 vs 1593.0663），ZPE/Gibbs/dipole/gap 完全相同；`chk_probe_water`（用 manual water.chk）频率/能量完全相同；`chk_refine_sp` 复现 Link1 SP（Δ=0）；unfchk 回读成功。
+- G16 A.03 fchk 的标题/Method/Basis 头字段及 `Number of atoms` 等都由 formchk exit 0 生成；详见集成文档。
+
+## 5 · 锁屏测试
+
+- **locked01（无效的锁屏证据，保留）**：`quantum launch --delay 60` 于 16:34:19 开始等待；Gaussian 16:35:20–16:35:51 运行成功。锁屏监控记录首次锁屏 16:38:45（16:38:55 短暂解锁、16:39:02 再锁、16:40:17 解锁）——锁屏发生在计算结束之后，**不能作为锁屏计算证据**。延迟 60 s 参数本身被证实生效。
+- **locked02**：只准备了输入，未启动（准备阶段用户未就绪，未使用）。
+- **locked03（有效）**：watcher 16:45:57 启动；16:46:04.478 检测到 LogonUI（锁屏）；等待 3 s 后 16:46:07.775 启动 `g16.exe`（execution started_at 16:46:07），16:46:18.610 结束，**结束后仍 locked**（locked_after_run=true）；state normal、returncode 0、SCF −76.4089539737 Eh、频率 [1712.923, 3727.7901, 3849.7982]、虚频 0、execution elapsed 10.72 s。无人工操作。证据：`D:\MolRelayTests\locked03\lockwatch.jsonl`、`trigger_result.json`、execution.json、analysis.json。
+
+## 6 · 异常处理与恢复（真实 + 模拟）
+
+| 场景 | 方式 | 结果 |
+| --- | --- | --- |
+| 无 GAUSS_EXEDIR | 真实（auto01 首次） | exit 2057；日志 No executable for file l1.exe；修复环境注入后成功 |
+| 非法 route 关键字 | 真实 anomaly01：`BadKeyword` | exit 2057，`QPErr`，`Error termination via Lnk1e`；解析 status=error、diagnosis=input |
+| 运行超时 | 真实 anomaly02/03：timeout 3 s | process=timeout，杀进程树；修复后 anomaly03 无残留 |
+| 上传中断 | 真实 recovery01：第 2 个 /parts 注入 ConnectionResetError | 第 1 轮 running 保留 pending；第 2 轮断点续传、succeeded、single attempt；第 3 轮无重算 |
+| 丢失 finish 应答 | 真实 recovery02：服务端已接受后抛 TimeoutError | 状态已 succeeded；下一轮只从 delivery.json 重放、0.0 s、runner 禁止重算、single attempt |
+| claim 后 worker 崩溃 | 单元 test_gworker.test_restart_never_relaunches + test_queue 同类 | 不重算；`Result(error="interrupted")` → failed/interrupted |
+| 取消 | 单元 test_cancel_timeout_exit / test_cancelled_delivery / test_timeout | 心跳非 running → 杀进程树 → state=cancelled，不覆盖控制端 |
+| SCF/优化收敛失败、内存、磁盘、checkpoint、输入错误 | 单元 test_failure_classification（glog diagnosis）/ test_quantum | 分类到 scf/optimization/memory/disk/checkpoint/input，并给建议 |
+| 日志截断/错误日志/错误签名 | 单元 test_log / test_reject_wrong_log / test_scientific_failure_is_visible | incomplete→拒绝交付；error→scientific_status=error 仍交付 |
+
+## 7 · 自动化检查
+
+```text
+Ran 69 tests in 14.241s — OK
+ruff check . → All checks passed
+ruff format --check . → 45 files already formatted
+mypy molrelay → Success: no issues found in 19 source files
+python -m compileall -q molrelay → OK
+```
+
+新增/扩展测试：`tests/test_progress.py` 26 个（增量、跨 chunk、终止、错误、累计计数）、`tests/test_winenv.py` 5 个（发现、ini、version、warnings、env）、`tests/test_gworker.py` 6 个（自动领单回传、重启不重算、超时、断网 finish 重放、引擎隔离、claim 365）、`tests/test_quantum.py` +2（monitor progress/evidence、finalize_run）。
+
+GitHub Actions（push 后由 `Validate MolRelay` workflow 在 windows-latest / macos-latest 上运行；结果：____）。
+
+## 8 · 验收表
+
+| 验收项目 | 实际状态 |
+| --- | --- |
+| GitHub 项目下载 | ✅ 已通过（git clone 2895243 → D:\MolRelay；GitHub OAuth） |
+| Python 开发环境 | ✅ 已通过（Python 3.12.10 venv；依赖齐全） |
+| Gaussian 安装检测 | ✅ 已通过（winenv 自动发现 D:\G16W，Rev A.03，formchk） |
+| 自动生成输入文件 | ✅ 已通过（quantum prepare/draft；指纹标题、资源、SMD/NPA/refine） |
+| 真实 Gaussian 自动启动 | ✅ 已通过（files 命令行；无 GUI） |
+| 无需操作 GaussView | ✅ 已通过（全部自动运行 console 0 B，无弹窗） |
+| 水分子真实计算 | ✅ 已通过（manual/auto01/auto02/locked03） |
+| 手动与自动结果对照 | ✅ 已通过（ΔE=0，Δfreq=0，Δgeom=0） |
+| 日志实时监控 | ✅ 已通过（progress.jsonl 29 条；phase/SCF/opt/收敛/频率） |
+| 能量提取 | ✅ 已通过（SCF、ZPE、enthalpy、Gibbs） |
+| 频率提取 | ✅ 已通过（water 3、methane 9、ethanol 21、ethanol_water 21） |
+| 检查点验证 | ✅ 已通过（formchk、unfchk、Geom=Check 独立 Freq、Link1） |
+| 锁屏计算 | ✅ 已通过（locked03：锁屏中 16:46:07–16:46:18 完成） |
+| 异常处理 | ✅ 真实（GAUSS_EXEDIR、非法关键字、超时）+ 单元（SCF/优化/取消/截断等） |
+| Worker 自动领单 | ✅ 已通过（auto02 全链路 HTTP） |
+| 结果自动回传 | ✅ 已通过（分块校验、fetch 12 类文件） |
+| GitHub 代码推送 | 见提交与 Actions（本文更新于提交前） |
+| Windows 自动化测试 | ✅ 已通过（69 tests + scripts） |
+| macOS 兼容性测试 | GitHub Actions macos-latest 结果见 CI（本地为 Windows） |
+
+## 9 · 未完成 / 待后续
+
+- **Mac mini / Tailscale 三机联调**：本机未安装 Tailscale，无法访问 Mac mini。已在 Windows 本机用 loopback HTTP 验证提交→claim→Gaussian→回传→fetch 全链路；远端 HTTPS（Tailscale Serve）与真实断网未验证。
+- **登录后自动启动**：scripts\install-login-task.ps1 / uninstall-login-task.ps1 已开发并语法检查，但没有注册（修改计划任务需先说明影响并获确认）；未做重启/注销后的恢复实测。锁屏下运行已实测。
+- **未做**：大规模/长时计算、真实断网（只做 loopback 字节注入）、远程取消的物理验证；Gaussian 16W 在 Session 0 服务中运行；多用户并发。
+- **监控的 CPU 统计**：本机 psutil 7.2.2 的 Process.cpu_times/cpu_percent 对子进程返回 0（Windows 11 26300 上实测），因此 execution.json 记录 peak_rss_bytes、peak_system_cpu_percent、peak_cpu_*（可能为 0）、以及 Gaussian 日志的 job_cpu_seconds。内存峰值在 locked03 捕获 188,596,224 B。不要把 peak_cpu_percent 当作完整 CPU 计量。
+- `quantum analyze --target minimum` 对 refine 末段为 SP 会 review（见 §2）；ONIOM 多层仍 review；这些是既有语义。
+- 自动重算/替代方法/自动重试未启用（需要人工复核）。
+
+## 10 · 数据位置
+
+- `D:\MolRelayTests\manual` — 手动参考（water.gjf/log/chk；analysis/）
+- `D:\MolRelayTests\auto01` — quantum launch 自动；同目录 `auto01-attempt1-missing-gauss-exedir`
+- `D:\MolRelayTests\auto02` — 队列提交→gworker→Gaussian→fetch（output/）
+- `D:\MolRelayTests\locked01`（无效锁屏时序）、`locked03`（有效锁屏）、`locked02`（未用）
+- `D:\MolRelayTests\recovery01`、`recovery02`
+- `D:\MolRelayTests\methane`、`ethanol`、`ethanol_water`、`refine_water`、`chk_restart`、`chk_probe_water`、`chk_refine_sp`、`formchk`
+- `D:\MolRelayTests\anomaly01`、`anomaly02_timeout`、`anomaly03_timeout`、`stdio_probe`
+- `D:\MolRelayTests\extra_tests_summary.json/.md` — g16-tester 的机器可读汇总

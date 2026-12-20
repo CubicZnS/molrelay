@@ -35,13 +35,18 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
             result TEXT, error TEXT)""")
 
         db.execute(
-            "CREATE TABLE IF NOT EXISTS nodes(name TEXT PRIMARY KEY, last_seen REAL NOT NULL)"
+            "CREATE TABLE IF NOT EXISTS nodes(name TEXT PRIMARY KEY, last_seen REAL NOT NULL, engine TEXT)"
         )
+        columns = [row[1] for row in db.execute("PRAGMA table_info(nodes)")]
+        if "engine" not in columns:
+            db.execute("ALTER TABLE nodes ADD COLUMN engine TEXT")
 
-    def touch(db, name):
+    def touch(db, name, engine=None):
         db.execute(
-            "INSERT INTO nodes VALUES(?,?) ON CONFLICT(name) DO UPDATE SET last_seen=excluded.last_seen WHERE excluded.last_seen-nodes.last_seen>=10",
-            (name, time.time()),
+            "INSERT INTO nodes(name,last_seen,engine) VALUES(?,?,?) ON CONFLICT(name) DO "
+            "UPDATE SET last_seen=excluded.last_seen, "
+            "engine=COALESCE(excluded.engine,nodes.engine)",
+            (name, time.time(), engine),
         )
 
     def authorize(secret: str):
@@ -150,6 +155,7 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                     "name": row["name"],
                     "last_seen": row["last_seen"],
                     "seen_within_60s": now - row["last_seen"] <= 60,
+                    "engine": row["engine"],
                     "running": [
                         item[0]
                         for item in db.execute(
@@ -164,7 +170,7 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
     @app.post("/claim", dependencies=node)
     def claim(body: Claim) -> Ticket | None:
         with transaction() as db:
-            touch(db, body.worker)
+            touch(db, body.worker, body.engine)
             row = db.execute("SELECT * FROM jobs WHERE attempt=?", (body.attempt,)).fetchone()
             if row is not None:
                 if row["worker"] != body.worker or row["state"] != "running":
@@ -196,7 +202,7 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
     def heartbeat(id: Id, body: Claim):
         with transaction() as db:
             row = owner(db, id, body)
-            touch(db, body.worker)
+            touch(db, body.worker, body.engine)
             if row["state"] == "running":
                 db.execute("UPDATE jobs SET updated=? WHERE id=?", (time.time(), id))
             return {"state": row["state"]}
@@ -205,7 +211,7 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
     def finish(id: Id, body: Delivery):
         with transaction() as db:
             row = owner(db, id, body)
-            touch(db, body.worker)
+            touch(db, body.worker, body.engine)
             if row["state"] != "running":
                 if row["result"] and Result.model_validate_json(row["result"]) == body.result:
                     return {"state": row["state"]}

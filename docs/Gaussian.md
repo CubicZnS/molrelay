@@ -40,9 +40,11 @@
 - normal 表示通过所选检查，review 需复核，incomplete 可能还在写入，error 表示错误终止。后三者仍生成分析文件，命令退出码为 2。SCF、优化、内存、磁盘、输入和检查点错误会提供排查建议。程序不会擅自改变方法或自动重算。
 - ONIOM 多层结果不做统一能量解释。不要把某一层 SCF 当成外推能量。只解析普通文本，文件上限为 128 MB。
 
-## 3 · Mac mini 与 Windows 联调
+## 3 · Mac mini 与 Windows 联调（v0.3）
 
-先按 [部署指南](Deployment.md) 配置私有 HTTPS、双角色口令和 mini 控制端。所有设备升级到同一版本。Gaussian 队列按任务类型隔离，旧版 worker 不会领取量化任务。该版本每单由操作者明确启动，避免尚未验证接口就远程执行。
+先按 [部署指南](Deployment.md) 配置私有 HTTPS、双角色口令和 mini 控制端。所有设备升级到同一版本。Gaussian 队列按 engine 隔离：`screen-v1` 的旧 worker 不会领取 `gaussian-v1` 任务；`/nodes` 会显示节点最近使用的 engine。
+
+### 3.1 自动 Worker（推荐，v0.3 实机验证）
 
 Mac 提交已审查的 request.json，记下返回的 JOB_ID。若响应丢失，可指定相同的 --id 重试。
 
@@ -51,32 +53,28 @@ Mac 提交已审查的 request.json，记下返回的 JOB_ID。若响应丢失�
 ./scripts/molrelay status JOB_ID --url "$MINI"
 ```
 
-Windows 在非同步磁盘选择全新短路径。将下方示例地址替换为本人的私有服务器地址。
+Windows 在非同步磁盘，首次执行 `scripts\setup.cmd`，然后：
 
 ```bat
 set "MINI=https://YOUR-MINI.YOUR-TAILNET.ts.net:8443"
-scripts\quantum.cmd claim D:\MolRelay\case01 --url "%MINI%"
+scripts\gaussian-worker.cmd "%MINI%" --name win01
 ```
 
-idle 表示尚无任务，再用同一命令轮询。领取成功后在 case01\run 中查看 job.gjf。先用已授权的 Gaussian 手动运行，保持输入标题和内容不变，输出命名为 job.log，可选 job.chk、job.fchk。人工操作期间没有心跳，stale 不代表计算停止。控制端不会自动另派。
+该命令等价于 `.venv\Scripts\python.exe -m molrelay worker --engine gaussian-v1 --url "%MINI%" --name win01`。输入 Worker 口令后保持窗口开启。Worker 自动领单 → 独立目录与 scratch → `g16.exe job.gjf job.log`（files 模式，自动设 `GAUSS_EXEDIR`/`GAUSS_SCRDIR`）→ 心跳/进度 → 解析 → formchk → 分块上传 → finish。若 Gaussian 不在常见路径，加 `--exe D:\G16W\g16.exe`。工作记录在 `%LOCALAPPDATA%\MolRelay\worker`（持久化 attempt、delivery outbox）。
 
-仅当已通过 [水分子验收](Deployment.md) 且已确认本机命令行参数时，才用下面命令替代手动运行。files 与 stdio 为待验证的两种接口。不能在已有输出的目录重复执行。--url 开启心跳和取消检查。
-
-```bat
-scripts\quantum.cmd launch D:\MolRelay\case01\run --exe "C:\G16W\g16.exe" --mode files --timeout 3600 --url "%MINI%"
-```
-
-监控程序会检查资源、创建 scratch、记录进程退出码、增量读取 SCF 事件。超时和取消会尝试停止进程及可见后代。若启动器脱离进程树，需要人工检查。断网时已启动的进程可继续，恢复后再交付。退出后先检查文件写入完成。
-
-```bat
-scripts\quantum.cmd deliver D:\MolRelay\case01 --url "%MINI%"
-```
-
-Mac 取回文件。
+Mac 取回：
 
 ```sh
 ./scripts/molrelay fetch JOB_ID --url "$MINI" --out results/ethanol
 ```
+
+输出目录含 request.json、job.gjf、job.log、job.chk、job.fchk、optimized.xyz、execution.json、summary.json、report.md、sha256.json 及 analysis/。`state` 是传输状态，`scientific_status` 是 Gaussian 检查状态：即使 succeeded，也可能是 error/review 日志。重启后不会自动重算已领取的 attempt；有 outbox 时只重放 finish，有 execution.json 时重试分块上传，否则报 interrupted。
+
+### 3.2 手动控制流程（保留）
+
+`scripts\quantum.cmd claim ...` → 手动/launch → `deliver ...` 仍可用。旧文档中的 files/stdio 两种实验接口已有结论：**files 已验证；stdio 在本机不可用**（退出 0 但只有 135 B 的 incomplete 日志）。`quantum launch` 的 `--mode` 默认 `files`，`--exe` 可省略（自动发现），`--delay 60` 可延迟启动。超时/取消会清理整个进程树（含晚生的 `Gau-<pid>` helper）；若出现无法识别的启动器，仍需人工检查。参考 [Windows 实机测试报告](Windows-Test-Report.md)。
+
+监控会写 `progress.jsonl`（phase、scf_cycle、scf_energy_hartree、optimization_step、四个收敛指标、频率计数等）与 `execution.json`（PID、起止时间、returncode、peak_rss、formchk、checkpoint 字节）。不虚构百分比进度。
 
 job.log 必须包含输入标题中的请求指纹。上传按 512 KiB 分块，每个二进制文件协议上限 4 GiB。中途断网可再次执行 deliver，已上传分块会跳过。保持原始文件不变。下载中断需改用新的输出目录重取。大文件、长期存储和真实断网仍需实机验证。
 

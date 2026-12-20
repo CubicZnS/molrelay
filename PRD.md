@@ -17,3 +17,11 @@ After qualification, let a planner propose structured jobs with review of charge
 ## 4 — Workbench
 
 Compare consistent methods, thermochemical conditions, geometries and spectra. Add project history and mobile monitoring after stable physical deployment.
+
+## v0.3 state — Windows 16W qualification (2026-12-20)
+
+- **1 Prepare and interpret** — implemented for fixed templates (SP, Opt, Freq, Opt+Freq, TS, IRC, TD, refine); validated on 74 public logs. `refine` keeps low-level thermal terms and the Link1 high-level SP energy separate; `--target minimum` does not apply to the final SP section.
+- **2 Execute and deliver** — Windows 11 + Gaussian 16 Revision A.03 files-mode execution, discovery, incremental progress, formchk conversion, checkpoint restart and chunked delivery were exercised on the real workstation. Water manual vs automatic: ΔE 0 Eh, Δν 0 cm⁻¹, Δgeometry 0 Å. A locked-screen job completed without input. Upload interruption and lost finish acknowledgement recover without rerunning Gaussian.
+- Qualified local path: `python -m molrelay worker --engine gaussian-v1 --url URL --name win01` (or `scripts\gaussian-worker.cmd URL`). The former manual `quantum claim/launch/deliver` commands remain for operator-controlled runs.
+- **Still gated** — Mac mini/Tailscale three-host HTTPS, sign-out/reboot recovery, automatic retry/remediation, and remote agent-driven quantum submission. Login-task install/uninstall scripts exist but are not registered.
+- **3 Agent / 4 Workbench** — unchanged; workbench exports stay local.

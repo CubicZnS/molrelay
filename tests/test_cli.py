@@ -6,4 +6,4 @@ import unittest
 class TestCLI(unittest.TestCase):
     def test_version(self):
         output = subprocess.check_output([sys.executable, "-m", "molrelay", "--version"])
-        self.assertEqual(output.strip(), b"0.2.0")
+        self.assertEqual(output.strip(), b"0.3.0")

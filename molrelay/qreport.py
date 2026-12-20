@@ -54,12 +54,19 @@ def plot(path: Path, x: list, y: list, ir=False):
     path.write_text("\n".join([*parts, "</svg>"]), encoding="utf8")
 
 
-def export_step(prefix: Path, data: dict):
+def xyz_text(data: dict, comment: str = "Final printed orientation in angstrom") -> str | None:
     coords = data["geometry_atomic_number_angstrom"]
-    if coords and all(0 < a[0] < len(ELEMENTS) for a in coords):
-        lines = [str(len(coords)), "Final printed orientation in angstrom"]
-        lines.extend(f"{ELEMENTS[e]} {x:.8f} {y:.8f} {z:.8f}" for e, x, y, z in coords)
-        prefix.with_suffix(".xyz").write_text("\n".join(lines) + "\n", encoding="ascii")
+    if not coords or not all(0 < a[0] < len(ELEMENTS) for a in coords):
+        return None
+    lines = [str(len(coords)), comment]
+    lines.extend(f"{ELEMENTS[e]} {x:.8f} {y:.8f} {z:.8f}" for e, x, y, z in coords)
+    return "\n".join(lines) + "\n"
+
+
+def export_step(prefix: Path, data: dict):
+    xyz = xyz_text(data)
+    if xyz is not None:
+        prefix.with_suffix(".xyz").write_text(xyz, encoding="ascii")
     energies = data["scf_hartree"]
     plot(prefix.with_suffix(".scf.svg"), list(range(1, len(energies) + 1)), energies)
     plot(prefix.with_suffix(".ir.svg"), data["frequencies_cm_inverse"], data["ir_km_mol"], True)

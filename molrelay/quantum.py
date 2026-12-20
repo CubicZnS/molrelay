@@ -3,19 +3,22 @@
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 import psutil
 
+from . import winenv
 from .client import Client
 from .contracts import Artifact, Claim, Delivery, Result, Submission, Ticket, digest, uid
 from .deck import Quantum, deck
 from .glog import analyze, parse
+from .progress import Progress
+from .qreport import xyz_text
 from .transfer import upload
 from .worker import save
 
@@ -82,6 +85,24 @@ def assess(q: Quantum, text: str) -> dict:
     return result
 
 
+def report_text(folder: Path, q: Quantum, result: dict) -> str:
+    """Combine request context with the parser's own generated report."""
+    lines = [
+        f"# MolRelay Gaussian · {result['status']}",
+        "",
+        f"- Task: {q.task}; method: {q.method}/{q.basis}; final basis: {q.final_basis or '-'}",
+        f"- Charge/multiplicity: {q.charge}/{q.multiplicity}; cores: {q.cores}; memory_gb: {q.memory_gb}",
+        f"- Solvent: {q.solvent or 'gas phase'}; NPA: {q.npa}",
+        "",
+    ]
+    detail = folder / "run" / "analysis" / "report.md"
+    if detail.is_file():
+        lines.append(detail.read_text(encoding="utf8"))
+    else:
+        lines.append("Review job.log and summary.json before scientific use.")
+    return "\n".join(lines) + "\n"
+
+
 def deliver(api: Client, folder: Path):
     ticket = Ticket.model_validate_json((folder / "ticket.json").read_bytes())
     q = ticket.job
@@ -102,14 +123,18 @@ def deliver(api: Client, folder: Path):
         result = assess(q, text)
         if result["status"] == "incomplete":
             raise ValueError("Incomplete log. Wait for exit.")
-        if (jobdir / "execution.json").exists() and json.loads(
-            (jobdir / "execution.json").read_bytes()
-        )["process"] != "exited":
-            result["status"] = "error"
+        execution = None
+        execution_path = jobdir / "execution.json"
+        if execution_path.exists():
+            execution = json.loads(execution_path.read_bytes())
+            if execution["process"] != "exited":
+                result["status"] = "error"
         claim = Claim.model_validate_json((folder / "assignment.json").read_bytes())
         manifest = upload(api, ticket.id, claim, jobdir)
         state = result["status"]
         summary = {"job": q.model_dump(), "artifacts": manifest, "analysis": result}
+        if execution is not None:
+            summary["execution"] = execution
         if len(json.dumps(summary, allow_nan=False)) > 700000:
             summary["analysis"] = {
                 "status": state,
@@ -119,7 +144,7 @@ def deliver(api: Client, folder: Path):
         files = {
             "job.gjf": gjf,
             "summary.json": json.dumps(summary, allow_nan=False),
-            "report.md": f"# Gaussian · {state}\n\nDelivery completed. Review job.log and summary.json before scientific use.\n",
+            "report.md": report_text(folder, q, result),
         }
         response = Result(
             files={k: Artifact(text=v, sha256=digest(v)) for k, v in files.items()}
@@ -130,11 +155,86 @@ def deliver(api: Client, folder: Path):
 
 
 def resources(folder: Path):
-    return {
-        "logical_cpu": os.cpu_count() or 1,
-        "available_bytes": psutil.virtual_memory().available,
-        "free_disk_bytes": shutil.disk_usage(folder).free,
-    }
+    return winenv.resources(folder)
+
+
+def _iso_now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _tree_stats(process: psutil.Process) -> tuple[int, float, float]:
+    """Best-effort current RSS, CPU percent and CPU seconds for one process tree."""
+    try:
+        children = process.children(recursive=True)
+    except psutil.Error:
+        children = []
+    rss = 0
+    cpu = 0.0
+    cpu_seconds = 0.0
+    for item in [process, *children]:
+        try:
+            rss += item.memory_info().rss
+            cpu += item.cpu_percent(None)
+            times = item.cpu_times()
+            cpu_seconds += times.user + times.system
+        except psutil.Error:
+            continue
+    return rss, cpu, cpu_seconds
+
+
+def _terminate_tree(proc: subprocess.Popen, folder: Path) -> None:
+    """Kill this Gaussian tree, including helpers that race the parent's exit."""
+    try:
+        children = psutil.Process(proc.pid).children(recursive=True)
+    except psutil.Error:
+        children = []
+    procs = [*children]
+    try:
+        procs.append(psutil.Process(proc.pid))
+    except psutil.Error:
+        pass
+    for item in procs:
+        try:
+            item.kill()
+        except psutil.Error:
+            pass
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+    # A snapshot taken before the parent dies can miss grandchildren spawned by
+    # a helper. Gaussian names them Gau-<g16 pid>.inp and runs them in our cwd.
+    marker = f"Gau-{proc.pid}"
+    for _ in range(5):
+        time.sleep(0.2)
+        found: list[psutil.Process] = []
+        for item in psutil.process_iter(["pid", "name", "cmdline"]):
+            try:
+                if item.pid == os.getpid():
+                    continue
+                cmd = " ".join(item.info.get("cmdline") or [])
+                name = (item.info.get("name") or "").lower()
+                ours = marker in cmd
+                if not ours and name.startswith("l") and name.endswith(".exe"):
+                    try:
+                        ours = Path(item.cwd()).resolve() == folder
+                    except (psutil.Error, OSError):
+                        ours = False
+                if ours:
+                    found.append(item)
+            except (psutil.Error, OSError):
+                continue
+        if not found:
+            break
+        for item in found:
+            try:
+                item.kill()
+            except psutil.Error:
+                pass
 
 
 def monitor(
@@ -143,8 +243,14 @@ def monitor(
     mode: str,
     timeout: int,
     heartbeat: Callable[[], bool] | None = None,
+    extra_env: dict[str, str] | None = None,
 ):
-    """Local argument list only. The process writes to a new directory, with no shell."""
+    """Run one local Gaussian process in a new directory and record evidence.
+
+    The caller supplies a fixed argument list; no shell is involved. Structured
+    progress is appended to progress.jsonl only when values change. Timeout or a
+    failed heartbeat kills only this process tree.
+    """
     folder = folder.resolve()
     log = folder / "job.log"
     if any(
@@ -154,10 +260,21 @@ def monitor(
     scratch = folder / "scratch"
     scratch.mkdir()
     started = time.monotonic()
+    started_at = _iso_now()
     last = started - 10
+    sampled = started - 10
     offset = steps = 0
     remainder = ""
     state = "running"
+    peak_rss = 0
+    peak_cpu = 0.0
+    peak_cpu_seconds = 0.0
+    peak_system_cpu = 0.0
+    pid: int | None = None
+    progress = Progress()
+    progress_path = folder / "progress.jsonl"
+    progress_path.write_text("", encoding="ascii")
+    snapshot = progress.snapshot()
     with (
         (folder / "job.gjf").open("rb") as source,
         (folder / "console.txt").open("xb") as console,
@@ -171,9 +288,14 @@ def monitor(
                 stdin=source if mode == "stdio" else subprocess.DEVNULL,
                 stdout=out,
                 stderr=console,
-                env={**os.environ, "GAUSS_SCRDIR": str(scratch)},
+                env={**os.environ, **(extra_env or {}), "GAUSS_SCRDIR": str(scratch)},
             ) as proc,
         ):
+            pid = proc.pid
+            (folder / "started.json").write_text(
+                json.dumps({"pid": pid, "started_at": started_at, "command": command}),
+                encoding="ascii",
+            )
             try:
                 while True:
                     now = time.monotonic()
@@ -182,9 +304,15 @@ def monitor(
                             stream.seek(offset)
                             chunk = stream.read(1024 * 1024)
                             offset = stream.tell()
-                        lines = (remainder + chunk.decode("latin1")).split("\n")
-                        remainder = lines.pop()[-500:]
-                        steps += sum("SCF Done:" in line for line in lines)
+                        if chunk:
+                            decoded = chunk.decode("latin1")
+                            lines = (remainder + decoded).split("\n")
+                            remainder = lines.pop()[-500:]
+                            steps += sum("SCF Done:" in line for line in lines)
+                            snapshot = progress.update(decoded)
+                            if snapshot["changed"]:
+                                with progress_path.open("a", encoding="ascii") as logfile:
+                                    logfile.write(json.dumps(snapshot) + "\n")
                     if proc.poll() is not None:
                         if log.exists() and offset < log.stat().st_size:
                             continue
@@ -193,6 +321,16 @@ def monitor(
                     if now - started >= timeout:
                         state = "timeout"
                         break
+                    if now - sampled >= 2:
+                        sampled = now
+                        peak_system_cpu = max(peak_system_cpu, psutil.cpu_percent(None))
+                        try:
+                            rss, cpu, cpu_seconds = _tree_stats(psutil.Process(proc.pid))
+                        except psutil.Error:
+                            rss, cpu, cpu_seconds = 0, 0.0, 0.0
+                        peak_rss = max(peak_rss, rss)
+                        peak_cpu = max(peak_cpu, cpu)
+                        peak_cpu_seconds = max(peak_cpu_seconds, cpu_seconds)
                     if now - last >= 5:
                         last = now
                         if heartbeat:
@@ -208,6 +346,9 @@ def monitor(
                                     "elapsed_s": round(now - started),
                                     "scf_events": steps,
                                     "bytes": offset,
+                                    "phase": snapshot["phase"],
+                                    "optimization_step": snapshot["optimization_step"],
+                                    "scf_energy_hartree": snapshot["scf_energy_hartree"],
                                 }
                             ),
                             flush=True,
@@ -215,25 +356,68 @@ def monitor(
                     time.sleep(0.2)
             finally:
                 if proc.poll() is None:
-                    try:
-                        children = psutil.Process(proc.pid).children(recursive=True)
-                    except psutil.NoSuchProcess:
-                        children = []
-                    proc.kill()
-                    for child in children:
-                        try:
-                            child.kill()
-                        except psutil.NoSuchProcess:
-                            pass
-                    proc.wait()
+                    _terminate_tree(proc, folder)
+    final = progress.flush()
+    if final["changed"]:
+        with progress_path.open("a", encoding="ascii") as logfile:
+            logfile.write(json.dumps(final) + "\n")
     record = {
         "process": state,
         "returncode": proc.returncode,
         "scf_events": steps,
         "elapsed_s": round(time.monotonic() - started, 2),
+        "pid": pid,
+        "started_at": started_at,
+        "finished_at": _iso_now(),
+        "peak_rss_bytes": peak_rss,
+        "peak_cpu_percent": round(peak_cpu, 1),
+        "peak_cpu_seconds": round(peak_cpu_seconds, 2),
+        "peak_system_cpu_percent": round(peak_system_cpu, 1),
+        "log_bytes": log.stat().st_size if log.exists() else 0,
+        "last_progress": final,
     }
     (folder / "execution.json").write_text(json.dumps(record), encoding="ascii")
     return record
+
+
+def finalize_run(folder: Path, q: Quantum, exe: Path) -> dict:
+    """Write analysis artifacts, final geometry and formatted checkpoint evidence."""
+    log = folder / "job.log"
+    target = {"optfreq": "minimum", "ts": "ts"}.get(q.task, "inspect")
+    result = analyze(log, folder / "analysis", target)
+    (folder / "analysis.json").write_text(
+        json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf8"
+    )
+    (folder / "report.md").write_text(
+        (folder / "analysis" / "report.md").read_text(encoding="utf8"), encoding="utf8"
+    )
+    sections = result["sections"]
+    xyz = xyz_text(sections[-1]) if sections else None
+    if xyz:
+        (folder / "optimized.xyz").write_text(xyz, encoding="ascii")
+    record = json.loads((folder / "execution.json").read_text(encoding="ascii"))
+    chk = folder / "job.chk"
+    fchk = folder / "job.fchk"
+    record["checkpoint_bytes"] = chk.stat().st_size if chk.is_file() else 0
+    formchk = exe.parent / "formchk.exe"
+    if chk.is_file() and chk.stat().st_size and formchk.is_file() and not fchk.exists():
+        try:
+            completed = subprocess.run(
+                [str(formchk), "job.chk", "job.fchk"],
+                cwd=folder,
+                check=False,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env={**os.environ, **winenv.gaussian_env(exe)},
+                timeout=120,
+            )
+            record["formchk_returncode"] = completed.returncode
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            record["formchk_error"] = type(exc).__name__
+    record["fchk_bytes"] = fchk.stat().st_size if fchk.is_file() else 0
+    (folder / "execution.json").write_text(json.dumps(record), encoding="ascii")
+    return result
 
 
 def run_local(folder: Path, exe: Path, mode: str, timeout: int, heartbeat=None):
@@ -256,11 +440,11 @@ def run_local(folder: Path, exe: Path, mode: str, timeout: int, heartbeat=None):
         raise ValueError("Provide the verified local Gaussian 16W executable")
     if heartbeat and not heartbeat():
         raise ValueError("Inactive assignment")
-    record = monitor(folder, [str(exe)], mode, timeout, heartbeat)
+    record = monitor(folder, [str(exe)], mode, timeout, heartbeat, winenv.gaussian_env(exe))
     if record["process"] != "exited":
         raise RuntimeError(record["process"])
     log = folder / "job.log"
-    analyze(log, folder / "analysis")
+    finalize_run(folder, q, exe)
     return assess(q, log.read_text(encoding="latin1"))["status"]
 
 
@@ -292,6 +476,8 @@ def cli(argv, prompt):
             p.add_argument("--npa", action="store_true")
         if name != "doctor":
             p.add_argument("path", type=Path)
+        if name == "doctor":
+            p.add_argument("--exe", type=Path)
         if name in ("prepare", "analyze"):
             p.add_argument("output", type=Path)
         if name == "analyze":
@@ -303,12 +489,15 @@ def cli(argv, prompt):
         if name in ("submit", "claim", "deliver", "launch"):
             p.add_argument("--url")
         if name == "launch":
-            p.add_argument("--exe", type=Path, required=True)
-            p.add_argument("--mode", choices=["files", "stdio"], required=True)
+            p.add_argument("--exe", type=Path)
+            p.add_argument("--mode", choices=["files", "stdio"], default="files")
             p.add_argument("--timeout", type=int, default=3600)
+            p.add_argument("--delay", type=int, choices=range(121), default=0)
     a = parser.parse_args(argv)
     if a.cmd == "doctor":
-        print(json.dumps(resources(Path.cwd())))
+        info = resources(Path.cwd())
+        info["gaussian"] = winenv.discover(a.exe)
+        print(json.dumps(info))
     elif a.cmd == "draft":
         from .structure import from_smiles, from_xyz
 
@@ -336,7 +525,15 @@ def cli(argv, prompt):
             def check():
                 return api.request(f"/jobs/{ticket.id}/heartbeat", body)["state"] == "running"
 
-        state = run_local(a.path, a.exe, a.mode, a.timeout, check)
+        exe = a.exe
+        if exe is None:
+            exe, _ = winenv.find_gaussian()
+            if exe is None:
+                raise ValueError("Gaussian 16W not found; pass --exe or set GAUSS_EXEDIR")
+        if a.delay:
+            print(f"Starting after a {a.delay}s delay.", flush=True)
+            time.sleep(a.delay)
+        state = run_local(a.path, exe, a.mode, a.timeout, check)
         print(state)
         if state != "normal":
             sys.exit(2)
