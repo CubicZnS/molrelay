@@ -11,7 +11,7 @@
 - **锁屏下运行成功**（locked03）：16:46:04 检测锁屏 → 16:46:07 启动 → 16:46:18 正常结束，结束后仍锁屏，无人工操作。
 - **恢复**：上传中断后续传成功（recovery01）；丢失 finish 应答后只重放 finish、不重算（recovery02）；超时清理后无残留 Gaussian 进程。
 - **追加真实计算**：甲烷、乙醇(+NPA)、乙醇 SMD(Water, +NPA)、refine（Opt+Freq+Link1 Def2TZVP SP）、checkpoint 独立 Freq、formchk/unfchk 回读全部成功。
-- **测试**：基线 30 → 69 个 unittest 全过；ruff check、ruff format --check、mypy、compileall 全过。GitHub Actions 结果见提交后的 CI。
+- **测试**：基线 30 → 69 个 unittest 全过；ruff check、ruff format --check、mypy、compileall 全过。GitHub Actions run [50604400699](https://github.com/CubicZnS/molrelay/actions/runs/50604400699) 在 windows-latest 与 macos-latest 均通过（push e7732d3）。
 - **未做**：Mac mini/Tailscale 三机 HTTPS 联调；登录任务计划只提供安装/卸载脚本，未注册（需确认）；注销/重启后的恢复未实机验证。
 
 ## 1 · 环境检查与工具安装
@@ -111,7 +111,7 @@ python -m compileall -q molrelay → OK
 
 新增/扩展测试：`tests/test_progress.py` 26 个（增量、跨 chunk、终止、错误、累计计数）、`tests/test_winenv.py` 5 个（发现、ini、version、warnings、env）、`tests/test_gworker.py` 6 个（自动领单回传、重启不重算、超时、断网 finish 重放、引擎隔离、claim 365）、`tests/test_quantum.py` +2（monitor progress/evidence、finalize_run）。
 
-GitHub Actions（push 后由 `Validate MolRelay` workflow 在 windows-latest / macos-latest 上运行；结果：____）。
+GitHub Actions：[Validate MolRelay run 50604400699](https://github.com/CubicZnS/molrelay/actions/runs/50604400699) 对提交 `e7732d3` 在 `windows-latest` 与 `macos-latest` 均 completed/success；Windows 的 demo、water prepare、quantum prepare，macOS 的 demo 与 quantum draft 全部通过。
 
 ## 8 · 验收表
 
@@ -133,9 +133,9 @@ GitHub Actions（push 后由 `Validate MolRelay` workflow 在 windows-latest / m
 | 异常处理 | ✅ 真实（GAUSS_EXEDIR、非法关键字、超时）+ 单元（SCF/优化/取消/截断等） |
 | Worker 自动领单 | ✅ 已通过（auto02 全链路 HTTP） |
 | 结果自动回传 | ✅ 已通过（分块校验、fetch 12 类文件） |
-| GitHub 代码推送 | 见提交与 Actions（本文更新于提交前） |
+| GitHub 代码推送 | ✅ 已通过（commit e7732d3 → origin/main；Actions run 50604400699 success） |
 | Windows 自动化测试 | ✅ 已通过（69 tests + scripts） |
-| macOS 兼容性测试 | GitHub Actions macos-latest 结果见 CI（本地为 Windows） |
+| macOS 兼容性测试 | ✅ 已通过（Actions run 50604400699：macos-latest success；本地为 Windows） |
 
 ## 9 · 未完成 / 待后续
 

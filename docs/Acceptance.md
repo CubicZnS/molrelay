@@ -9,7 +9,7 @@ Qualified on 2026-12-20 on a real Windows 11 workstation with Gaussian 16 Revisi
 | 3 · Planning / Agent | Operator-controlled only; local MCP unchanged; no unattended retry or method change | Remote agent-driven Gaussian submission remains gated |
 | 4 · Workbench | Local CSV/SVG/XYZ exports unchanged; fetch adds request/execution/optimized.xyz | Remote monitoring and project comparisons remain future work |
 
-**Verified in this release:** Windows discovery/doctor; input generation; real Gaussian automatic start without GaussView; incremental progress; energy/frequency/thermodynamics parsing; checkpoint conversion and reuse; lock-screen execution; timeouts, input errors and recovery; worker auto claim and result delivery; Windows unit suite (69 tests); GitHub Actions on windows-latest/macos-latest.
+**Verified in this release:** Windows discovery/doctor; input generation; real Gaussian automatic start without GaussView; incremental progress; energy/frequency/thermodynamics parsing; checkpoint conversion and reuse; lock-screen execution; timeouts, input errors and recovery; worker auto claim and result delivery; Windows unit suite (69 tests); GitHub Actions run 50604400699 on windows-latest/macos-latest (commit e7732d3).
 
 **Not verified:** Tailscale/3-host path (Tailscale absent), login task registration (scripts exist; not registered), post sign-out/reboot recovery, actual network loss beyond loopback fault injection, service-session Gaussian.
 
