@@ -13,8 +13,8 @@ import uvicorn
 from pydantic import TypeAdapter, ValidationError
 
 from . import __version__
-from .client import Client, Rejected, export
-from .contracts import Id, Job, Result, Strict, Submission, plan, uid
+from .client import Client, Rejected, download_result, export
+from .contracts import Id, Job, Strict, Submission, plan, uid
 from .controller import create_app
 from .local import calculate
 from .worker import work
@@ -91,15 +91,7 @@ def show(value):
 
 def collect(api: Client, id: str, dest: Path | None):
     path = dest or Path("results") / id
-    result = Result.model_validate(api.request(f"/jobs/{id}/result"))
-    export(result, path)
-    if "job.gjf" in result.files:
-        from .glog import analyze
-        from .transfer import fetch_files
-
-        summary = json.loads(result.files["summary.json"].text)
-        fetch_files(api, id, path, summary["artifacts"])
-        analyze(path / "job.log", path / "analysis", summary["analysis"]["target"])
+    download_result(api, id, path)
     show(
         {
             "id": id,

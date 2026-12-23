@@ -15,7 +15,9 @@ import psutil
 from .client import Client
 from .contracts import Artifact, Claim, Delivery, Result, Submission, Ticket, digest, uid
 from .deck import Quantum, deck
-from .glog import analyze, parse
+from .glog import analyze
+from .review import assess
+from .templates import catalog, preflight
 from .transfer import upload
 from .worker import save
 
@@ -49,37 +51,6 @@ def claim_job(api: Client, folder: Path, name: str):
     if not jobdir.exists():
         prepare(ticket.job, jobdir)
     return ticket.id
-
-
-def assess(q: Quantum, text: str) -> dict:
-    target = {"optfreq": "minimum", "ts": "ts"}.get(q.task, "inspect")
-    result = parse(text, target)
-    sections = result["sections"]
-    last = sections[-1]
-    if result["status"] == "normal" and (
-        not sections[0].get("route")
-        or (q.method + "/" + q.basis).lower() not in sections[0]["route"].lower()
-        or len(last["geometry_atomic_number_angstrom"]) != len(q.atoms)
-        or (q.task == "opt" and not last["optimization_completed"])
-        or (q.task == "freq" and not last["frequencies_cm_inverse"])
-        or (q.task == "td" and not last["excitations"])
-        or (
-            q.task == "refine"
-            and (
-                not any(
-                    s["frequencies_cm_inverse"]
-                    and s["imaginary_modes"] == 0
-                    and s["optimization_completed"]
-                    for s in sections[:-1]
-                )
-                or (q.final_basis or "").lower() not in last.get("route", "").lower()
-            )
-        )
-        or q.task.startswith("irc")
-        or (last.get("charge"), last.get("multiplicity")) != (q.charge, q.multiplicity)
-    ):
-        result["status"] = "review"
-    return result
 
 
 def deliver(api: Client, folder: Path):
@@ -260,14 +231,14 @@ def run_local(folder: Path, exe: Path, mode: str, timeout: int, heartbeat=None):
     if record["process"] != "exited":
         raise RuntimeError(record["process"])
     log = folder / "job.log"
-    analyze(log, folder / "analysis")
-    return assess(q, log.read_text(encoding="latin1"))["status"]
+    return analyze(log, folder / "analysis", request=q)["status"]
 
 
 def cli(argv, prompt):
     parser = argparse.ArgumentParser(prog="molrelay quantum")
     cmds = parser.add_subparsers(dest="cmd", required=True)
     for name in (
+        "templates",
         "draft",
         "prepare",
         "analyze",
@@ -282,6 +253,8 @@ def cli(argv, prompt):
             src = p.add_mutually_exclusive_group(required=True)
             src.add_argument("--xyz", type=Path)
             src.add_argument("--smiles")
+            src.add_argument("--drawing", type=Path)
+            p.add_argument("--use-3d", action="store_true")
             p.add_argument("--task", default="optfreq")
             p.add_argument("--method", default="B3LYP")
             p.add_argument("--basis", default="6-31G(d)")
@@ -290,12 +263,16 @@ def cli(argv, prompt):
             p.add_argument("--charge", type=int, default=0)
             p.add_argument("--multiplicity", type=int, default=1)
             p.add_argument("--npa", action="store_true")
-        if name != "doctor":
+        if name not in ("doctor", "templates"):
             p.add_argument("path", type=Path)
         if name in ("prepare", "analyze"):
             p.add_argument("output", type=Path)
         if name == "analyze":
-            p.add_argument("--target", choices=["minimum", "ts", "inspect"], default="inspect")
+            target_group = p.add_mutually_exclusive_group()
+            target_group.add_argument("--request", type=Path)
+            target_group.add_argument(
+                "--target", choices=["minimum", "ts", "inspect"], default="inspect"
+            )
         if name == "claim":
             p.add_argument("--name", default="g16w")
         if name == "submit":
@@ -307,22 +284,47 @@ def cli(argv, prompt):
             p.add_argument("--mode", choices=["files", "stdio"], required=True)
             p.add_argument("--timeout", type=int, default=3600)
     a = parser.parse_args(argv)
-    if a.cmd == "doctor":
+    if a.cmd == "templates":
+        print(json.dumps(catalog(), ensure_ascii=False, indent=2))
+    elif a.cmd == "doctor":
         print(json.dumps(resources(Path.cwd())))
     elif a.cmd == "draft":
         from .structure import from_smiles, from_xyz
 
         options = {k: v for k, v in vars(a).items() if k in Quantum.model_fields}
-        q = from_xyz(a.xyz, options) if a.xyz else from_smiles(a.smiles, options)
+        model = None
+        if a.drawing:
+            from .drawing import LIMIT, drawing, to_job
+
+            if not a.drawing.is_file() or a.drawing.stat().st_size > LIMIT:
+                raise ValueError("Expected a small drawing file")
+            model = drawing(
+                a.drawing.suffix.lower()[1:], a.drawing.read_bytes().decode(), a.use_3d
+            )
+            q = to_job(model, options)
+        else:
+            if a.use_3d:
+                raise ValueError("--use-3d requires --drawing")
+            q = from_xyz(a.xyz, options) if a.xyz else from_smiles(a.smiles, options)
+        preflight(q, "xyz" if a.xyz else "graph")
         prepare(q, a.path)
+        if model:
+            (a.path / "structure.json").write_text(json.dumps(model), encoding="utf8")
         print(a.path / "job.gjf")
     elif a.cmd == "analyze":
-        d = analyze(a.path, a.output, a.target)
+        d = analyze(
+            a.path,
+            a.output,
+            a.target,
+            request=Quantum.model_validate_json(a.request.read_bytes()) if a.request else None,
+        )
         print(json.dumps({"status": d["status"], "sections": len(d["sections"])}))
         if d["status"] != "normal":
             sys.exit(2)
     elif a.cmd == "prepare":
-        prepare(Quantum.model_validate_json(a.path.read_bytes()), a.output)
+        q = Quantum.model_validate_json(a.path.read_bytes())
+        preflight(q, "xyz")
+        prepare(q, a.output)
         print(a.output / "job.gjf")
     elif a.cmd == "launch":
         if not 1 <= a.timeout <= 604800:
@@ -349,6 +351,8 @@ def cli(argv, prompt):
             submission = Submission(
                 id=a.id or uid(), job=Quantum.model_validate_json(a.path.read_bytes())
             )
+            if isinstance(submission.job, Quantum):
+                preflight(submission.job, "xyz")
             print(submission.id, flush=True)
             print(json.dumps(api.request("/jobs", submission)))
         elif a.cmd == "claim":

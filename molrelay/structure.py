@@ -6,7 +6,11 @@ from .deck import Quantum
 
 
 def from_xyz(path: Path, options: dict) -> Quantum:
-    lines = path.read_text(encoding="utf8").splitlines()
+    return from_xyz_text(path.read_text(encoding="utf8"), options)
+
+
+def from_xyz_text(text: str, options: dict) -> Quantum:
+    lines = text.splitlines()
     if not lines or int(lines[0]) != len(lines) - 2:
         raise ValueError("Supply one counted XYZ block with a comment line")
     atoms = []
@@ -18,7 +22,8 @@ def from_xyz(path: Path, options: dict) -> Quantum:
 
 def from_smiles(smiles: str, options: dict) -> Quantum:
     from rdkit import Chem, rdBase
-    from rdkit.Chem import rdDistGeom
+
+    from .drawing import embed
 
     if len(smiles) > 250 or any(c.isspace() for c in smiles) or "." in smiles:
         raise ValueError("Supply one SMILES")
@@ -26,6 +31,8 @@ def from_smiles(smiles: str, options: dict) -> Quantum:
         molecule = Chem.MolFromSmiles(smiles)
     if molecule is None or not 1 <= molecule.GetNumAtoms() <= 100:
         raise ValueError("Invalid or oversized molecule")
+    if any(a.GetIsotope() for a in molecule.GetAtoms()):
+        raise ValueError("Isotope labels cannot be represented by the Gaussian contract")
     if any(
         s.specified == Chem.StereoSpecified.Unspecified
         for s in Chem.FindPotentialStereo(molecule)
@@ -34,11 +41,7 @@ def from_smiles(smiles: str, options: dict) -> Quantum:
     if Chem.GetFormalCharge(molecule) != options.get("charge", 0):
         raise ValueError("SMILES formal charge differs from requested charge")
     mol = Chem.AddHs(molecule)
-    params = rdDistGeom.ETKDGv3()
-    params.randomSeed = 1729
-    params.maxIterations = 100
-    if rdDistGeom.EmbedMolecule(mol, params) < 0:
-        raise ValueError("Embedding failed. Supply reviewed XYZ coordinates.")
+    embed(mol)
     coords = mol.GetConformer()
     atoms = [
         (atom.GetSymbol(), *coords.GetAtomPosition(atom.GetIdx())) for atom in mol.GetAtoms()

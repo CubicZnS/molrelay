@@ -26,12 +26,16 @@
 
 调整资源时编辑 request.json 的 cores 和 memory_gb，再用 prepare 输出到新目录。每份请求限制 250 个原子、1 至 16 线程和 1 至 24 GB 内存。模板范围是语法约束，不担保元素基组覆盖、方法适用性或版本兼容。TS 需要合理的过渡态初猜，IRC 输入应为已验证的鞍点。refine 的高水平电子能和低水平热修正分开保留，禁止直接把最后一个 SCF 值当作自由能。任意自定义基组和用户自填 Route 未开放。
 
+使用 `./scripts/molrelay quantum templates` 查看当前模板、步骤、适用范围与基组元素限制。用 `quantum draft runs/lactic --drawing examples/chemdraw/lactic-S.mol` 读取单个 MOL 或 CDXML。带电结构需要显式传入相符的 --charge。只有三维 MOL 可加 --use-3d。图和原子对应另存为 structure.json。
+
 ## 2 · 解析已有输出
 
 ```sh
 ./scripts/molrelay quantum analyze /absolute/path/water.log results/water --target minimum
 ./scripts/molrelay quantum analyze /absolute/path/ts.out results/ts --target ts
 ```
+
+请求对应的日志可加 `--request runs/water/request.json`，逐段核对输入、计算水平、几何、振动和热化学。该选项与 --target 互斥。下载会自动使用请求复核并保留执行端判定。
 
 默认 inspect 只检查输出完整性和常见异常。minimum 和 ts 额外检查末段优化标记、模式数、近零模式和虚频数。多步文件以终止行划段。独立 Freq、跨段优化、缺少坐标、非常规输出可能需要人工复核。正常终止不能证明科学结论。TS 即使恰有一个虚频，也应核对其振动方向和双向 IRC。
 

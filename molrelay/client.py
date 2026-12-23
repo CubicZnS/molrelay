@@ -8,7 +8,8 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 
-from .contracts import Result
+from .contracts import Result, digest
+from .deck import Quantum, deck
 
 
 class Rejected(Exception):
@@ -75,3 +76,62 @@ def export(result: Result, dest: Path):
         (dest / name).write_bytes(blob.text.encode())
         manifest[name] = blob.sha256
     (dest / "sha256.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+def download_result(
+    api: Client, id: str, path: Path, receipt: dict | None = None, attempt: str | None = None
+):
+    result = Result.model_validate(api.request(f"/jobs/{id}/result"))
+    export(result, path)
+    if "job.gjf" in result.files:
+        from .glog import analyze
+        from .transfer import fetch_files
+
+        summary = json.loads(result.files["summary.json"].text)
+        q = Quantum.model_validate(summary["job"])
+        info = api.request(f"/jobs/{id}")
+        gjf = deck(q)
+        if (
+            info["id"] != id
+            or info["state"] != "succeeded"
+            or Quantum.model_validate(info["job"]) != q
+            or result.files["job.gjf"].text != gjf
+        ):
+            raise ValueError("Result does not match queued job")
+        if receipt and (receipt["id"] != id or receipt["deck_sha256"] != digest(gjf)):
+            raise ValueError("Preview and execution differ")
+        fetch_files(api, id, path, summary["artifacts"])
+        log = path / "job.log"
+        if (
+            log.stat().st_size > 128_000_000
+            or gjf.splitlines()[5].encode() not in log.read_bytes()
+        ):
+            raise ValueError("Log does not match input")
+        structure = receipt.get("structure") if receipt else None
+        review = analyze(
+            log,
+            path / "analysis",
+            request=q,
+            structure=structure,
+            worker_status=summary["analysis"]["status"],
+        )
+        (path / "request.json").write_text(q.model_dump_json(indent=2), encoding="utf8")
+        if receipt:
+            (path / "preview.json").write_text(json.dumps(receipt, indent=2), encoding="utf8")
+        manifest = {
+            "id": id,
+            "attempt": attempt,
+            "worker": info["worker"],
+            "state": info["state"],
+            "engine": q.version,
+            "template": review["template"],
+            "parser": review["parser"],
+            "revision": review["revision"],
+            "preview_sha256": digest(gjf),
+            "source_sha256": structure["source_sha256"] if structure else None,
+            "artifacts": summary["artifacts"],
+            "manual_review": [],
+        }
+        (path / "provenance.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
+        return review
+    return None

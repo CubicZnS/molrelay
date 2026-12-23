@@ -4,6 +4,7 @@ __pycache__/
 *.sqlite*
 *.db*
 *.chk
+*.fchk
 *.log
 .DS_Store
 .env*

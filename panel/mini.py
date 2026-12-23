@@ -1,0 +1,103 @@
+"""Read-only controller probe, executed from stdin on the Mac mini."""
+
+import json
+import sqlite3
+import time
+from collections import Counter
+from contextlib import closing
+from http.client import HTTPConnection, HTTPException
+from pathlib import Path
+
+
+def api_ready() -> bool:
+    # The deployed controller challenges an unauthenticated nodes request.
+    try:
+        with closing(HTTPConnection("127.0.0.1", 8731, timeout=2)) as http:
+            http.request("GET", "/nodes")
+            return http.getresponse().status == 401
+    except (OSError, HTTPException):
+        return False
+
+
+def summarize(row: sqlite3.Row, now: float) -> dict:
+    job = json.loads(row["job"])
+    item = {k: row[k] for k in ("id", "state", "worker", "created", "updated", "error")}
+    item["age"] = max(0, int(now - row["updated"]))
+    if item["state"] == "running":
+        item["attempt"] = row["attempt"]
+    if job["version"] == "screen-v1":
+        return dict(item, name="RDKit · MMFF", model=f"{job['samples']} conformers")
+    counts = Counter(atom[0] for atom in job["atoms"])
+    elements = sorted(counts)
+    if "C" in counts:
+        elements = sorted(elements, key=lambda e: {"C": 0, "H": 1}.get(e, 2))
+    formula = "".join(e + (str(counts[e]) if counts[e] > 1 else "") for e in elements)
+    task = job["task"]
+    label = {"optfreq": "Opt+Freq", "opt": "Opt", "freq": "Freq"}.get(task, task.upper())
+    model = f"{job['method']}/{job['basis']}"
+    if job.get("final_basis"):
+        model += " -> " + job["final_basis"]
+    if job.get("solvent"):
+        model += " (SMD " + job["solvent"] + ")"
+    item.update(
+        name=f"{formula} · {label}",
+        model=model,
+        resources=f"{job['cores']} CPU / {job['memory_gb']} GB",
+    )
+    if row["state"] == "succeeded":
+        item["completed_attempt"] = row["attempt"]
+        result = json.loads(row["result"])
+        summary = json.loads(result["files"]["summary.json"]["text"])
+        analysis = summary["analysis"]
+        execution = summary.get("execution") or {}
+        item.update(
+            science=analysis["status"],
+            seconds=execution.get("elapsed_s"),
+            started=execution.get("started_at"),
+            finished=execution.get("finished_at"),
+            events=execution.get("scf_events"),
+        )
+        for section in reversed(analysis.get("sections", [])):
+            if section.get("scf_hartree") and "energy" not in item:
+                item["energy"] = section["scf_hartree"][-1]
+            if section.get("frequencies_cm_inverse") and "imaginary" not in item:
+                item["imaginary"] = section["imaginary_modes"]
+    return item
+
+
+def queue(path: Path) -> dict:
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        now = time.time()
+        node = db.execute("SELECT last_seen FROM nodes WHERE name='win01'").fetchone()
+        jobs = [
+            summarize(row, now)
+            for row in db.execute(
+                """SELECT * FROM jobs WHERE state IN ('running','queued')
+               ORDER BY state DESC, rowid"""
+            )
+        ]
+        closed = db.execute(
+            """SELECT * FROM jobs WHERE state NOT IN ('running','queued')
+               ORDER BY updated DESC, rowid DESC LIMIT 51"""
+        )
+        for _ in range(50):
+            row = closed.fetchone()
+            if row is None:
+                break
+            jobs.append(summarize(row, now))
+        return {
+            "jobs": jobs,
+            "seen": max(0, int(now - node[0])) if node else None,
+            "truncated": closed.fetchone() is not None,
+        }
+
+
+if __name__ == "__main__":
+    data = {"api": api_ready()}
+    try:
+        data.update(queue(Path.home() / "Library/Application Support/MolRelay/queue.sqlite"))
+    except (sqlite3.Error, ValueError, TypeError, KeyError, IndexError):
+        pass
+    print(json.dumps(data, allow_nan=False))

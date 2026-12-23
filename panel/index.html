@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+<title>MolRelay · 运行面板</title>
+<link rel="stylesheet" href="panel.css">
+<header><div>
+  <img src="atom.svg" alt=""><strong>MolRelay</strong><span>运行面板</span>
+  <time id="updated" aria-live="polite">正在连接</time>
+  <button id="refresh"><svg viewBox="0 0 24 24"><path d="M21 3v6h-6M3 21v-6h6M3.6 9a9 9 0 0 1 17-1L21 9M3 15l.4 1a9 9 0 0 0 17-1"/></svg>刷新</button>
+</div></header>
+<main>
+  <h1>设备状态</h1>
+  <section id="devices" aria-label="设备状态">
+    <article>
+      <svg class="machine" viewBox="0 0 80 64"><rect x="11" y="8" width="58" height="43" rx="3"/><path d="M2 51h76v2q0 4-5 4H7q-5 0-5-4Z"/><path class="blue" d="M20 16h40"/></svg>
+      <div><h2>MacBook <small class="online">在线</small></h2><p>本机 · 提交端</p><p>面板运行中</p></div>
+    </article>
+    <article>
+      <svg class="machine" viewBox="0 0 80 64"><path d="M2 26q0-3 3-6l7-6q2-2 6-2h44q4 0 6 2l7 6q3 3 3 6v16q0 7-7 7H9q-7 0-7-7ZM2 23q1 3 7 3h62q6 0 7-3M10 49v2q0 2 2 2h3q2 0 2-2v-2m46 0v2q0 2 2 2h3q2 0 2-2v-2"/><circle class="blue" cx="64" cy="38" r="1.7"/></svg>
+      <div><h2>Mac mini <small>连接中</small></h2><p>控制端 · 队列服务</p><p id="queue">正在读取队列</p></div>
+    </article>
+    <article>
+      <svg class="machine" viewBox="0 0 80 64"><rect x="7" y="4" width="66" height="44" rx="3"/><path d="M40 48v11M27 59h26"/><path fill="#065bff" stroke="none" d="m28 16 10-1.5V25H28Zm12-1.8 13-2V25H40ZM28 27h10v10.5L28 36Zm12 0h13v12.8l-13-2Z"/></svg>
+      <div><h2>Windows <small>连接中</small></h2><p>计算端 · win01</p><p id="worker">正在检查进程</p></div>
+    </article>
+  </section>
+  <div class="tools"><h1>任务队列</h1>
+    <label><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+      <input type="search" placeholder="搜索任务或节点" aria-label="搜索任务或节点">
+    </label>
+    <button class="primary" id="new"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>新建计算任务</button>
+  </div>
+  <p id="receipt" role="status" hidden></p>
+  <section class="board" aria-label="任务队列">
+    <nav aria-label="筛选任务"></nav>
+    <div class="grid columns"><span>任务</span><span>状态</span><span>领取节点</span><span>提交时间</span><span>最近更新</span></div>
+    <div id="rows"></div>
+  </section>
+  <p id="note"></p>
+</main>
+<dialog aria-labelledby="title">
+  <button id="close" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <h2 id="title"></h2><div id="detail"></div>
+  <div id="review" hidden></div>
+  <footer id="download" hidden>
+    <p role="status">校验文件后保存到所选文件夹</p>
+    <button class="primary"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>下载结果</button>
+  </footer>
+</dialog>
+<dialog id="create" aria-labelledby="newTitle">
+  <button id="dismiss" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <h2 id="newTitle">新建计算任务</h2>
+  <fieldset>
+    <div class="modes" aria-label="输入方式">
+      <button data-mode="drawing">ChemDraw</button><button data-mode="text">自然语言</button><button data-mode="cas">CAS</button>
+      <button data-mode="smiles">SMILES</button><button data-mode="xyz">XYZ 文件</button>
+    </div>
+    <div id="reader" hidden>
+      <div id="dropzone"><span>拖入单个 MOL 或 CDXML</span>
+        <button id="pick">选择文件…</button><button id="paste">粘贴结构 ⌘V</button>
+      </div>
+      <label class="check" hidden><input id="original" type="checkbox">使用源文件 3D 坐标</label>
+    </div>
+    <button id="import" hidden>选择 XYZ 文件…</button>
+    <textarea id="source" rows="2" autofocus aria-label="分子或计算需求" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
+    <p id="identity"></p>
+    <div id="inspector" hidden>
+      <div class="views">
+        <figure><figcaption>二维结构</figcaption><canvas aria-label="二维结构" id="plane"></canvas></figure>
+        <figure><figcaption>三维构象 · 拖动旋转，滚轮缩放</figcaption><canvas aria-label="三维构象" id="space"></canvas></figure>
+      </div>
+      <div class="switches">
+        <label class="check"><input type="checkbox" id="hydrogen" checked>显示氢</label>
+        <label class="check"><input type="checkbox" id="numbers">原子序号</label>
+        <button id="resetView">复位</button><span id="picked">点选原子或键</span>
+      </div>
+      <p id="graphInfo"></p>
+    </div>
+    <div id="settings">
+      <h3>计算参数</h3>
+      <div class="fields">
+        <label>任务类型<select id="task">
+        </select></label>
+        <label>方法<select id="method"><option>B3LYP</option><option>HF</option><option>PBE1PBE</option><option>M062X</option><option>wB97XD</option></select></label>
+        <label>基组<select id="basis"><option>6-31G(d)</option><option>6-31+G(d,p)</option><option>STO-3G</option><option>Def2SVP</option><option>Def2TZVP</option><option>cc-pVDZ</option></select></label>
+        <label hidden>单点基组<select id="final_basis"></select></label>
+      </div>
+      <div class="fields resources">
+        <label>溶剂<select id="solvent"><option value="">气相</option><option value="Water">水</option><option value="Ethanol">乙醇</option><option value="Acetonitrile">乙腈</option><option value="Toluene">甲苯</option><option value="Dichloromethane">二氯甲烷</option></select></label>
+        <label>电荷<input type="number" id="charge" min="-8" max="8" value="0" required></label>
+        <label>自旋多重度<input type="number" id="multiplicity" min="1" max="9" value="1" required></label>
+        <label>核数<input type="number" id="cores" min="1" max="16" value="2" required></label>
+        <label>内存 GB<input type="number" id="memory_gb" min="1" max="24" value="2" required></label>
+      </div>
+      <label class="check"><input id="npa" type="checkbox">NPA 布居分析</label>
+    </div>
+    <p id="template"></p>
+    <details id="deck" hidden><summary></summary><pre></pre></details>
+  <label class="check" hidden><input type="checkbox" id="verified">我已核对构象、立体化学、电荷、多重度和输入文件</label>
+  </fieldset>
+  <footer><p id="hint" role="status"></p><button id="proceed" class="primary">生成预览</button></footer>
+</dialog>
+<script src="panel.js"></script>
+<script src="research.js"></script>
+<script src="actions.js"></script>
+</html>

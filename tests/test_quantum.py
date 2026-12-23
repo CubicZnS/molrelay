@@ -33,6 +33,10 @@ FIXTURE = """ Charge = 0 Multiplicity = 1
  Optimization completed.
  Frequencies -- 1000 2000 3000
  IR Inten    -- 1 2 3
+ Temperature 298.15 Kelvin. Pressure 1.000 Atm.
+ Zero-point correction= 0.021
+ Sum of electronic and thermal Enthalpies= -75.8
+ Sum of electronic and thermal Free Energies= -75.9
  Normal termination of Gaussian 16
 """
 

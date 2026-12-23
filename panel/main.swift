@@ -1,0 +1,341 @@
+import AppKit
+import WebKit
+import UniformTypeIdentifiers
+
+final class DrawingView: WKWebView {
+    var dropped: ((NSPasteboard) -> Void)?
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        sender.draggingPasteboard.types?.contains(.fileURL) == true ? .copy : []
+    }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        draggingEntered(sender)
+    }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        dropped?(sender.draggingPasteboard)
+        return true
+    }
+}
+
+// Only the bundled local page may request these actions.
+final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+    private var window: NSWindow!
+    private var view: DrawingView!
+    private var loading = false
+    private var operating = false
+    private var preview: (id: String, submission: String, receipt: String, summary: String)?
+    private var drawing: (ref: String, draft: [String:Any])?
+    private var lastDownload: (id: String, folder: URL)?
+    private var attempts: [String:String] = [:]
+    private let resources = Bundle.main.resourceURL!
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let menu = NSMenu()
+        NSApp.mainMenu = menu
+        for (name, items) in [
+            ("MolRelay", [("退出 MolRelay", "terminate:", "q")]),
+            ("编辑", [("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")]),
+            ("窗口", [("最小化", "performMiniaturize:", "m"), ("关闭", "performClose:", "w")])
+        ] {
+            let group = NSMenu(title: name)
+            menu.addItem(withTitle: name, action: nil, keyEquivalent: "").submenu = group
+            for (label, action, key) in items {
+                if action == "paste:" {
+                    let paste = group.addItem(withTitle: label, action: #selector(pasteSelection), keyEquivalent: key)
+                    paste.target = self
+                } else {
+                    group.addItem(withTitle: label, action: Selector(action), keyEquivalent: key)
+                }
+            }
+        }
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(self, name: "refresh")
+        config.userContentController.add(self, name: "operator")
+        view = DrawingView(frame: .zero, configuration: config)
+        view.registerForDraggedTypes([.fileURL])
+        view.dropped = { [weak self] board in
+            guard let self, !self.operating else { return }
+            self.operating = true
+            self.reply("beginDrop", [:])
+            self.inspect(DrawingInput.droppedDrawing(board))
+        }
+        view.navigationDelegate = self
+        let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1200, height: 800)
+        let width = min(1200, screen.width - 60)
+        let height = min(810, screen.height - 80)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+                          styleMask: [.titled, .closable, .resizable, .miniaturizable],
+                          backing: .buffered, defer: false)
+        window.title = "MolRelay · 1.2"
+        window.minSize = NSSize(width: 390, height: 440)
+        window.contentView = view
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        let ui = resources.appendingPathComponent("ui")
+        view.loadFileURL(ui.appendingPathComponent("index.html"), allowingReadAccessTo: ui)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let page = resources.appendingPathComponent("ui/index.html")
+        let url = action.request.url
+        let local = url?.isFileURL == true &&
+            url?.resolvingSymlinksInPath().path == page.resolvingSymlinksInPath().path
+        decisionHandler(local ? .allow : .cancel)
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame else { return }
+        if message.name == "refresh", !loading {
+            loading = true
+            run("snapshot.py", input: nil) { data in
+                self.loading = false
+                if let mini = data?["mini"] as? [String:Any], let jobs = mini["jobs"] as? [[String:Any]] {
+                    for job in jobs {
+                        if let id = job["id"] as? String, let attempt = job["completed_attempt"] as? String {
+                            self.attempts[id] = attempt
+                        }
+                    }
+                }
+                self.reply("receive", data)
+            }
+        } else if message.name == "operator", !operating,
+                  let request = message.body as? [String: Any] {
+            operating = true
+            perform(request)
+        }
+    }
+
+    private func run(_ name: String, input: Data?, limited: Bool = false, completion: @escaping ([String: Any]?) -> Void) {
+        let script = resources.appendingPathComponent(name)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let task = Process()
+            task.executableURL = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/MolRelay/venv/bin/python")
+            task.arguments = ["-IB", script.path]
+            let pipe = Pipe()
+            let stdin = Pipe()
+            task.standardOutput = pipe
+            task.standardError = FileHandle.nullDevice
+            task.standardInput = stdin
+            do {
+                try task.run()
+                if limited {
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 15) {
+                        if task.isRunning { task.terminate() }
+                    }
+                }
+                if let input { try stdin.fileHandleForWriting.write(contentsOf: input) }
+                try stdin.fileHandleForWriting.close()
+                let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+                task.waitUntilExit()
+                let json = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
+                DispatchQueue.main.async { completion(task.terminationStatus == 0 ? json : nil) }
+            } catch {
+                DispatchQueue.main.async { completion(nil) }
+            }
+        }
+    }
+
+    private func reply(_ function: String, _ value: [String: Any]?) {
+        view.callAsyncJavaScript("window[fn](payload)",
+            arguments: ["fn": function, "payload": (value as Any?) ?? NSNull()],
+            in: nil, in: .page, completionHandler: nil)
+    }
+
+    private func finish(_ result: [String: Any]) {
+        operating = false
+        reply("operatorResult", result)
+    }
+
+    private func authorize(_ title: String, id: String) -> String? {
+        let prompt = NSAlert()
+        prompt.messageText = title
+        prompt.informativeText = "Mac mini · " + id + "\n请输入 Operator 口令。仅用于本次操作。"
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 26))
+        field.placeholderString = "Operator 口令"
+        prompt.accessoryView = field
+        prompt.window.initialFirstResponder = field
+        prompt.addButton(withTitle: title)
+        prompt.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
+        guard prompt.runModal() == .alertFirstButtonReturn else { return nil }
+        return field.stringValue
+    }
+
+    @objc private func pasteSelection() {
+        let normalPaste = { NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: self) }
+        guard NSApp.keyWindow === window else {
+            _ = normalPaste()
+            return
+        }
+        view.evaluateJavaScript("window.pasteSelection()") { handled, _ in
+            if handled as? Bool != true { _ = normalPaste() }
+        }
+    }
+
+    private func inspect(_ source: [String:String]?, use3D: Bool = false) {
+        preview = nil
+        drawing = nil
+        guard let source else {
+            return finish(["error":"请选择一个 256 KiB 以内的 MOL 或 CDXML，或复制为 SMILES。图片和 CDX 无法导入。"])
+        }
+        var draft: [String:Any] = source
+        draft["use_3d"] = use3D
+        let body: [String:Any] = ["action":"structure","draft":draft]
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else {
+            return finish(["error":"结构编码错误。"])
+        }
+        run("bridge.py", input: data, limited: true) { result in
+            guard var result, let model = result["structure"] as? [String:Any],
+                  let ref = model["conformer"] as? String else {
+                return self.finish(result ?? ["error":"结构解析失败或超时，请改用较小的单分子 MOL。"])
+            }
+            self.drawing = (ref, draft)
+            result["ref"] = ref
+            self.finish(result)
+        }
+    }
+
+    private func perform(_ request: [String: Any]) {
+        let action = request["action"] as? String ?? ""
+        let cancel = ["cancelled": true]
+        var body: [String: Any] = ["action": action]
+        switch action {
+        case "invalidate":
+            preview = nil
+            if request["discard"] as? Bool == true { drawing = nil }
+            operating = false
+            return
+        case "catalog":
+            break
+        case "selectDrawing":
+            preview = nil
+            drawing = nil
+            let picker = NSOpenPanel()
+            picker.allowedContentTypes = ["mol","cdxml"].compactMap { UTType(filenameExtension:$0) }
+            guard picker.runModal() == .OK, let file = picker.url else { return finish(cancel) }
+            return inspect(DrawingInput.readDrawing(file))
+        case "pasteDrawing":
+            return inspect(DrawingInput.pasteDrawing(.general))
+        case "conformer":
+            guard let drawing, let kind = drawing.draft["mode"] as? String,
+                  let text = drawing.draft["text"] as? String else { return inspect(nil) }
+            return inspect(["mode":kind,"text":text],
+                           use3D: request["use3d"] as? Bool == true)
+        case "import":
+            let picker = NSOpenPanel()
+            picker.allowedContentTypes = [UTType(filenameExtension: "xyz") ?? .plainText]
+            guard picker.runModal() == .OK, let file = picker.url else { return finish(cancel) }
+            guard file.pathExtension.lowercased() == "xyz",
+                  let attrs = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+                  attrs.isRegularFile == true, (attrs.fileSize ?? .max) <= 65536,
+                  let text = try? String(contentsOf: file, encoding: .utf8) else {
+                return finish(["error": "请选择不超过 64 KB 的 UTF-8 XYZ 文件。"])
+            }
+            return finish(["xyz": text])
+        case "preview":
+            preview = nil
+            if request["mode"] as? String == "drawing" {
+                guard let drawing, drawing.ref == request["ref"] as? String else {
+                    return finish(["error":"结构已更改，请重新导入。"])
+                }
+                var draft = drawing.draft
+                draft["options"] = request["options"]
+                draft["selection"] = request["selection"]
+                body["draft"] = draft
+            } else {
+                guard let mode = request["mode"] as? String, ["text","cas","xyz","smiles"].contains(mode) else {
+                    return finish(["error":"请使用原生结构导入。"])
+                }
+                body["draft"] = request.filter { $0.key != "action" }
+            }
+        case "note":
+            guard let download = lastDownload, let id = request["id"] as? String, download.id == id,
+                  let note = request["note"] as? String, !note.isEmpty, note.utf8.count <= 4096 else {
+                return finish(["error":"请先下载结果，再填写复核意见。"])
+            }
+            let entry = ["id":id, "time":ISO8601DateFormatter().string(from: Date()), "note":note]
+            let url = download.folder.appendingPathComponent("review-" + UUID().uuidString + ".json")
+            do {
+                let data = try JSONSerialization.data(withJSONObject:entry)
+                try data.write(to:url, options:.withoutOverwriting)
+                return finish(["recorded":true])
+            } catch {
+                return finish(["error":"无法写入原结果目录，请检查权限。"])
+            }
+        case "submit", "download":
+            guard let id = request["id"] as? String, id.count == 32,
+                  id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
+                return finish(["error": "任务 ID 无效。"])
+            }
+            if action == "submit" {
+                guard let preview, id == preview.id else {
+                    return finish(["error": "预览已失效，请重新生成。"])
+                }
+                body["submission"] = preview.submission
+                body["receipt"] = preview.receipt
+            } else {
+                let picker = NSOpenPanel()
+                picker.canChooseDirectories = true
+                picker.canChooseFiles = false
+                picker.canCreateDirectories = true
+                picker.prompt = "保存到这里"
+                picker.message = "将在选定位置新建独立的结果文件夹。"
+                picker.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                guard picker.runModal() == .OK, let folder = picker.url else { return finish(cancel) }
+                body["folder"] = folder.path
+                body["id"] = id
+                body["attempt"] = attempts[id]
+            }
+            guard let secret = authorize(action == "submit" ? "提交计算" : "下载结果", id: action == "submit" ? id + "\n" + (preview?.summary ?? "") : id) else {
+                return finish(cancel)
+            }
+            guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
+                  secret.first != " ", secret.last != " " else {
+                return finish(["error": "请检查口令长度、字符和首尾空格。"])
+            }
+            body["passphrase"] = secret
+        default:
+            return finish(["error": "不支持该操作。"])
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else {
+            return finish(["error": "输入格式错误，请检查参数。"])
+        }
+        run("bridge.py", input: data, limited: action == "preview") { result in
+            guard var result else {
+                return self.finish(["error": "操作未确认，请核对队列或本机环境。"])
+            }
+            if action == "preview", let id = result["id"] as? String,
+               let json = result.removeValue(forKey: "submission") as? String,
+               let receipt = result.removeValue(forKey: "receipt") as? String,
+               let deck = result["deck"] as? String {
+                self.preview = (id, json, receipt, deck.components(separatedBy:"\n").prefix(8).joined(separator:"\n"))
+            }
+            if action == "submit", let id = self.preview?.id {
+                if let error = result["error"] as? String {
+                    result["error"] = error + " ID " + id
+                } else {
+                    self.preview = nil
+                }
+            }
+            if action == "download", let path = result.removeValue(forKey: "saved") as? String {
+                let folder = URL(fileURLWithPath:path)
+                if let id = request["id"] as? String { self.lastDownload = (id,folder) }
+                NSWorkspace.shared.activateFileViewerSelecting([folder])
+            }
+            self.finish(result)
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+let app = NSApplication.shared
+let panel = Panel()
+app.delegate = panel
+app.setActivationPolicy(.regular)
+app.run()

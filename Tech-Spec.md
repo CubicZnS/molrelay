@@ -39,3 +39,45 @@ Quantum requests use a tagged union and a separate claim capability. A worker wi
 - deck.py and structure.py validate requests and produce inputs. glog.py and qreport.py handle per-section parsing and file export. quantum.py manages explicit operator actions and local process supervision.
 - transfer.py accepts only job.log, job.chk and job.fchk, using authenticated POST parts and resume requests, and operator-only GET retrieval after completion. SQLite stores 512 KiB BLOBs. The final transaction verifies contiguous indices, sizes and SHA-256. The transfer is not benchmarked at the 4 GiB per-file protocol ceiling. Full verification holds the write lock and may exceed the client timeout on slow storage. Replaying a saved delivery is idempotent.
 - The analysis cap is 128 MB of log text, read in memory. Large JSON analyses are rebuilt from the downloaded raw log. The original water probe and screen-v1 remain isolated compatibility paths. No installed service, automatic remediation or unattended remote quantum execution.
+
+## MacBook monitor (panel-v1)
+
+The status view uses the owner's existing authenticated SSH profiles
+`mac-mini` and `win`. The refresh request has no arguments.
+Two bundled, fixed Python probes return JSON metadata to the local collector.
+The controller probe opens the deployed v0.2 SQLite queue read-only, checks the
+loopback API separately and reports active jobs plus the latest 50 closed jobs.
+The Windows v0.3 probe inspects pending attempts and their progress files.
+Join by job ID, attempt and worker before displaying a verified process.
+Missing telemetry means unknown. An expired heartbeat does not change ownership.
+No listener, remote installation, credentials or raw logs in the UI.
+
+## Panel operator actions (operator-v1)
+
+- Preview accepts a local description, SMILES or XYZ text plus reviewed settings.
+  The offline grammar only accepts recognized inputs. CAS lookup uses a bundled
+  list of identified molecules. No external model or public resolver is called.
+- The native bridge retains the exact validated Submission behind its preview ID.
+  Edits require another preview. Only a matching ID and explicit native confirmation
+  can send POST /jobs. Reuse the same ID after an ambiguous response.
+- Download accepts a job ID. Use the existing operator GET routes and digest
+  checks, stage privately and publish to a new directory only on success.
+- Pin the mini HTTPS origin at build time. Native dialogs own file selection and
+  secure passphrase entry. Pass the latter only through a private stdin pipe.
+  The webview cannot supply an endpoint, command or filesystem path.
+
+## ChemDraw preview and template review (panel 1.2)
+
+The Mac owns structure-v1 (source digest, parser, ordered graph, 2D layout,
+one 3D conformer and mapping) and template-v1 (one recipe per gaussian-v1 task).
+File and paste actions are native. A timed local process validates one record.
+WebKit receives the display model and a reference. Only the native bridge
+can supply the source for a preview and the exact Submission for confirmation.
+No local extension changes the gaussian-v1 payload or fingerprint. The controller
+and Windows execute only the existing fixed tasks. Unsupported steps stay local.
+
+A Mac-only receipt keyed by submission ID binds the source, conformer and
+template to a deck digest. A verified fetch rechecks the request against the
+downloaded deck and log, preserves worker status, and exports a separate
+request-aware per-section review. A missing receipt means unknown provenance.
+See docs/M2-Validation.md for scope and qualification.

@@ -64,6 +64,43 @@ scripts\worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443
 
 Worker 每次只算一个任务，默认每 5 秒拉取，执行时约每 5 秒发送一次心跳。工作记录位于 `%LOCALAPPDATA%\MolRelay\worker`。同一目录使用独占锁。重启时保留相同的 URL、节点名称和数据目录，才会找到原来的待上传记录。不同节点需用 `python -m molrelay worker --name win02 --url ...` 指定不同名称。
 
+## 本机运行面板
+
+双击 MacBook 的 `~/Applications/MolRelay M2.app`。原版 `MolRelay.app` 可继续使用。窗口可见时约每 10 秒刷新一次，也可手动刷新。
+筛选或搜索分子式、任务 ID、方法和节点。点开任务查看计算设置、时间和科学检查。
+窗口关闭或 MacBook 休眠会暂停查看，远程队列和计算不受影响。
+
+### ChemDraw 单分子计算
+
+1. 在「新建计算任务 → ChemDraw」选择或拖入一个 UTF-8 的 MOL V2000、V3000 或受限 CDXML，最大 256 KiB。也可在 ChemDraw 选中单分子，选择 Edit → Copy As → SMILES，再点「粘贴结构」。普通复制若只有图片或 CDX，请改用 MOL。不要用 SMILES 绕过增强立体组提示。先确认样品确实是指定的单一构型。
+2. 先试 [S-乳酸](../examples/chemdraw/lactic-S.mol) 和 [R-乳酸](../examples/chemdraw/lactic-R.mol)。核对 2S 与 2R、形式电荷、映射和氢。拖动右图旋转，滚轮缩放，选中键查看距离。默认生成一个 ETKDGv3 构象，已有三维 MOL 可切换到源坐标。二维图按源坐标重绘，补氢为软件生成。XYZ 仅代表坐标，不推断键级。
+3. 选择模板与参数。图结构仅开放单片段闭壳层单重态，最多 100 个源原子，补氢后最多 250 个。TS 和 IRC 需使用人工核对的 XYZ。预览后勾选确认，再在原生窗口授权。预览不入队。切换来源、三维坐标或参数后须重新预览。
+4. 从「已回传」下载并校验后查看各段。区分执行端检查、本机复核、程序终止与人工意见。虚频数仅对有模式的段显示。精修的末段能量是单点电子能，低水平 G 单独列出。追加意见会在当前下载目录创建独立的 review-*.json。
+5. 授权提交时，本机先将预览、结构与摘要保存在 `~/Library/Application Support/MolRelay/previews/`，不会上传源图。下载目录包含 request.json、provenance.json、原始文件及 analysis。匹配到本机记录时另附 preview.json。请按研究数据管理这些目录。其他机器下载时可能没有源图及尝试信息。
+
+详见 [M2 验收记录](M2-Validation.md)。不支持 SDF 批次、反应图、图片识别或二进制 CDX。
+
+### 新建计算任务与下载结果
+
+1. 点击「新建计算任务」。可输入「计算乙醇在水中的结构优化和频率，4 核，8 GB」或「计算 CAS 123-86-4 的单点能」。也可以单独输入 CAS 号、单分子 SMILES，或选择 UTF-8 单帧 XYZ 文件（最多 64 KB）。ChemDraw 中可选中单个分子，使用 Edit → Copy As → SMILES，再粘贴至 SMILES 页。
+2. 点击「生成预览」。中文解析用本机规则识别常见分子名、CAS 和参数，不调用云模型。未指定时默认气相 B3LYP/6-31G(d)、优化和频率、中性单重态、2 核、2 GB。检查分子、电子状态、溶剂和资源，展开 Gaussian 输入预览核对坐标。修改后重新生成预览。根据 SMILES 生成的单个初始构型没有经过能量优化。
+3. 勾选核对声明并点击「确认提交」，在 macOS 安全输入框输入 Operator 口令。看到 Mac mini 接收回执后才算入队。遇到不确定的结果，先核对队列，保留当前预览并原样重试可复用同一个任务 ID。关闭窗口或重新预览会生成新 ID。
+4. 从「已回传」任务详情点击「下载结果」，选择父目录并输入 Operator 口令。校验成功后访达显示新文件夹。保留原始日志、输入、分析和实际回传的检查点。文件回传成功仍须检查科学状态。
+
+离线索引来自 [chemicals 1.5.2](https://pypi.org/project/chemicals/1.5.2/) 的六张标识符表，排除校验位无效、缺失结构或结构标识冲突的记录。它不是完整的 [CAS REGISTRY](https://www.cas.org/cas-data/cas-registry)。名称快捷表覆盖 20 种常见物质，其他条目按 CAS 号检索。多组分、结构不明、立体化学未指定或元素不受支持时，请核实计算对象后再提供结构。
+
+### 状态说明
+
+- 面板使用已有 SSH 别名 `mac-mini`、`win` 和已验证的主机密钥，以当前用户权限运行固定只读查询。无需在面板中输入口令。
+- Mac mini 读取默认本地 SQLite 队列，并检查控制端口 8731 的认证响应。面板显示全部未结束任务和最近 50 条已结束任务。未连接时不会把队列显示成空队列。
+- Windows 在线表示可通过 SSH 运行查询。节点心跳来自控制端最近一次记录的 win01 通信。超过 60 秒时标为过期，任务归属不变。
+- 已领取表示队列已分配，包含尚未确认进程、心跳过期和待回传的任务。只有 Windows 的任务、领取记录和 Gaussian 进程匹配时才标为计算中。进度来自 Windows Worker 的实际记录。短任务可能在两次刷新之间完成。
+- 已回传表示交付完成。科学检查、最后一次 SCF 能量与最近有频率输出的步骤的虚频数需结合原始日志解读。
+
+该面板针对当前部署。Mac 两端使用默认 MolRelay 虚拟环境，Windows 使用
+`D:\MolRelay\.venv` 和默认的 `%LOCALAPPDATA%\MolRelay\worker`。运行中的 Windows 版提供
+`started.json`、`progress.jsonl` 和 `execution.json`。当前仓库 v0.2 的手动流程不能提供同等进程信息。
+
 ## 从 MacBook 发起任务
 
 当前 Mac 已准备本地环境。新 Mac 先执行 `./scripts/setup.sh control`。在项目根目录运行，每个命令提示时输入 Operator 口令。

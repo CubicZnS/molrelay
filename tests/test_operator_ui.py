@@ -1,0 +1,143 @@
+"""Local operator actions. No production endpoint or Gaussian process is used."""
+
+import sqlite3
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+from unittest.mock import patch
+
+from test_quantum import FIXTURE
+
+from molrelay.contracts import Submission
+from molrelay.local import local_queue
+from molrelay.operator_ui import Draft, download, handle, preview, submit
+from molrelay.planner import COMPOUNDS, PlanError, interpret, lookup, valid_cas
+from molrelay.quantum import claim_job, deliver
+
+
+class OperatorTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.catalog = self.root / "catalog.sqlite"
+
+    def test_scientific_request(self):
+        reply = preview(
+            Draft(
+                mode="text",
+                text="请帮我用 B3LYP/6-31+G(d,p) 计算乙醇在水中的结构优化和振动频率，4 核，8 GB",
+            ),
+            self.catalog,
+        )
+        self.assertIn("64-17-5", reply["identity"])
+        self.assertEqual(reply["atoms"], 9)
+        self.assertIn("B3LYP/6-31+G(d,p) Opt Freq", reply["deck"])
+        self.assertIn("SMD,Solvent=Water", reply["deck"])
+        self.assertIn("%mem=8GB", reply["deck"])
+        self.assertIn("%nprocshared=4", reply["deck"])
+        self.assertEqual(
+            interpret("帮我算一下 CAS 123-86-4 的单点能"), ("123-86-4", {"task": "sp"})
+        )
+        for cas, (name, _, _) in COMPOUNDS.items():
+            self.assertTrue(valid_cas(cas))
+            self.assertEqual(interpret(name)[0], cas)
+
+    def test_reject_unknown_or_conflicting(self):
+        for text in (
+            "不要计算乙醇",
+            "计算水和乙醇",
+            "计算乙醇+",
+            "计算苯苯",
+            "阿司匹林的最佳构象",
+            "乙醇 PBE0",
+            "乙醇4核8核",
+            "64-17-6",
+            "乙醇单点加优化",
+            "水32核",
+            "水;uname",
+            "乙醇 HF B3LYP",
+        ):
+            with self.subTest(text=text), self.assertRaises(PlanError):
+                preview(Draft(mode="text", text=text), self.catalog)
+        for mode, value in (
+            ("xyz", "broken"),
+            ("smiles", "CC.O"),
+            ("smiles", "[13CH4]"),
+            ("smiles", "[NH4+]"),
+            ("smiles", "CC(O)CCl"),
+        ):
+            with self.subTest(value=value), self.assertRaises(PlanError):
+                preview(Draft(mode=mode, text=value), self.catalog)
+        with self.assertRaises(PlanError):
+            preview(Draft(mode="cas", text="64-17-5", options={"exe": "x"}), self.catalog)
+
+    def test_offline_index(self):
+        with closing(sqlite3.connect(self.catalog)) as db, db:
+            db.execute("CREATE TABLE molecules (cas,name,smiles,inchi_key)")
+            db.execute(
+                "INSERT INTO molecules VALUES (?,?,?,?)",
+                ("123-86-4", "butyl acetate", "CCCCOC(=O)C", "DKPFZGUDAPQIHT-UHFFFAOYSA-N"),
+            )
+        self.assertEqual(lookup("123-86-4", self.catalog)[0], "CCCCOC(=O)C")
+        with closing(sqlite3.connect(self.catalog)) as db, db:
+            db.execute("UPDATE molecules SET smiles='C'")
+        with self.assertRaises(PlanError):
+            lookup("123-86-4", self.catalog)
+
+    def test_preview_duplicate_submit_and_verified_download(self):
+        op, node = self.enterContext(local_queue(self.root / "temp.sqlite"))
+        response = handle(
+            {
+                "action": "preview",
+                "draft": {"mode": "xyz", "text": "3\nH2O\nO 0 0 0\nH 0 0 1\nH 0 1 0"},
+            },
+            self.root,
+        )
+        body = Submission.model_validate_json(response["submission"])
+        self.assertEqual(op.request("/jobs"), [])
+        self.assertEqual(submit(op, body), {"id": response["id"], "state": "queued"})
+        self.assertEqual(submit(op, body)["id"], response["id"])
+        self.assertEqual(len(op.request("/jobs")), 1)
+        assignment = self.root / "assignment"
+        self.assertEqual(claim_job(node, assignment, "win01"), body.id)
+        run = assignment / "run"
+        self.assertEqual(response["deck"], (run / "job.gjf").read_text())
+        (run / "job.log").write_bytes(
+            (response["deck"].splitlines()[5] + "\n" + FIXTURE).encode()
+        )
+        (run / "job.chk").write_bytes(b"synthetic-checkpoint")
+        deliver(node, assignment)
+        target = self.root / "Downloads"
+        target.mkdir()
+        with (
+            patch("molrelay.transfer.fetch_files", side_effect=TimeoutError),
+            self.assertRaises(TimeoutError),
+        ):
+            download(op, body.id, target)
+        self.assertEqual(list(target.iterdir()), [])
+        first = Path(download(op, body.id, target)["saved"])
+        second = Path(download(op, body.id, target)["saved"])
+        self.assertNotEqual(first, second)
+        self.assertEqual((first / "job.chk").read_bytes(), b"synthetic-checkpoint")
+        self.assertTrue((second / "analysis/report.md").is_file())
+        with self.assertRaises(ValueError):
+            download(op, "../bad", target)
+
+    def test_error_messages(self):
+        (self.root / "controller.txt").write_text("https://mini.placeholder.ts.net:8443")
+        op, node = self.enterContext(local_queue(self.root / "temp.sqlite"))
+        response = preview(
+            Draft(mode="smiles", text="CCO", options={"task": "sp"}), self.catalog
+        )
+        request = {"action": "submit", "submission": response["submission"], "passphrase": None}
+        with patch("molrelay.operator_ui.Client", return_value=node):
+            self.assertIn("口令", handle(request, self.root)["error"])
+        with patch("molrelay.operator_ui.Client", return_value=op):
+            self.assertEqual(handle(request, self.root)["id"], response["id"])
+        with (
+            patch("molrelay.operator_ui.Client", return_value=op),
+            patch.object(op, "request", side_effect=TimeoutError),
+        ):
+            self.assertIn("同一任务 ID", handle(request, self.root)["error"])

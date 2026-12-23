@@ -1,0 +1,219 @@
+"use strict";
+const editor = $("#create"), source = $("#source"), proceed = $("#proceed");
+const modes = {
+  drawing:["","支持单分子 MOL V2000 / V3000、受限 CDXML 或复制为 SMILES。"],
+  text: ["计算乙醇在水中的结构优化和频率，4 核，8 GB", "本机解析 · 输入常见分子名或 CAS 号和计算要求"],
+  cas: ["64-17-5", "离线查询 · 超过 7 万条记录，未收录时可用 SMILES 或 XYZ"],
+  smiles: ["CCO", "输入单个分子的 SMILES，检查电荷和立体化学"],
+  xyz: ["选择文件或粘贴带原子数和注释行的 XYZ 坐标", "单帧 XYZ · 坐标单位为 Å"]
+};
+const fields = Array.from($("#settings").querySelectorAll("select, input"));
+$("#final_basis").replaceChildren(...Array.from($("#basis").options,o=>o.cloneNode(true)));
+const defaults = Object.fromEntries(fields.map(f=>[f.id, f.type==="checkbox"? false : f.value]));
+defaults.final_basis = "Def2TZVP";
+let mode, previewID, operation, parsed, ref, templates=[];
+function templateInfo(t=templates.find(t=>t.id===$("#task").value)) {
+  $("#template").textContent = !t || $("#settings").hidden ? "" :
+    [t.version, t.level, "1 个任务", t.steps.join(" → "), t.scope].join(" · ");
+}
+const sources = {};
+function applyOptions(values) {
+  for (const field of fields) {
+    if (field.type==="checkbox") field.checked = values[field.id];
+    else field.value = values[field.id] ?? defaults[field.id];
+  }
+  $("#final_basis").parentElement.hidden = $("#task").value !== "refine";
+}
+function readOptions() {
+  const options = {};
+  for (const f of fields) {
+    if (f.id==="final_basis" && $("#task").value !== "refine") continue;
+    if (!f.reportValidity()) return null;
+    options[f.id] = f.type==="checkbox" ? f.checked : f.type==="number" ? f.valueAsNumber : f.value || null;
+  }
+  return options;
+}
+function hint(message, error=false) {
+  const target = ["download","note"].includes(operation) ? $("#download p") : $("#hint");
+  target.className = error ? "error" : "";
+  target.textContent = message;
+}
+function invalidate(inputChanged, discard=inputChanged) {
+  if (previewID || (inputChanged && ref)) {
+    window.webkit.messageHandlers.operator.postMessage({action:"invalidate",discard:!!discard});
+  }
+  previewID = null;
+  $("#verified").checked = false;
+  $("#verified").parentElement.hidden = true;
+  if (inputChanged) {
+    ref=null;
+    $("#original").parentElement.hidden=true;
+    displayModel(null);
+  }
+  $("#deck").hidden = true;
+  if (inputChanged) {
+    parsed = false;
+    $("#identity").textContent = modes[mode][1];
+    if (mode==="text") applyOptions(defaults);
+  }
+  $("#settings").hidden = mode==="text" && !parsed;
+  $("#final_basis").parentElement.hidden = $("#task").value !== "refine";
+  templateInfo();
+  proceed.textContent = "生成预览";
+  hint(mode==="text" && !parsed ? "未指定的参数会在预览中显示默认值。" : "修改后请重新预览。");
+}
+function choose(next) {
+  if (mode) sources[mode] = source.value;
+  mode = next;
+  source.value = sources[mode] || "";
+  source.placeholder = modes[mode][0];
+  source.maxLength = mode==="xyz" ? 65536 : 500;
+  $("#import").hidden = mode!=="xyz";
+  for (const b of document.querySelectorAll(".modes button")) b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
+  invalidate(true);
+  source.hidden = mode==="drawing";
+  $("#reader").hidden = mode!=="drawing";
+  (source.hidden?$("#pick"):source).focus();
+}
+function busy(value) {
+  if ($("#saveNote")) $("#saveNote").disabled=$("#review textarea").disabled=value;
+  $("fieldset").disabled = proceed.disabled = $("#dismiss").disabled = value;
+  $("#download button").disabled = $("#close").disabled = value;
+}
+function send(action, payload={}) {
+  if (operation) return;
+  if (["pasteDrawing","selectDrawing","conformer"].includes(action)) {
+    invalidate(true, action!=="conformer");
+  }
+  operation = action;
+  busy(true);
+  hint({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",import:"请选择 XYZ 文件…"}[action]);
+  window.webkit.messageHandlers.operator.postMessage({action,...payload});
+}
+function operatorResult(reply) {
+  const action = operation;
+  busy(false);
+  if (action==="catalog" && reply.templates) {
+    templates=reply.templates;
+    $("#task").replaceChildren(...templates.map(t=>new Option(t.name,t.id)));
+    defaults.task="optfreq";
+    applyOptions(defaults);
+    if (molecule) $("#charge").value=molecule.charge;
+    templateInfo();
+    hint("选择来源后核对结构和计算条件。");
+  } else if (reply.error) {
+    hint(reply.error, true);
+  } else if (reply.cancelled) {
+    hint("操作已取消。");
+  } else if (reply.ref && reply.structure) {
+    ref=reply.ref;
+    displayModel(reply.structure);
+    $("#original").parentElement.hidden=!reply.structure.has3d;
+    $("#original").checked=reply.structure.origin==="MOL 3D";
+    $("#charge").value=reply.structure.charge;
+    $("#identity").textContent=reply.structure.format+" · "+reply.structure.source_sha256.slice(0,12);
+    hint("请核对电荷和多重度，确认三维结构后生成预览。");
+  } else if (action==="import") {
+    source.value = reply.xyz;
+    invalidate(true);
+  } else if (action==="preview") {
+    if (mode==="drawing" && ref!==reply.structure?.conformer) {
+      invalidate(true);
+      hint("三维构象已更改，请重新导入。",true);
+      operation=null;
+      return;
+    }
+    displayModel(reply.structure,mode==="drawing");
+    parsed = true;
+    previewID = reply.id;
+    $("#identity").textContent = "本机解析 · " + reply.identity;
+    $("#settings").hidden = false;
+    applyOptions(reply.options);
+    templateInfo(reply.template);
+    $("#verified").parentElement.hidden=false;
+    $("#deck").hidden = false;
+    $("#deck").open = true;
+    $("#deck summary").textContent = "Gaussian 输入预览 · " + reply.atoms + " 个原子";
+    $("#deck pre").textContent = reply.deck;
+    proceed.textContent = "确认提交";
+    $("#verified").scrollIntoView({block:"center"});
+    const task = reply.options.task;
+    if (task.startsWith("irc") || task==="ts") hint("请确认已提供合适的过渡态结构和自旋。");
+    else if (task==="freq" && mode!=="xyz") hint("当前初始构型未经优化。判断极小点建议选择“优化 + 频率”。");
+    else hint("核对结构、电荷和自旋后提交。");
+  } else if (action==="submit") {
+    previewID=null;
+    editor.close();
+    $("#receipt").hidden = false;
+    $("#receipt").textContent = "Mac mini 已接收 · " + reply.id;
+    filter = 0;
+    $("input[type=search]").value = "";
+    refresh();
+  } else if (action==="note") {
+    const input=$("#review textarea");
+    input.before(element("p","已追加 · "+input.value.trim()));
+    input.value="";
+    hint("复核意见已单独保存，原判定未修改。");
+  } else if (action==="download") {
+    hint("已校验并保存，已在访达中显示。");
+    showReview(reply);
+  }
+  operation = null;
+  if (action==="drop" && !templates.length && reply.structure) send("catalog");
+}
+$("#new").onclick = () => {
+  for (const key of Object.keys(sources)) delete sources[key];
+  mode = null;
+  $("#deck").open = false;
+  applyOptions(defaults);
+  choose("drawing");
+  editor.showModal();
+  if (!templates.length) send("catalog");
+};
+$(".modes").onclick = event => {
+  const next = event.target.dataset.mode;
+  if (next && next!==mode) choose(next);
+};
+source.oninput = () => invalidate(true);
+$("#settings").oninput = () => invalidate(false);
+$("#import").onclick = () => send("import");
+$("#dismiss").onclick = () => editor.close();
+for (const modal of [editor,dialog]) modal.oncancel = event => { if (operation) event.preventDefault(); };
+proceed.onclick = () => {
+  if (previewID) {
+    if (!$("#verified").checked) return hint("请先核对输入并勾选确认。",true);
+    return send("submit",{id:previewID});
+  }
+  if (!templates.length) return send("catalog");
+  if (mode==="drawing") {
+    if (!ref) return hint("请先导入单个分子。",true);
+    const options=readOptions();
+    if (options) send("preview",{mode,ref,options,selection});
+    return;
+  }
+  if (!source.value.trim()) return hint("请先输入分子或计算需求。",true);
+  const options = readOptions();
+  if (options) send("preview",{mode,text:source.value.trim(), options:mode==="text" && !parsed ? null : options});
+};
+$("#pick").onclick=()=>send("selectDrawing");
+$("#paste").onclick=()=>send("pasteDrawing");
+$("#original").onchange=e=>send("conformer",{use3d:e.target.checked});
+editor.onclose=()=>invalidate(true);
+function pasteSelection() {
+  if (!editor.open || mode!=="drawing" || document.activeElement.matches("input,textarea")) return false;
+  send("pasteDrawing");
+  return true;
+}
+function beginDrop() {
+  if (!editor.open) mode=null;
+  if (dialog.open) dialog.close();
+  if (!editor.open) {
+    applyOptions(defaults);
+    editor.showModal();
+  }
+  choose("drawing");
+  operation="drop";
+  busy(true);
+  hint("正在本机检查分子…");
+}
+$("#download button").onclick = () => send("download",{id:selected});

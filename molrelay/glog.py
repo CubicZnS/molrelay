@@ -5,6 +5,7 @@ import math
 import re
 from pathlib import Path
 
+from .deck import Quantum
 from .qreport import export_step
 
 NUM = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[DdEe][-+]?\d+)?"
@@ -117,6 +118,9 @@ def section(text: str, state: str) -> dict:
     scf = re.findall(r"SCF Done:\s+E\(([^)]+)\)\s*=\s*(" + NUM + r")", text)
     data: dict = {
         "termination": state,
+        "fingerprints": sorted(
+            set(re.findall(r"(?m)^[ \t]*(MolRelay-[a-f0-9]{20})[ \t\r]*$", text))
+        ),
         "scf_hartree": [num(e) for _, e in scf],
         "scf_method": scf[-1][0] if scf else None,
         "optimization_completed": "Optimization completed" in text,
@@ -154,6 +158,15 @@ def section(text: str, state: str) -> dict:
         match = re.search(pattern, text)
         if match:
             data[key] = match[1].strip()
+    if "route" in data:
+        # Gaussian wraps routes mid-token. Only join a bounded, dashed block.
+        index = next(i for i, line in enumerate(lines) if line.strip().startswith("#"))
+        for end in range(index + 1, min(index + 12, len(lines))):
+            if lines[end].strip().startswith("----"):
+                data["route"] = "".join(line.strip() for line in lines[index:end])
+                break
+            if not lines[end].strip():
+                break
     spin = re.findall(r"Charge\s*=\s*(-?\d+)\s+Multiplicity\s*=\s*(\d+)", text)
     if spin:
         data["charge"], data["multiplicity"] = map(int, spin[0])
@@ -288,10 +301,31 @@ def parse(text: str, target: str = "inspect") -> dict:
     return {"status": status, "target": target, "sections": parts}
 
 
-def analyze(path: Path, output: Path, target: str = "inspect") -> dict:
+def analyze(
+    path: Path,
+    output: Path,
+    target: str = "inspect",
+    *,
+    request: Quantum | None = None,
+    structure: dict | None = None,
+    worker_status: str | None = None,
+) -> dict:
     if path.stat().st_size > 128_000_000:
         raise ValueError("Log exceeds 128 MB")
-    result = parse(path.read_text(encoding="latin1"), target)
+    text = path.read_text(encoding="latin1")
+    if request:
+        from .review import assess
+
+        result = assess(request, text, structure)
+        target = result["target"]
+        result["worker_status"] = worker_status
+        if worker_status == "error" or (
+            worker_status == "review" and result["status"] == "normal"
+        ):
+            result["status"] = worker_status
+            result["issues"].append("执行端报告异常，保留原判定")
+    else:
+        result = parse(text, target)
     output.mkdir(parents=True, exist_ok=False)
     (output / "analysis.json").write_text(
         json.dumps(result, indent=2, allow_nan=False), encoding="utf8"
@@ -302,6 +336,7 @@ def analyze(path: Path, output: Path, target: str = "inspect") -> dict:
         f"总体状态 `{result['status']}`，检查目标 `{target}`。正常终止仅说明程序结束。过渡态还需核对振动方向与 IRC。",
         "",
     ]
+    report.extend("- " + item for item in result.get("issues", []))
     for i, p in enumerate(result["sections"], 1):
         report += [f"## 第 {i} 段 · {p['termination']}", ""]
         for k, v in p.items():
@@ -325,6 +360,12 @@ def analyze(path: Path, output: Path, target: str = "inspect") -> dict:
             encoding="ascii",
         )
         export_step(prefix, p)
+        if p["excitations"]:
+            prefix.with_suffix(".td.csv").write_text(
+                "state,energy_eV,wavelength_nm,oscillator_strength\n"
+                + "".join("{state},{eV},{nm},{f}\n".format(**row) for row in p["excitations"]),
+                encoding="ascii",
+            )
         modes = p["frequencies_cm_inverse"]
         ir = p["ir_km_mol"]
         if modes:

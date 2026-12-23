@@ -1,5 +1,22 @@
 # MolRelay
 
+## MacBook 运行面板
+
+Open `~/Applications/MolRelay M2.app` (panel 1.2) to monitor the existing three-host setup,
+preview a Gaussian job, submit it and download verified results.
+Use ChemDraw → Edit → Copy As → SMILES or import a single MOL / restricted CDXML.
+Inspect the synchronized 2D and 3D views, confirm the deck and review individual
+Gaussian sections after download. See [examples](examples/chemdraw) and
+[qualification limits](docs/M2-Validation.md).
+
+Build on the MacBook with `./scripts/build-panel.sh "$HOME/Applications/MolRelay M2.app"` after `./scripts/setup.sh`.
+The script needs Swift, RDKit in the default local Python environment, and
+the configured `mac-mini` SSH alias to pin the existing Tailscale Serve HTTPS origin.
+It extracts a local CAS index from a digest-checked chemicals 1.5.2 wheel
+(downloaded from PyPI or supplied via an absolute `MOLRELAY_CATALOG_WHEEL` path).
+It will not overwrite an existing application. Pass a new absolute .app path for a second build.
+See [panel instructions and status meanings](docs/Deployment.md#本机运行面板).
+
 [中文上手与三机部署](docs/Deployment.md) · [Acceptance](docs/Acceptance.md) · [Research notes](docs/Research.md) · [Aspirin example](examples/aspirin/report.md) · [CI](https://github.com/CubicZnS/molrelay/actions)
 
 ## Gaussian first · v0.2
@@ -9,6 +26,8 @@
 Prepare reviewed Gaussian inputs, analyze existing logs and hand off files through a private queue. This workflow performs no MMFF minimization. The licensed quantum engine runs only on a separately qualified host. For an existing checkout refresh dependencies with `./scripts/setup.sh` on macOS or `scripts\setup.cmd` on Windows.
 
 ```sh
+./scripts/molrelay quantum templates
+./scripts/molrelay quantum draft runs/lactic --drawing examples/chemdraw/lactic-S.mol
 ./scripts/molrelay quantum prepare examples/quantum/water.json runs/water
 ./scripts/molrelay quantum draft runs/ethanol --smiles CCO --solvent Water --npa
 ./scripts/molrelay quantum analyze /path/to/output.log results/analysis

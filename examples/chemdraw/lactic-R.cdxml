@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CDXML>
+  <page id="99">
+    <fragment id="100">
+      <n id="1" p="130.0000 74.0200" AtomID="1" Element="6" NumHydrogens="3" />
+      <n id="2" p="115.0000 100.0000" AtomID="2" Element="6" NumHydrogens="1" />
+      <n id="3" p="130.0000 125.9800" AtomID="3" Element="8" NumHydrogens="1" />
+      <n id="4" p="85.0000 100.0000" AtomID="4" Element="6" NumHydrogens="0" />
+      <n id="5" p="70.0000 74.0200" AtomID="5" Element="8" NumHydrogens="0" />
+      <n id="6" p="70.0000 125.9800" AtomID="6" Element="8" NumHydrogens="1" />
+      <b id="30" B="2" E="1" Order="1" Display="WedgeBegin" />
+      <b id="31" B="2" E="3" Order="1" />
+      <b id="32" B="2" E="4" Order="1" />
+      <b id="33" B="4" E="5" Order="2" />
+      <b id="34" B="4" E="6" Order="1" />
+    </fragment>
+  </page>
+</CDXML>

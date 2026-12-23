@@ -1,3 +1,7 @@
+# Panel 1.2 · ChemDraw M2
+
+See [M2 validation](M2-Validation.md) for the 2026-12-23 three-host rehearsal, scoped Windows comparisons and outstanding release checks. The v0.2 entries below describe the earlier baseline.
+
 # Release gates · v0.2
 
 1. **Gaussian preparation and analysis** · Implemented and tested against [74 public files](../validation/README.md). Multilayer observables remain under review. No physical Gaussian job was performed.
