@@ -80,6 +80,12 @@ def parser() -> argparse.ArgumentParser:
         if name == "worker":
             cmd.add_argument("--name", default="win01")
             cmd.add_argument("--once", action="store_true")
+            cmd.add_argument(
+                "--engine", choices=("screen-v1", "gaussian-v1"), default="screen-v1"
+            )
+            cmd.add_argument("--exe", type=Path)
+            cmd.add_argument("--mode", choices=("files", "stdio"), default="files")
+            cmd.add_argument("--timeout", type=int, default=3600)
         if name not in ("serve", "demo", "plan", "doctor"):
             cmd.add_argument("--url", default="http://127.0.0.1:8731")
     return p
@@ -123,14 +129,17 @@ def main():
     args = parser().parse_args()
     cmd = args.cmd
     if cmd == "doctor":
+        from .winenv import discover
+
+        gaussian = discover()
         show(
             {
                 "python": sys.version.split()[0],
                 "platform": sys.platform,
                 "rdkit": find_spec("rdkit") is not None,
                 "default_store": str(local_store()),
-                "g16_default_path_exists": sys.platform == "win32"
-                and Path(r"C:\G16W\g16.exe").is_file(),
+                "gaussian_found": gaussian["found"],
+                "gaussian": gaussian,
             }
         )
         return
@@ -164,9 +173,24 @@ def main():
         )
         return
     if cmd == "worker":
+        api = Client(args.url, prompt("Worker"))
+        if args.engine == "gaussian-v1":
+            from .gworker import work as work_gaussian
+            from .winenv import find_gaussian
+
+            exe = args.exe
+            if exe is None:
+                exe, _ = find_gaussian()
+            if exe is None:
+                raise ValueError("Gaussian 16W not found; pass --exe or set GAUSS_EXEDIR")
+            if not 1 <= args.timeout <= 604800:
+                raise ValueError("Choose a timeout of 1 second to 7 days")
+            work_gaussian(
+                api, args.data / "worker", args.name, exe, args.mode, args.timeout, args.once
+            )
+            return
         if not find_spec("rdkit"):
             raise RuntimeError("Install requirements-worker.txt before claiming work")
-        api = Client(args.url, prompt("Worker"))
         work(api, args.data / "worker", args.name, args.once)
         return
     api = Client(args.url, prompt("Operator"))

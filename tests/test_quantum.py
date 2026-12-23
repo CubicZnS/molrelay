@@ -13,7 +13,7 @@ from molrelay.contracts import Claim, Strict, Submission, uid
 from molrelay.deck import TASKS, Quantum, deck
 from molrelay.glog import analyze, parse
 from molrelay.local import local_queue
-from molrelay.quantum import claim_job, deliver, monitor, prepare
+from molrelay.quantum import claim_job, deliver, finalize_run, monitor, prepare
 from molrelay.transfer import CHUNK
 
 SPEC = Path("examples/quantum/water.json")
@@ -247,3 +247,37 @@ class QuantumTest(unittest.TestCase):
         ]:
             record = parse(marker + "\n Error termination via Lnk1e")
             self.assertEqual(record["sections"][0]["diagnosis"], code)
+
+    def test_monitor_progress_and_evidence(self):
+        folder = self.root / "progress-monitor"
+        prepare(self.q, folder)
+        script = self.root / "fake_progress.py"
+        script.write_text(
+            "import sys,pathlib\ns="
+            + repr(FIXTURE)
+            + "\npathlib.Path(sys.argv[2]).write_text(s)\n",
+            encoding="ascii",
+        )
+        result = monitor(folder, [sys.executable, str(script)], "files", 15)
+        self.assertEqual(result["process"], "exited")
+        self.assertGreater(result["pid"], 0)
+        self.assertIn("started_at", result)
+        self.assertEqual(result["last_progress"]["normal_terminations"], 1)
+        lines = (folder / "progress.jsonl").read_text().splitlines()
+        self.assertTrue(lines)
+        self.assertEqual(json.loads(lines[-1])["phase"], "finished")
+        self.assertTrue((folder / "started.json").exists())
+
+    def test_finalize_run_writes_analysis_and_geometry(self):
+        folder = self.root / "finalize"
+        prepare(self.q, folder)
+        (folder / "job.log").write_text(deck(self.q) + FIXTURE, encoding="latin1")
+        (folder / "execution.json").write_text(
+            json.dumps({"process": "exited", "returncode": 0}), encoding="ascii"
+        )
+        result = finalize_run(folder, self.q, self.root / "G16W" / "g16.exe")
+        self.assertEqual(result["status"], "normal")
+        self.assertTrue((folder / "analysis.json").is_file())
+        self.assertTrue((folder / "report.md").is_file())
+        xyz = (folder / "optimized.xyz").read_text(encoding="ascii")
+        self.assertEqual(xyz.splitlines()[0], "3")

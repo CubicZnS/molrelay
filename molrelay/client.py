@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from .contracts import Result, digest
 from .deck import Quantum, deck
+from .qreport import xyz_text
 
 
 class Rejected(Exception):
@@ -115,6 +116,16 @@ def download_result(
             structure=structure,
             worker_status=summary["analysis"]["status"],
         )
+        execution = summary.get("execution")
+        if execution is not None:
+            (path / "execution.json").write_text(
+                json.dumps(execution, allow_nan=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+        sections = review.get("sections") or []
+        xyz = xyz_text(sections[-1]) if sections else None
+        if xyz:
+            (path / "optimized.xyz").write_text(xyz, encoding="ascii")
         (path / "request.json").write_text(q.model_dump_json(indent=2), encoding="utf8")
         if receipt:
             (path / "preview.json").write_text(json.dumps(receipt, indent=2), encoding="utf8")

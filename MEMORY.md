@@ -17,3 +17,14 @@
 - Panel 1.1 uses the existing private HTTPS API for submission and retrieval. Review a locally generated Gaussian deck before authorizing its exact submission. Keep the per-action Operator passphrase outside WebKit. The finite Chinese grammar and offline chemicals index require no model API. CAS identifies a substance, not a unique 3D geometry or electronic state.
 - Panel 1.2 keeps structure-v1 and template-v1 local and pins the submitted gaussian-v1 deck. Source and conformer receipts live on the authorizing Mac. Never allow plain image/CDX fallback, enhanced stereo groups or silent fragment selection. ChemDraw 23.1.1 Copy As SMILES worked for the S-lactic example. Ordinary Copy did not provide accepted text.
 - The M2 isolated three-host run used the 2895243 mini and 68271e1 Windows checkout. Only five exact water inputs have independent 16W A.03 comparisons. The older refine reference differs beyond tolerance. Preserve separate low-level thermochemistry and final SP. See docs/M2-Validation.md.
+
+## v0.3 Windows 16W findings (2026-12-20)
+
+- Gaussian 16 Revision A.03 on Windows 11 runs unattended with files mode `g16.exe job.gjf job.log`; `GAUSS_EXEDIR` and `GAUSS_SCRDIR` are mandatory. stdio mode produced a 135-byte incomplete log, so files is the only qualified mode. No GaussView interaction is needed.
+- `g16w.ini` supplies ScratchDir_Path; per-job `GAUSS_SCRDIR` overrides it. `GAUSS_EXEDIR` must point at the directory containing g16.exe, otherwise g16 exits 2057.
+- The automatic path is `gaussian-v1` via `gworker` (worker --engine gaussian-v1). A crash never relaunches a claimed attempt; delivery outbox and chunk resume recover lost uploads/acknowledgements. `/nodes` records the engine.
+- Timeout/cancel must scavenge late `Gau-<g16pid>` child processes (a single pre-kill children snapshot missed one l502).
+- Gaussian 16 A.03 .fchk has no literal FCHK magic (line 1 is the title). Use header fields and unfchk roundtrip. `formchk` succeeds for the verified chk files; independent Geom=Check Guess=Read restart matches the original frequencies within 1e-4 cm^-1.
+- refine logs end in a Link1 SP; `quantum analyze --target minimum` reports review for them by design, while assess(task=refine) is normal. Do not mix the Link1 SCF with low-level Gibbs/ZPE.
+- Physical qualification evidence lives in D:\MolRelayTests (not in Git): water manual/auto delta 0 Eh, 0 cm^-1, 0 Å; locked03 ran under lock; methane/ethanol/SMD/refine passed. Mac mini/Tailscale were absent; login task scripts are not registered.
+- In this Windows build psutil process CPU counters stayed 0 for Gaussian helpers; record system CPU%, peak RSS and Gaussian Job cpu time, and do not present peak_cpu_percent as a complete CPU measure.

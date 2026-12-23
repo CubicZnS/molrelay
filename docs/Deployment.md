@@ -64,6 +64,18 @@ scripts\worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443
 
 Worker 每次只算一个任务，默认每 5 秒拉取，执行时约每 5 秒发送一次心跳。工作记录位于 `%LOCALAPPDATA%\MolRelay\worker`。同一目录使用独占锁。重启时保留相同的 URL、节点名称和数据目录，才会找到原来的待上传记录。不同节点需用 `python -m molrelay worker --name win02 --url ...` 指定不同名称。
 
+### Windows Gaussian 16W Worker（v0.3，实机验证）
+
+Gaussian 任务使用按 engine 隔离的另一条 worker（只领取 `gaussian-v1`，不会动上面的旧 `screen-v1` 队列）。首次先 `scripts\setup.cmd`，然后：
+
+```bat
+scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name win01
+```
+
+等价于 `.venv\Scripts\python.exe -m molrelay worker --engine gaussian-v1 --url URL --name win01`；会自动发现 `D:\G16W\g16.exe`（必要时 `--exe`）。它独立目录/scratch 调 Gaussian、写 `progress.jsonl` 与 `execution.json`、formchk、分块上传、断点续传；worker 崩溃后不重算已领取的 attempt。锁屏下运行已实测通过（`D:\MolRelayTests\locked03`）。详见 [Gaussian 16W 集成](Gaussian16W-Integration.md)、[Windows 节点搭建](Windows-Setup.md)、[Windows 实机测试报告](Windows-Test-Report.md)。
+
+登录后自动启动的安装/卸载脚本为 `scripts\install-login-task.ps1` 和 `scripts\uninstall-login-task.ps1`；**未注册**（会改计划任务，需先确认）。
+
 ## 本机运行面板
 
 双击 MacBook 的 `~/Applications/MolRelay M2.app`。原版 `MolRelay.app` 可继续使用。窗口可见时约每 10 秒刷新一次，也可手动刷新。
@@ -99,7 +111,7 @@ Worker 每次只算一个任务，默认每 5 秒拉取，执行时约每 5 秒�
 
 该面板针对当前部署。Mac 两端使用默认 MolRelay 虚拟环境，Windows 使用
 `D:\MolRelay\.venv` 和默认的 `%LOCALAPPDATA%\MolRelay\worker`。运行中的 Windows 版提供
-`started.json`、`progress.jsonl` 和 `execution.json`。当前仓库 v0.2 的手动流程不能提供同等进程信息。
+`started.json`、`progress.jsonl` 和 `execution.json`。旧版 v0.2 的手动流程不能提供同等进程信息。
 
 ## 从 MacBook 发起任务
 

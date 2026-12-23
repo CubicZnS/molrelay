@@ -17,13 +17,22 @@ It extracts a local CAS index from a digest-checked chemicals 1.5.2 wheel
 It will not overwrite an existing application. Pass a new absolute .app path for a second build.
 See [panel instructions and status meanings](docs/Deployment.md#本机运行面板).
 
-[中文上手与三机部署](docs/Deployment.md) · [Acceptance](docs/Acceptance.md) · [Research notes](docs/Research.md) · [Aspirin example](examples/aspirin/report.md) · [CI](https://github.com/CubicZnS/molrelay/actions)
+[中文上手与三机部署](docs/Deployment.md) · [Windows 节点搭建](docs/Windows-Setup.md) · [16W 集成](docs/Gaussian16W-Integration.md) · [Windows 实机测试报告](docs/Windows-Test-Report.md) · [Acceptance](docs/Acceptance.md) · [Research notes](docs/Research.md) · [Aspirin example](examples/aspirin/report.md) · [CI](https://github.com/CubicZnS/molrelay/actions)
 
-## Gaussian first · v0.2
+## Gaussian first · v0.3
 
 [中文 Gaussian 操作指南](docs/Gaussian.md) · [74-file validation](validation/README.md) · [Development plan](PRD.md)
 
 Prepare reviewed Gaussian inputs, analyze existing logs and hand off files through a private queue. This workflow performs no MMFF minimization. The licensed quantum engine runs only on a separately qualified host. For an existing checkout refresh dependencies with `./scripts/setup.sh` on macOS or `scripts\setup.cmd` on Windows.
+
+**v0.3 adds Windows Gaussian 16W execution, qualified on a real licensed workstation.** `python -m molrelay worker --engine gaussian-v1 --url URL --name win01` (or `scripts\gaussian-worker.cmd URL`) claims a reviewed `gaussian-v1` job, writes an isolated run, starts `g16.exe` directly in files mode, streams structured progress, parses, runs `formchk`, uploads `.log/.chk/.fchk` and finishes. A delayed/locked-screen water Opt+Freq, a manual-vs-automatic comparison, recovery after interrupted upload and lost finish acknowledgement, and methane/ethanol/SMD/refinement/checkpoint tests all passed. See [Windows-Test-Report.md](docs/Windows-Test-Report.md) and [Gaussian16W-Integration.md](docs/Gaussian16W-Integration.md).
+
+```bat
+scripts\setup.cmd
+.venv\Scripts\python.exe -m molrelay quantum doctor
+.venv\Scripts\python.exe -m molrelay quantum prepare examples\quantum\water.json D:\MolRelayTests\water01
+.venv\Scripts\python.exe -m molrelay quantum launch D:\MolRelayTests\water01 --exe D:\G16W\g16.exe --mode files --timeout 900
+```
 
 ```sh
 ./scripts/molrelay quantum templates
@@ -64,7 +73,7 @@ Each demo creates a fresh folder under `results/`. See the [sample](examples/asp
 | Mac mini | SQLite-backed controller on IPv4 loopback with separate operator and worker roles. Use Tailscale Serve for private HTTPS. |
 | Windows | Logged-in foreground worker, isolated RDKit child, bounded runtime, heartbeat, disk journal and upload recovery. |
 | Agent | Optional MCP over local stdio. The host model interprets open-ended questions. Tools only resolve known requests and screen supplied SMILES locally. |
-| Gaussian | Local water input, experimental launch harness and output checks. Operator-controlled handoff, file return and diagnostics. Unattended production launch remains gated. |
+| Gaussian | Windows 16W files-mode launch verified end to end (manual, automatic, locked screen), incremental progress, `formchk`/checkpoint reuse, chunked transfer and recovery. Command-line invocation is qualified for this host; remote/multi-host HTTPS and post-reboot recovery remain gated. |
 
 **Limits** · One trusted operator and trusted workers. No unattended restart, general chat server, public endpoint, docking or automatic checkpoint restart. Screens are restricted to supported neutral, closed-shell single fragments with 2–40 heavy atoms, defined stereochemistry and available MMFF parameters. Isotope effects, protonation searches, solvent, entropy and quantum energies are outside this model. Use the output as candidates for independent verification.
 
@@ -76,7 +85,8 @@ Each demo creates a fresh folder under `results/`. See the [sample](examples/asp
 | [molrelay/contracts.py](molrelay/contracts.py) | Shared strict models, request grammar, artifact verification |
 | [controller.py](molrelay/controller.py) / [client.py](molrelay/client.py) | Queue transactions, access control, HTTP client, export |
 | [worker.py](molrelay/worker.py) / [chemistry.py](molrelay/chemistry.py) | Claims, progress, persistence and chemistry |
-| [gaussian.py](molrelay/gaussian.py) / [agent.py](molrelay/agent.py) | Local qualification and optional tools |
+| [gaussian.py](molrelay/gaussian.py) / [quantum.py](molrelay/quantum.py) | Local qualification, launch/monitor, delivery and analysis |
+| [winenv.py](molrelay/winenv.py) / [progress.py](molrelay/progress.py) / [gworker.py](molrelay/gworker.py) | 16W discovery, incremental progress snapshots and the gaussian-v1 pull worker |
 | [scripts](scripts) / [tests](tests) | Platform entry points and automated checks |
 
 ## Development
