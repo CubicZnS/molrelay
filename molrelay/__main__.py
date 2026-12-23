@@ -85,7 +85,7 @@ def parser() -> argparse.ArgumentParser:
             )
             cmd.add_argument("--exe", type=Path)
             cmd.add_argument("--mode", choices=("files", "stdio"), default="files")
-            cmd.add_argument("--timeout", type=int, default=3600)
+            cmd.add_argument("--timeout", type=int, default=604800)
         if name not in ("serve", "demo", "plan", "doctor"):
             cmd.add_argument("--url", default="http://127.0.0.1:8731")
     return p

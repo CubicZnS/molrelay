@@ -1,3 +1,4 @@
+import inspect
 import json
 import tempfile
 import unittest
@@ -152,6 +153,14 @@ class GaussianWorkerTest(unittest.TestCase):
     def test_claim_mismatch_rejected(self):
         claim = Claim(engine="gaussian-v1", worker="win", attempt=uid())
         self.assertIsNone(self.node.request("/claim", claim))
+
+    def test_default_timeout_is_seven_days(self):
+        from molrelay.__main__ import parser
+        from molrelay.gworker import cycle, work
+
+        self.assertEqual(inspect.signature(cycle).parameters["timeout"].default, 604800)
+        self.assertEqual(inspect.signature(work).parameters["timeout"].default, 604800)
+        self.assertEqual(parser().parse_args(["worker"]).timeout, 604800)
 
 
 if __name__ == "__main__":

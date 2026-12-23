@@ -97,7 +97,7 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 - 自动生成输入 → 调用 `g16.exe`（独立目录、独立 scratch）→ 实时进度 → 解析 → formchk → 分块上传 → finish；
 - 同一时间只跑一个任务；工作目录默认 `%LOCALAPPDATA%\MolRelay\worker`，状态持久化，意外重启不会重复启动已领取的 Gaussian。
 
-可选参数：`--exe D:\G16W\g16.exe`、`--timeout 3600`、`--data <目录>`、`--once`。
+可选参数：`--exe D:\G16W\g16.exe`、`--timeout 604800`（默认 7 天）、`--data <目录>`、`--once`。
 
 **没有 Mac mini 时的本机联调**（三个终端，都在 `D:\MolRelay`）：
 

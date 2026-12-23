@@ -55,7 +55,7 @@ def cycle(
     worker: str,
     exe: Path,
     mode: str = "files",
-    timeout: int = 3600,
+    timeout: int = 604800,
     runner: Runner = run_local,
 ) -> str | None:
     """Claim and execute at most one gaussian-v1 job.
@@ -164,7 +164,7 @@ def work(
     worker: str,
     exe: Path,
     mode: str = "files",
-    timeout: int = 3600,
+    timeout: int = 604800,
     once: bool = False,
 ) -> None:
     Claim(engine="gaussian-v1", worker=worker, attempt=uid())

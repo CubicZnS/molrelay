@@ -90,7 +90,7 @@ D:\G16W\g16.exe job.gjf job.log        (stdin=DEVNULL, stdout/stderr 写入 cons
 
 ### 3.5 自动 Worker（gaussian-v1）
 
-`python -m molrelay worker --engine gaussian-v1 --url URL --name win01 [--exe PATH] [--timeout 3600]` 或 Windows 一键脚本 `scripts\gaussian-worker.cmd URL [--name win01]`：
+`python -m molrelay worker --engine gaussian-v1 --url URL --name win01 [--exe PATH] [--timeout 604800]`（默认 7 天）或 Windows 一键脚本 `scripts\gaussian-worker.cmd URL [--name win01]`：
 
 1. 以 `Claim(engine="gaussian-v1")` 轮询 `/claim`；`screen-v1` 任务不会被领取，反之亦然。
 2. 领取成功 → 保存 `ticket.json`/`assignment.json` → `prepare()` 生成 `run/`。

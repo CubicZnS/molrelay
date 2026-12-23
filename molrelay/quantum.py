@@ -466,7 +466,7 @@ def cli(argv, prompt):
         if name == "launch":
             p.add_argument("--exe", type=Path)
             p.add_argument("--mode", choices=["files", "stdio"], default="files")
-            p.add_argument("--timeout", type=int, default=3600)
+            p.add_argument("--timeout", type=int, default=604800)
             p.add_argument("--delay", type=int, choices=range(121), default=0)
     a = parser.parse_args(argv)
     if a.cmd == "templates":
