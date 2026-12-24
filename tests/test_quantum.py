@@ -266,7 +266,8 @@ class QuantumTest(unittest.TestCase):
         lines = (folder / "progress.jsonl").read_text().splitlines()
         self.assertTrue(lines)
         self.assertEqual(json.loads(lines[-1])["phase"], "finished")
-        self.assertTrue((folder / "started.json").exists())
+        self.assertEqual(result["timeout_s"], 15)
+        self.assertEqual(json.loads((folder / "started.json").read_bytes())["timeout_s"], 15)
 
     def test_finalize_run_writes_analysis_and_geometry(self):
         folder = self.root / "finalize"

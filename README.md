@@ -2,19 +2,20 @@
 
 ## MacBook 运行面板
 
-Open `~/Applications/MolRelay M2.app` (panel 1.2) to monitor the existing three-host setup,
+Open `~/Applications/MolRelay.app` (panel 1.2) to monitor the existing three-host setup,
 preview a Gaussian job, submit it and download verified results.
 Use ChemDraw → Edit → Copy As → SMILES or import a single MOL / restricted CDXML.
 Inspect the synchronized 2D and 3D views, confirm the deck and review individual
 Gaussian sections after download. See [examples](examples/chemdraw) and
 [qualification limits](docs/M2-Validation.md).
 
-Build on the MacBook with `./scripts/build-panel.sh "$HOME/Applications/MolRelay M2.app"` after `./scripts/setup.sh`.
+For a first installation on the MacBook run `./scripts/build-panel.sh` after `./scripts/setup.sh`.
 The script needs Swift, RDKit in the default local Python environment, and
 the configured `mac-mini` SSH alias to pin the existing Tailscale Serve HTTPS origin.
 It extracts a local CAS index from a digest-checked chemicals 1.5.2 wheel
 (downloaded from PyPI or supplied via an absolute `MOLRELAY_CATALOG_WHEEL` path).
-It will not overwrite an existing application. Pass a new absolute .app path for a second build.
+For an update, build into a temporary directory, quit MolRelay and replace the existing
+`~/Applications/MolRelay.app` with the verified bundle.
 See [panel instructions and status meanings](docs/Deployment.md#本机运行面板).
 
 [中文上手与三机部署](docs/Deployment.md) · [Windows 节点搭建](docs/Windows-Setup.md) · [16W 集成](docs/Gaussian16W-Integration.md) · [Windows 实机测试报告](docs/Windows-Test-Report.md) · [Acceptance](docs/Acceptance.md) · [Research notes](docs/Research.md) · [Aspirin example](examples/aspirin/report.md) · [CI](https://github.com/CubicZnS/molrelay/actions)

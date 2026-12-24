@@ -7,7 +7,7 @@ from .deck import TASKS, Basis, Quantum, deck
 from .planner import PlanError
 
 VERSION = "template-v1"
-PARSER = "sections-v2"
+PARSER = "sections-v3"
 # Conservative supported subset, not a claim about every installed basis set.
 COVERAGE = {name: "H B C N O F Si P S Cl" for name in get_args(Basis)}
 COVERAGE.update(Def2SVP=COVERAGE["Def2SVP"] + " Br", Def2TZVP=COVERAGE["Def2TZVP"] + " Br")

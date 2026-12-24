@@ -6,7 +6,7 @@ import re
 from xml.etree import ElementTree as ET
 
 from rdkit import Chem, rdBase
-from rdkit.Chem import rdDepictor, rdDistGeom, rdMolDescriptors
+from rdkit.Chem import rdCIPLabeler, rdDepictor, rdDistGeom, rdMolDescriptors
 
 from .contracts import digest
 from .deck import Quantum
@@ -132,12 +132,20 @@ def _cdxml(text: str):
             not atom.HasProp("_CIPCode") or atom.GetProp("_CIPCode") != node.get("AS")
         ):
             raise PlanError("CDXML 手性标识与楔线不一致。")
+    # CIP assignment can change RDKit's bond stereo representation on the molecule.
+    labeled = Chem.Mol(mol)
+    rdCIPLabeler.AssignCIPLabels(labeled)
     for b in bonds:
-        bond = mol.GetBondBetweenAtoms(ids.index(b.attrib["B"]), ids.index(b.attrib["E"]))
+        bond = labeled.GetBondBetweenAtoms(ids.index(b.attrib["B"]), ids.index(b.attrib["E"]))
         if bond is None or (
             not bond.GetIsAromatic() and bond.GetBondTypeAsDouble() != int(b.get("Order", "1"))
         ):
             raise PlanError("CDXML 键连接不一致。")
+        if "BS" in b.attrib:
+            annotation = b.attrib["BS"]
+            cip = bond.GetProp("_CIPCode") if bond.HasProp("_CIPCode") else None
+            if not (annotation == cip or (cip is None and annotation in {"N", "U"})):
+                raise PlanError("CDXML 双键立体标识与结构不一致，请核对 E/Z。")
     return mol
 
 

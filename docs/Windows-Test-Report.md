@@ -156,3 +156,13 @@ GitHub Actions：[Validate MolRelay run 50604400699](https://github.com/CubicZnS
 - `D:\MolRelayTests\methane`、`ethanol`、`ethanol_water`、`refine_water`、`chk_restart`、`chk_probe_water`、`chk_refine_sp`、`formchk`
 - `D:\MolRelayTests\anomaly01`、`anomaly02_timeout`、`anomaly03_timeout`、`stdio_probe`
 - `D:\MolRelayTests\extra_tests_summary.json/.md` — g16-tester 的机器可读汇总
+
+## 11 · 2026-12-23 timeout and geometry review
+
+On win01, all 91 unit tests passed with Python 3.12.10. A separate physical
+files-mode run of `examples/quantum/water.json` used the default launch limit.
+`D:\MolRelayTests\timeout-review-lu9o2xh5\water\execution.json` recorded
+`timeout_s=604800`, a normal process exit and 12.83 seconds elapsed.
+The sections-v3 review returned normal, with final SCF energy −76.4089539737 Eh
+and modes 1712.923, 3727.7901 and 3849.7982 cm⁻¹. This was a direct Windows
+launch. The reflected-geometry and conflicting CDXML checks used synthetic fixtures.

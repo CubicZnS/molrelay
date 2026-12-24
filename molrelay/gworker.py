@@ -176,6 +176,7 @@ def work(
             lock.execute("BEGIN IMMEDIATE")
         except sqlite3.OperationalError as exc:
             raise RuntimeError("Worker directory is in use or inaccessible") from exc
+        print(f"Gaussian worker {worker}: timeout_s={timeout}", file=sys.stderr, flush=True)
         delay = 2
         while True:
             try:

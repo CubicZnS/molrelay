@@ -8,15 +8,45 @@ from .glog import mode_count, parse
 from .templates import PARSER, qualified_recipe
 
 
+def _cross(u, v):
+    return (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+
+
 def same_geometry(a: list, b: list) -> bool:
-    """Orientation independent, retaining Gaussian atom order."""
+    """Compare indexed coordinates up to translation and proper rotation."""
     if len(a) != len(b) or not a:
         return False
-    return all(
-        abs(math.dist(row[1:], a[j][1:]) - math.dist(b[i][1:], b[j][1:])) <= 1e-4
+    tolerance = 1e-4  # Angstroms, including Gaussian's printed-coordinate rounding.
+    if any(
+        abs(math.dist(row[1:], a[j][1:]) - math.dist(b[i][1:], b[j][1:])) > tolerance
         for i, row in enumerate(a)
         for j in range(i)
-    )
+    ):
+        return False
+    if len(a) < 4:
+        return True
+
+    # Distances admit reflections. Use a wide indexed triangle and compare which
+    # side of its plane the other atoms occupy. Planar geometries have no handedness.
+    def centered(rows):
+        return [tuple(x - origin for x, origin in zip(row[1:], rows[0][1:])) for row in rows]
+
+    left, right = centered(a), centered(b)
+    axis = max(range(len(left)), key=lambda i: math.hypot(*left[i]))
+    third = max(range(len(left)), key=lambda i: math.hypot(*_cross(left[axis], left[i])))
+    normal_a = _cross(left[axis], left[third])
+    normal_b = _cross(right[axis], right[third])
+    area_a, area_b = math.hypot(*normal_a), math.hypot(*normal_b)
+    if area_a <= tolerance * math.hypot(*left[axis]):
+        return True
+    if not area_b:
+        return False
+    for p, q in zip(left, right, strict=True):
+        h = math.sumprod(normal_a, p) / area_a
+        k = math.sumprod(normal_b, q) / area_b
+        if h * k < 0 and min(abs(h), abs(k)) > tolerance:
+            return False
+    return True
 
 
 def assess(q: Quantum, text: str, structure: dict | None = None) -> dict:

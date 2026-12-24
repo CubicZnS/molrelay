@@ -10,7 +10,7 @@ from rdkit.Chem import rdDistGeom
 from test_quantum import FIXTURE
 
 from molrelay.contracts import Submission
-from molrelay.deck import TASKS, Quantum, deck
+from molrelay.deck import ELEMENTS, TASKS, Quantum, deck
 from molrelay.drawing import LIMIT, drawing, output_issues, to_job
 from molrelay.glog import analyze, mode_count
 from molrelay.local import local_queue
@@ -149,6 +149,20 @@ class DrawingTests(unittest.TestCase):
             with self.assertRaises(PlanError):
                 drawing("cdxml", bad)
 
+    def test_cdxml_bond_annotation_matches_layout(self):
+        for expected, conflicting in (("E", "Z"), ("Z", "E")):
+            text = (EXAMPLES / f"butene-{expected}.cdxml").read_text()
+            for annotation in (expected, conflicting, "N", "U", "unknown"):
+                tagged = text.replace('Order="2"', f'Order="2" BS="{annotation}"')
+                with self.subTest(expected=expected, annotation=annotation):
+                    if annotation == expected:
+                        self.assertEqual(
+                            drawing("cdxml", tagged)["bonds"][1]["stereo"], expected
+                        )
+                    else:
+                        with self.assertRaises(PlanError):
+                            drawing("cdxml", tagged)
+
     def test_legacy_panel_paths(self):
         for mode, text in (
             ("text", "计算水"),
@@ -276,6 +290,17 @@ class TemplateTests(unittest.TestCase):
         result = analyze(f, self.root / "review", request=q, worker_status="error")
         self.assertEqual(result["status"], "error")
 
+    def test_sp_geometry_preserves_handedness_without_receipt(self):
+        q = to_job(drawing("smiles", CASES["lactic-S"]), {"task": "sp"})
+        original = " 1 8 0 0 0 0\n 2 1 0 0 0 1\n 3 1 0 0 1 0"
+        for sign, status in ((1, "normal"), (-1, "review")):
+            rows = [
+                f" {i} {ELEMENTS.index(e)} 0 {3 - y:.6f} {4 + sign * x:.6f} {5 + z:.6f}"
+                for i, (e, x, y, z) in enumerate(q.atoms, 1)
+            ]
+            result = assess(q, synthetic(q).replace(original, "\n".join(rows)))
+            self.assertEqual(result["status"], status, result["issues"])
+
     def test_receipt_immutable_and_local(self):
         op, node = self.enterContext(local_queue(self.root / "temp.sqlite"))
         r = handle(
@@ -304,4 +329,11 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(len(response["review"]["sections"]), 2)
         dest = Path(response["saved"])
         self.assertEqual(json.loads((dest / "preview.json").read_text()), receipt)
-        self.assertEqual(json.loads((dest / "provenance.json").read_text())["attempt"], attempt)
+        manifest = json.loads((dest / "provenance.json").read_text())
+        self.assertEqual(manifest["attempt"], attempt)
+        self.assertEqual(manifest["preview_sha256"], receipt["deck_sha256"])
+        self.assertEqual(manifest["deck_sha256"], receipt["deck_sha256"])
+        other = Path(download(op, body.id, self.root)["saved"])
+        copied = json.loads((other / "provenance.json").read_text())
+        self.assertEqual(copied["deck_sha256"], manifest["deck_sha256"])
+        self.assertIsNone(copied["preview_sha256"])

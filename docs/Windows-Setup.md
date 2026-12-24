@@ -99,6 +99,8 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 
 可选参数：`--exe D:\G16W\g16.exe`、`--timeout 604800`（默认 7 天）、`--data <目录>`、`--once`。
 
+Worker 在启动时读取超时设置。升级后应在队列空闲时重启 Worker，并核对启动输出中的 `timeout_s=604800`。每次计算的 `started.json` 和 `execution.json` 也会记录实际使用的 `timeout_s`。
+
 **没有 Mac mini 时的本机联调**（三个终端，都在 `D:\MolRelay`）：
 
 ```bat

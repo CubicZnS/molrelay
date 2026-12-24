@@ -264,7 +264,14 @@ def monitor(
         ):
             pid = proc.pid
             (folder / "started.json").write_text(
-                json.dumps({"pid": pid, "started_at": started_at, "command": command}),
+                json.dumps(
+                    {
+                        "pid": pid,
+                        "started_at": started_at,
+                        "command": command,
+                        "timeout_s": timeout,
+                    }
+                ),
                 encoding="ascii",
             )
             try:
@@ -337,6 +344,7 @@ def monitor(
         "returncode": proc.returncode,
         "scf_events": steps,
         "elapsed_s": round(time.monotonic() - started, 2),
+        "timeout_s": timeout,
         "pid": pid,
         "started_at": started_at,
         "finished_at": _iso_now(),

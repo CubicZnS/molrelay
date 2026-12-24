@@ -78,7 +78,7 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 
 ## 本机运行面板
 
-双击 MacBook 的 `~/Applications/MolRelay M2.app`。原版 `MolRelay.app` 可继续使用。窗口可见时约每 10 秒刷新一次，也可手动刷新。
+双击 MacBook 的 `~/Applications/MolRelay.app`。升级时用新构建替换这个应用。窗口可见时约每 10 秒刷新一次，也可手动刷新。
 筛选或搜索分子式、任务 ID、方法和节点。点开任务查看计算设置、时间和科学检查。
 窗口关闭或 MacBook 休眠会暂停查看，远程队列和计算不受影响。
 
