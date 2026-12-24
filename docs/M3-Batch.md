@@ -1,6 +1,6 @@
 # M3 · 研究批次（batch-v1）
 
-2026-12-24。研究批次的核心能力已实现：本地构建多记录 SDF 或多构象的固定 Gaussian 请求，控制端持久化步骤与依赖，按预算调度，支持部分失败、取消和重启恢复。验证使用本地 HTTP 与合成日志，在 win01 的隔离副本上完成了一轮真实水批次，并在更新三机后完成了生产 HTTPS 的提交→领取→下载（见文末）。面板批次页仍未做。
+2026-12-24。研究批次的核心能力已实现：本地构建多记录 SDF 或多构象的固定 Gaussian 请求，控制端持久化步骤与依赖，按预算调度，支持部分失败、取消和重启恢复。验证使用本地 HTTP 与合成日志，在 win01 的隔离副本上完成了一轮真实水批次，并在更新三机后完成了生产 HTTPS 的提交→领取→下载（见文末）。面板 1.3 build 9 新增「新建研究批次」预览与提交对话框；批次级等待/下载/取消仍在 CLI。
 
 ## 范围
 
@@ -67,7 +67,7 @@ CLI（Mac 本地，不经过模型，不持有远程口令；`--url` 的默认�
 
 ## 验证与局限
 
-2026-12-24 在 macOS Python 3.14.6 的项目 venv 运行 `python -m unittest discover -s tests -v`：107 tests OK；`ruff check .`、`ruff format --check .`、`mypy molrelay` 通过。新增 `tests/test_batches.py` 覆盖：严格契约与环/重复/预算/几何元素拒绝；SDF 记录选择；ETKDG 多构象可复现；依赖放行；`geometry_from` 坐标实际更新；review 与 failure 只挡住后继分支；预算并发与不堵住独立工作；批次取消、已交付步骤保留与旧 attempt 409；幂等提交；控制端重启后的等待状态；`batch fetch`。
+2026-12-24 在 macOS Python 3.14.6 的项目 venv 运行 `python -m unittest discover -s tests -v`：108 tests OK（含面板 batchPreview 测试）；`ruff check .`、`ruff format --check .`、`mypy molrelay` 通过。新增 `tests/test_batches.py` 覆盖：严格契约与环/重复/预算/几何元素拒绝；SDF 记录选择；ETKDG 多构象可复现；依赖放行；`geometry_from` 坐标实际更新；review 与 failure 只挡住后继分支；预算并发与不堵住独立工作；批次取消、已交付步骤保留与旧 attempt 409；幂等提交；控制端重启后的等待状态；`batch fetch`。
 
 同日 win01 的隔离副本 `D:\MolRelayM3test`（commit c783635，Python 3.12.10，Gaussian 16W A.03）也通过 106 tests、Ruff 与 mypy。一个临时进程内 loopback 控制器提交了真实批次 `a3d59aca488a4de5b0bccec1a845537c`：`w001` 是 `examples/quantum/water.json` 的 Opt+Freq（B3LYP/6-31G(d)），`w001-sp` 声明 `after=[w001]`、`geometry_from=w001`，做 B3LYP/Def2TZVP SP。提交时 queued 1 / waiting 1；第一次 worker cycle 后 succeeded 1 / queued 1，第二次只领取到 `w001-sp`；最终 batch state complete、counts succeeded 2、missing []，两步 scientific_status 均为 normal，并成功 fetch 两个目录（含 job.log/job.fchk）。证据在 `D:\MolRelayTests\m3batch-2pgyrs68`，详见 [Windows 测试报告 §12](Windows-Test-Report.md)。这是真实 Gaussian 的路径验证，不是定量精度基准。
 
@@ -81,4 +81,4 @@ CLI（Mac 本地，不经过模型，不持有远程口令；`--url` 的默认�
 
 这轮实际发现：Tailscale 当时走 DERP(sfo/hkg)，512 KiB 的 chunk 偶发 30 s、甚至中途停滞。原 `Client.request` 的 8 s socket timeout 过紧；已把它改为可配置 `timeout`，默认 `REQUEST_TIMEOUT=120`（并加测试）。最后使用 60 s 硬超时加逐块重试的脚本完成下载。标准 `fetch_batch` 在慢链路上仍可能等待过长，且没有自动重试，这是仍未处理的传输层改进。
 
-仍未做：面板批次 UI、注销/重启恢复（Windows 登录任务仍未注册）。失败依赖、review、取消、并发上限、幂等、重启恢复与几何阻断分支由合成日志和 loopback 测试覆盖，未在真实 Gaussian 上逐项重演。
+仍未做：批次级面板列表/等待/下载/取消页（面板 1.3 只有构建预览和提交）、注销/重启恢复（Windows 登录任务仍未注册）。失败依赖、review、取消、并发上限、幂等、重启恢复与几何阻断分支由合成日志和 loopback 测试覆盖，未在真实 Gaussian 上逐项重演。

@@ -67,6 +67,8 @@ function details() {
     if (value != null) list.append(element("dt",label),element("dd",value));
   };
   add("任务 ID",job.id);
+  add("批次",job.batch);
+  add("步骤",job.step);
   add("队列状态", badges[job.state][0]);
   add("领取节点",job.worker ?? "未领取");
   add("提交时间",timestamp(job.created));

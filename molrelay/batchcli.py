@@ -74,7 +74,12 @@ def from_sdf(
     path: Path, records: str | None, embed: bool, options: dict
 ) -> list[tuple[str, Quantum]]:
     """Read selected records; 3D source coordinates are never silently replaced."""
-    text = path.read_text(encoding="utf-8-sig")
+    return from_sdf_text(path.read_text(encoding="utf-8-sig"), records, embed, options)
+
+
+def from_sdf_text(
+    text: str, records: str | None, embed: bool, options: dict
+) -> list[tuple[str, Quantum]]:
     blocks = split_sdf(text)
     if not blocks:
         raise PlanError("SDF 中没有分子记录。")

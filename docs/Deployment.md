@@ -90,7 +90,14 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 4. 从「已回传」下载并校验后查看各段。区分执行端检查、本机复核、程序终止与人工意见。虚频数仅对有模式的段显示。精修的末段能量是单点电子能，低水平 G 单独列出。追加意见会在当前下载目录创建独立的 review-*.json。
 5. 授权提交时，本机先将预览、结构与摘要保存在 `~/Library/Application Support/MolRelay/previews/`，不会上传源图。下载目录包含 request.json、provenance.json、原始文件及 analysis。匹配到本机记录时另附 preview.json。请按研究数据管理这些目录。其他机器下载时可能没有源图及尝试信息。
 
-详见 [M2 验收记录](M2-Validation.md)。单分子 ChemDraw 入口不支持多记录 SDF；SDF 记录与多构象批次走 `molrelay batch` 命令（见 [M3 研究批次](M3-Batch.md)），面板尚未提供批次页。不支持反应图、图片识别或二进制 CDX。
+详见 [M2 验收记录](M2-Validation.md)。单分子 ChemDraw 入口不支持多记录 SDF；SDF 记录与多构象批次用下面的「新建研究批次」。不支持反应图、图片识别或二进制 CDX。
+
+### 新建研究批次（面板 1.3）
+
+1. 点主窗口的「新建研究批次」。来源可选「SMILES 多构象」或「多记录 SDF」；后者可粘贴 SDF 文本或选 `.sdf` 文件（最大 4 MiB），可填记录选择（如 `1,3-5`）。SMILES 模式设置候选构象数（1–24）和电荷。
+2. 设置任务（Opt+Freq、Opt、Freq、SP、TD）、方法、基组、溶剂、电荷/多重度、核数、内存、NPA、追加 SP 基组（`--follow-basis`）和并行上限。点击「生成批次预览」会在本机构建并列出步骤、依赖、`geometry_from`、原子数和预算；预览不入队。修改任何输入都会作废预览。
+3. 勾选已核对，点「确认提交批次」，在原生对话框输入 Operator 口令。回执后任务队列会出现各步骤；任务详情会显示「批次」和「步骤」。`等待依赖` 和 `依赖受阻` 状态分别表示等待前置步骤和前置失败/复核/几何不可用。
+4. 面板只提供批次构建、预览和提交。批次总体状态、等待、下载和取消仍用 CLI：`molrelay batch status/wait/cancel/fetch`（见 [M3 研究批次](M3-Batch.md)）。
 
 ### 新建计算任务与下载结果
 

@@ -9,9 +9,18 @@ from unittest.mock import patch
 
 from test_quantum import FIXTURE
 
+from molrelay.batches import Batch
 from molrelay.contracts import Submission
 from molrelay.local import local_queue
-from molrelay.operator_ui import Draft, download, handle, preview, submit
+from molrelay.operator_ui import (
+    BatchDraft,
+    Draft,
+    batch_preview,
+    download,
+    handle,
+    preview,
+    submit,
+)
 from molrelay.planner import COMPOUNDS, PlanError, interpret, lookup, valid_cas
 from molrelay.quantum import claim_job, deliver
 
@@ -141,3 +150,32 @@ class OperatorTest(unittest.TestCase):
             patch.object(op, "request", side_effect=TimeoutError),
         ):
             self.assertIn("同一任务 ID", handle(request, self.root)["error"])
+
+    def test_batch_preview_is_local_and_bounded(self):
+        reply = batch_preview(
+            BatchDraft(
+                kind="smiles",
+                text="CCO",
+                conformers=1,
+                options={"task": "sp"},
+                follow_basis="Def2TZVP",
+                parallel=1,
+            )
+        )
+        self.assertEqual(reply["summary"]["steps"], 2)
+        self.assertEqual(reply["summary"]["dependencies"], 1)
+        self.assertEqual([p["key"] for p in reply["summary"]["preview"]], ["c001", "c001-sp"])
+        batch = Batch.model_validate_json(reply["batch"])
+        self.assertEqual(batch.id, reply["id"])
+        self.assertEqual(batch.steps[1].after, ["c001"])
+        self.assertEqual(batch.steps[1].geometry_from, "c001")
+        self.assertEqual(batch.steps[1].job.basis, "Def2TZVP")
+        with self.assertRaises(PlanError):
+            batch_preview(
+                BatchDraft(
+                    kind="smiles",
+                    text="CCO",
+                    conformers=1,
+                    options={"command": "shell"},
+                )
+            )

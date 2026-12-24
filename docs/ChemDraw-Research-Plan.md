@@ -1,6 +1,6 @@
 # MolRelay 开发计划 · ChemDraw 结构导入与科研计算模板
 
-**状态**　面板 1.2 已实现 M0–M2 的单结构开发范围。首批五个基础模板已做 Windows 对照。ChemDraw 各导出方式及生产 HTTPS 路径仍需独立验收，详见 [M2 验收记录](M2-Validation.md)。**2026-12-24 进展：M3 研究批次的 controller `batch-v1`、CLI 构建器、合成日志与 win01 隔离水批次验证已完成，见 [M3 研究批次](M3-Batch.md)；面板批次页未做，M4 起为后续计划。**
+**状态**　面板 1.2 已实现 M0–M2 的单结构开发范围。首批五个基础模板已做 Windows 对照。ChemDraw 各导出方式及生产 HTTPS 路径仍需独立验收，详见 [M2 验收记录](M2-Validation.md)。**2026-12-24 进展：M3 研究批次的 controller `batch-v1`、CLI 构建器、合成日志与 win01 隔离水批次验证已完成，见 [M3 研究批次](M3-Batch.md)；面板 1.3 build 9 已加入批次构建预览与提交对话框，批次级等待/下载页未做，M4 起为后续计划。**
 
 **目标体验**　在 MacBook 用 ChemDraw 画好结构，粘贴或拖进 MolRelay，核对三维构象，选择研究目的，预览即将执行的计算并一次确认。Mac mini 管理已确认的任务，Windows 工作站运行 Gaussian。回来后可以从面板看到每个结论使用了哪个分子、哪次计算、哪些原始数值。
 

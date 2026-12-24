@@ -92,6 +92,10 @@ function send(action, payload={}) {
 }
 function operatorResult(reply) {
   const action = operation;
+  if (window.batchOperatorResult && window.batchOperatorResult(action, reply)) {
+    operation = null;
+    return;
+  }
   busy(false);
   if (action==="catalog" && reply.templates) {
     templates=reply.templates;

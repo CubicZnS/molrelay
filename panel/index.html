@@ -31,6 +31,7 @@
       <input type="search" placeholder="搜索任务或节点" aria-label="搜索任务或节点">
     </label>
     <button class="primary" id="new"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>新建计算任务</button>
+    <button id="newBatch"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7M19 14v6M16 17h6"/></svg>新建研究批次</button>
   </div>
   <p id="receipt" role="status" hidden></p>
   <section class="board" aria-label="任务队列">
@@ -102,7 +103,40 @@
   </fieldset>
   <footer><p id="hint" role="status"></p><button id="proceed" class="primary">生成预览</button></footer>
 </dialog>
+<dialog id="batchEditor" aria-labelledby="batchTitle">
+  <button id="batchClose" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <h2 id="batchTitle">新建研究批次</h2>
+  <fieldset>
+    <label>来源<select id="batchKind"><option value="smiles">SMILES 多构象</option><option value="sdf">多记录 SDF</option></select></label>
+    <textarea id="batchText" rows="3" aria-label="SMILES 或 SDF 内容" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
+    <input type="file" id="batchFile" accept=".sdf" aria-label="选择 SDF 文件">
+    <div class="fields">
+      <label>标签<input id="batchLabel" maxlength="120" placeholder="批次名称"></label>
+      <label>记录选择<input id="batchRecords" maxlength="200" placeholder="默认全部；例 1,3-5"></label>
+      <label>构象数<input id="batchConformers" type="number" min="1" max="24" value="4" required></label>
+      <label>并行上限<input id="batchParallel" type="number" min="1" max="8" value="1" required></label>
+    </div>
+    <label class="check"><input id="batchEmbed" type="checkbox">SDF 二维记录：重新生成候选构象（--embed）</label>
+    <div class="fields">
+      <label>任务类型<select id="batchTask"><option value="optfreq">优化 + 频率</option><option value="opt">结构优化</option><option value="freq">频率</option><option value="sp">单点能</option><option value="td">TD 激发态</option></select></label>
+      <label>方法<select id="batchMethod"><option>B3LYP</option><option>HF</option><option>PBE1PBE</option><option>M062X</option><option>wB97XD</option></select></label>
+      <label>基组<select id="batchBasis"><option>6-31G(d)</option><option>6-31+G(d,p)</option><option>STO-3G</option><option>Def2SVP</option><option>Def2TZVP</option><option>cc-pVDZ</option></select></label>
+      <label>追加 SP 基组<select id="batchFollow"><option value="">不追加</option><option>6-31G(d)</option><option>6-31+G(d,p)</option><option>Def2SVP</option><option>Def2TZVP</option><option>cc-pVDZ</option></select></label>
+      <label>溶剂<select id="batchSolvent"><option value="">气相</option><option value="Water">水</option><option value="Ethanol">乙醇</option><option value="Acetonitrile">乙腈</option><option value="Toluene">甲苯</option><option value="Dichloromethane">二氯甲烷</option></select></label>
+      <label>电荷<input id="batchCharge" type="number" min="-8" max="8" value="0" required></label>
+      <label>自旋多重度<input id="batchMultiplicity" type="number" min="1" max="9" value="1" required></label>
+      <label>核数<input id="batchCores" type="number" min="1" max="16" value="2" required></label>
+      <label>内存 GB<input id="batchMemory" type="number" min="1" max="24" value="2" required></label>
+    </div>
+    <label class="check"><input id="batchNpa" type="checkbox">NPA 布居分析</label>
+    <p id="batchHint" role="status"></p>
+    <pre id="batchPreview" hidden></pre>
+    <label class="check" id="batchConfirmed" hidden><input id="batchVerified" type="checkbox">我已核对批次步骤、依赖、电子状态和资源</label>
+  </fieldset>
+  <footer><button id="batchBuild" class="primary">生成批次预览</button><button id="batchSubmit" class="primary" hidden>确认提交批次</button></footer>
+</dialog>
 <script src="panel.js"></script>
 <script src="research.js"></script>
 <script src="actions.js"></script>
+<script src="batch.js"></script>
 </html>

@@ -25,6 +25,7 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     private var loading = false
     private var operating = false
     private var preview: (id: String, submission: String, receipt: String, summary: String)?
+    private var batchPreview: (id: String, json: String)?
     private var drawing: (ref: String, draft: [String:Any])?
     private var lastDownload: (id: String, folder: URL)?
     private var attempts: [String:String] = [:]
@@ -69,7 +70,7 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                           styleMask: [.titled, .closable, .resizable, .miniaturizable],
                           backing: .buffered, defer: false)
-        window.title = "MolRelay · 1.2"
+        window.title = "MolRelay · 1.3"
         window.minSize = NSSize(width: 390, height: 440)
         window.contentView = view
         window.center()
@@ -253,6 +254,24 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 }
                 body["draft"] = request.filter { $0.key != "action" }
             }
+        case "batchPreview":
+            guard let draft = request["draft"] as? [String:Any] else {
+                return finish(["error":"批次预览参数无效。"])
+            }
+            body["draft"] = draft
+        case "batchSubmit":
+            guard let pending = batchPreview, let id = request["id"] as? String,
+                  id == pending.id else {
+                return finish(["error":"批次预览已失效，请重新生成。"])
+            }
+            body["id"] = id
+            body["batch"] = pending.json
+            guard let secret = authorize("提交批次", id: id) else { return finish(cancel) }
+            guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
+                  secret.first != " ", secret.last != " " else {
+                return finish(["error": "请检查口令长度、字符和首尾空格。"])
+            }
+            body["passphrase"] = secret
         case "note":
             guard let download = lastDownload, let id = request["id"] as? String, download.id == id,
                   let note = request["note"] as? String, !note.isEmpty, note.utf8.count <= 4096 else {
@@ -314,6 +333,17 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                let receipt = result.removeValue(forKey: "receipt") as? String,
                let deck = result["deck"] as? String {
                 self.preview = (id, json, receipt, deck.components(separatedBy:"\n").prefix(8).joined(separator:"\n"))
+            }
+            if action == "batchPreview", let id = result["id"] as? String,
+               let json = result["batch"] as? String {
+                self.batchPreview = (id, json)
+            }
+            if action == "batchSubmit" {
+                if let error = result["error"] as? String {
+                    if let id = request["id"] as? String { result["error"] = error + " ID " + id }
+                } else {
+                    self.batchPreview = nil
+                }
             }
             if action == "submit", let id = self.preview?.id {
                 if let error = result["error"] as? String {

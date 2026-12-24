@@ -44,6 +44,8 @@ class Job(Identity):
     science: Literal["normal", "review", "error"] | None = None
     imaginary: int | None = None
     completed_attempt: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")
+    batch: str | None = None
+    step: str | None = None
 
 
 class Attempt(Identity):

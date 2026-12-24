@@ -2,7 +2,7 @@
 
 See [M2 validation](M2-Validation.md) for the 2026-12-23 three-host rehearsal, scoped Windows comparisons and outstanding release checks. The v0.2 entries below describe the earlier baseline.
 
-**M3 research batches (2026-12-24)** — `batch-v1` is deployed on the three hosts: Mac mini controller (restarted, schema migrated), Windows worker (restarted on df8a9c7), MacBook panel build 6. A production HTTPS batch (water Opt+Freq → geometry-derived Def2TZVP SP) completed both normal steps and all six artifact digests verified after chunked download; see [M3 batch](M3-Batch.md). No panel batch page yet; logout/reboot recovery remains unverified.
+**M3 research batches (2026-12-24)** — `batch-v1` is deployed on the three hosts: Mac mini controller (restarted, schema migrated), Windows worker (restarted on df8a9c7), MacBook panel 1.3 build 9. The panel adds 「新建研究批次」 (SMILES conformers or multi-record SDF → preview → authorized submit) and the queue detail shows batch and step. A production HTTPS batch (water Opt+Freq → geometry-derived Def2TZVP SP) completed both normal steps and all six artifact digests verified after chunked download; see [M3 batch](M3-Batch.md). Batch-level wait/fetch/cancel pages and logout/reboot recovery remain unverified.
 
 # Release gates · v0.3 (Windows 16W qualified)
 

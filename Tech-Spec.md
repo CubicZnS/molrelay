@@ -143,5 +143,7 @@ batch creation page. Local SDF/multi-conformer building is operator-side only
   batch end to end (submitted, claimed, completed, artifact digests verified by
   chunked download). `Client.request`'s socket timeout is now configurable,
   default 120 s after the 8 s default repeatedly timed out on a slow DERP path;
-  fetch has no automatic retry yet. Panel batch UX and logout/reboot recovery
-  remain outstanding.
+  fetch has no automatic retry yet. Panel 1.3 adds `batchPreview`/`batchSubmit`
+  operator actions (local preview, native passphrase, `/batches` submit) and shows
+  batch/step plus waiting/blocked in the queue detail; batch-level wait/fetch or
+  cancel pages remain absent. Logout/reboot recovery remains outstanding.

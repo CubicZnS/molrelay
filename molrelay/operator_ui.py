@@ -26,6 +26,66 @@ class Draft(Strict):
     options: dict | None = None
 
 
+class BatchDraft(Strict):
+    kind: Literal["sdf", "smiles"]
+    text: str = Field(min_length=1, max_length=4_194_304)
+    records: str | None = Field(default=None, max_length=200)
+    conformers: int = Field(default=4, ge=1, le=24)
+    embed: bool = False
+    options: dict = Field(default_factory=dict)
+    follow_basis: str | None = None
+    parallel: int = Field(default=1, ge=1, le=8)
+    label: str = Field(default="", max_length=120)
+
+
+def batch_preview(draft: BatchDraft) -> dict:
+    """Build an operator-reviewed batch-v1 document without contacting the controller."""
+    from .batchcli import (
+        BATCH_JSON_LIMIT,
+        batch_summary,
+        build_batch,
+        from_conformers,
+        from_sdf_text,
+    )
+
+    if draft.options.keys() - (Quantum.model_fields.keys() - {"atoms", "version"}):
+        raise PlanError("计算参数不受支持。")
+    options = dict(draft.options)
+    if draft.kind == "sdf":
+        candidates = from_sdf_text(draft.text, draft.records, draft.embed, options)
+        label = draft.label or "SDF 批次"
+    else:
+        candidates = from_conformers(draft.text.strip(), draft.conformers, 1729, options)
+        label = draft.label or "多构象批次"
+    batch = build_batch(
+        candidates,
+        label=label,
+        max_parallel=draft.parallel,
+        follow_basis=draft.follow_basis,
+    )
+    body = batch.model_dump_json()
+    if len(body.encode()) > BATCH_JSON_LIMIT:
+        raise PlanError("批次过大，超过控制端请求上限；请减少记录或构象数。")
+    preview = [
+        {
+            "key": step.key,
+            "task": step.job.task,
+            "method": step.job.method,
+            "basis": step.job.basis,
+            "final_basis": step.job.final_basis,
+            "after": step.after,
+            "geometry_from": step.geometry_from,
+            "atoms": len(step.job.atoms),
+        }
+        for step in batch.steps
+    ]
+    return {
+        "id": batch.id,
+        "batch": body,
+        "summary": {**batch_summary(batch), "preview": preview},
+    }
+
+
 def preview(draft: Draft, catalog: Path) -> dict:
     text = draft.text.strip()
     if draft.mode in ("text", "cas", "smiles") and len(text) > 500:
@@ -220,11 +280,24 @@ def handle(request: dict, resources: Path) -> dict:
             receipt["deck_sha256"] = digest(data["deck"])
             data["receipt"] = json.dumps(receipt)
             return data
+        if action == "batchPreview":
+            return batch_preview(BatchDraft.model_validate(request["draft"]))
         origin = (resources / "controller.txt").read_text(encoding="ascii").strip()
         if not re.fullmatch(r"https://[a-zA-Z0-9.-]+\.ts\.net:8443", origin):
             raise PlanError("未配置受信任的控制端地址。")
         api = Client(origin, request["passphrase"])
         receipts = Path.home() / "Library/Application Support/MolRelay/previews"
+        if action == "batchSubmit":
+            from .batches import Batch
+
+            try:
+                batch = Batch.model_validate_json(request["batch"])
+            except ValidationError as exc:
+                raise PlanError("批次预览无效，请重新生成。") from exc
+            if batch.id != request.get("id"):
+                raise PlanError("批次预览不匹配，请重新生成。")
+            reply = api.request("/batches", batch)
+            return {"id": batch.id, "state": reply.get("state"), "counts": reply.get("counts")}
         if action == "submit":
             submission = Submission.model_validate_json(request["submission"])
             if "receipt" in request:
@@ -242,6 +315,8 @@ def handle(request: dict, resources: Path) -> dict:
             return {"error": "Operator 口令不正确，请重新输入。"}
         return {"error": f"控制端拒绝了请求（HTTP {exc.status}），请刷新并核对任务状态。"}
     except (ValueError, KeyError, OSError, TypeError, sqlite3.Error):
+        if action == "batchSubmit":
+            return {"error": "未收到可靠回执。请核对队列，原样重试将沿用同一批次 ID。"}
         if action == "submit":
             return {"error": "未收到可靠回执。请核对队列，原样重试将沿用同一任务 ID。"}
         if action == "download":
