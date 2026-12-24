@@ -49,3 +49,11 @@
 - On 2026-12-24 win01 was unreachable; per operator instruction no physical test was attempted. Tests: 119 macOS tests, Ruff, mypy, compileall; synthetic cube fixtures only. Needs a real 16W water SP with cubes before claiming 16W qualification. Still undone: Hirshfeld, CHELPG, ESP, spin density, NBO, cube-surface plots, excited-state/density difference.
 - The MacBook panel was rebuilt and installed as **2.0 build 12** (the cube selector is in both single-job and batch dialogs); no app-level test was attempted.
 - 2026-12-24 20:40: Mac mini controller checkout fast-forwarded df8a9c7→74be614 and LaunchAgent local.molrelay.controller kickstarted (queue had only terminal jobs). Loopback and HTTPS routes answer 401 after restart. GitHub Actions 51587228553 success for 74be614. Windows win01 was still offline; its worker is not yet updated to v0.5.
+
+## M4 conformer summary decisions (2026-12-24)
+
+- `conformer-v1` is operator-local post-processing of a `batch fetch` directory (`batch conformers <dir> --out <new>`); no new controller route or worker capability. Default candidates are root `optfreq` steps, or an explicit `--steps` subset.
+- Complete only when every selected candidate is succeeded/normal, has a valid last-section G, zero imaginary modes, geometry atom order, and the same method/basis/final_basis/solvent/charge/multiplicity/elements/T/P. Otherwise `incomplete`, `not_comparable` or `no_eligible`: write coverage/missing but no ranking or weights and exit 2. Root optfreq candidates only; follow-basis SP steps are ignored.
+- G = printed Sum of electronic and thermal Free Energies; ΔG=(G−Gmin)*2625.4996394799 kJ/mol/Eh (also kcal/mol); weights g·exp(−ΔG/RT)/Σ with R=0.00831446261815324 kJ/mol/K and T from logs. No standard-state/low-frequency/entropy correction, no global-minimum claim.
+- Duplicate grouping: same atom order, proper-rotation all-atom RMSD (default 0.05 Å, includes H) and |ΔG| ≤ 0.1 kcal/mol. No symmetry permutations. `--degeneracy KEY=N` is only for a distinct-group representative; default g=1. Never use sampling count as degeneracy.
+- Outputs: conformer-summary.json, coverage.csv, ranking.csv (complete only), report.md; `--degeneracy` validation occurs after grouping. Tests: 126 macOS tests (7 new synthetic conformer tests), Ruff, mypy, compileall. No real multi-conformer 16W run yet; M4 BDE/NMR/UV-Vis remain.

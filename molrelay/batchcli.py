@@ -247,6 +247,24 @@ def parser() -> argparse.ArgumentParser:
             c.add_argument("--interval", type=float, default=3.0)
         if name == "fetch":
             c.add_argument("--out", type=Path, required=True)
+    cf = sub.add_parser(
+        "conformers", help="summarize relative free energies from a fetched conformer batch"
+    )
+    cf.add_argument("path", type=Path)
+    cf.add_argument("--out", type=Path, required=True)
+    cf.add_argument(
+        "--steps",
+        help="comma-separated candidate step keys (default: every root optfreq step)",
+    )
+    cf.add_argument(
+        "--degeneracy",
+        action="append",
+        default=[],
+        metavar="KEY=N",
+        help="explicit g for a distinct-group representative; repeatable",
+    )
+    cf.add_argument("--rmsd-tolerance", type=float, default=0.05)
+    cf.add_argument("--duplicate-energy-tol-kcal", type=float, default=0.1)
     sub.add_parser("list").add_argument("--url", default="http://127.0.0.1:8731")
     return p
 
@@ -276,6 +294,44 @@ def fetch_batch(api: Client, id: str, out: Path) -> dict:
 
 def cli(argv, prompt):
     args = parser().parse_args(argv)
+    if args.cmd == "conformers":
+        from .conformers import parse_degeneracy, summarize, write_report
+
+        keys = None
+        if args.steps:
+            keys = [part.strip() for part in args.steps.split(",") if part.strip()]
+        result = summarize(
+            args.path,
+            keys,
+            parse_degeneracy(args.degeneracy),
+            args.rmsd_tolerance,
+            args.duplicate_energy_tol_kcal,
+        )
+        paths = write_report(result, args.out)
+        print(
+            json.dumps(
+                {
+                    "batch": result["batch"]["id"],
+                    "status": result["status"],
+                    "out": str(args.out),
+                    "files": [path.name for path in paths],
+                    "ranking": [
+                        {
+                            "rank": row["rank"],
+                            "representative": row["representative"],
+                            "delta_g_kj_mol": row["delta_g_kj_mol"],
+                            "weight_percent": row["weight_percent"],
+                        }
+                        for row in result["ranking"]
+                    ],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        if result["status"] != "complete":
+            sys.exit(2)
+        return
     if args.cmd == "build":
         options = {
             "task": args.task,

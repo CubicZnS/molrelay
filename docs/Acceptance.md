@@ -1,5 +1,7 @@
 # Panel 1.2 · ChemDraw M2
 
+**v0.6 conformer summary (2026-12-24)** — operator-local `batch conformers` emits `conformer-v1` ΔG ranking, weights, coverage and duplicate groups from a fetched batch. Synthetic validation only (126 tests); no real multi-conformer 16W run yet; see [M4-Conformers.md](M4-Conformers.md).
+
 **v0.5 electronic-structure files (2026-12-24)** — source and synthetic/loopback validation only: optional `cubes` for total SCF density and HOMO/LUMO, fixed `cubegen.exe` commands, `electronic-v1` claim capability, validated fixed-name cube transfer, orbital CSV. The Windows 16W run is pending (win01 unreachable); see [Electronic-Structure.md](Electronic-Structure.md).
 
 See [M2 validation](M2-Validation.md) for the 2026-12-23 three-host rehearsal, scoped Windows comparisons and outstanding release checks. The v0.2 entries below describe the earlier baseline.

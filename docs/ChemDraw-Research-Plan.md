@@ -4,6 +4,8 @@
 
 **2026-12-24 v0.5 进展：电子结构 M2–M4 中「电子密度、HOMO/LUMO」的文件分支完成源码与合成验证（未 16W 实测）：可选 `cubes` 字段、固定 cubegen 命令、`electronic-v1` claim 能力、cube 积分/归一化/原子顺序校验与轨道 CSV，见 [Electronic-Structure.md](Electronic-Structure.md)。其余电子结构项与 M4 科研工作流仍未做。**
 
+**2026-12-24 v0.6 进展：M4「首批科研工作流」中的「构象相对自由能与布居」完成本地 `conformer-v1` 汇总（`batch conformers`，合成验证，未 16W 实测）；其余 M4 工作流（BDE、NMR、UV-Vis）仍未做，见 [M4-Conformers.md](M4-Conformers.md)。**
+
 **目标体验**　在 MacBook 用 ChemDraw 画好结构，粘贴或拖进 MolRelay，核对三维构象，选择研究目的，预览即将执行的计算并一次确认。Mac mini 管理已确认的任务，Windows 工作站运行 Gaussian。回来后可以从面板看到每个结论使用了哪个分子、哪次计算、哪些原始数值。
 
 **首个可交付版本**　以一个手性有机小分子为例，先跑通 MOL 文件导入、立体化学核对、三维预览、Opt + Freq、结果下载与分段检查。另用一对对映体做防错测试。这个版本不依赖剪贴板私有格式、不需要 Mac mini 安装 ChemDraw，也不需要大模型 API。

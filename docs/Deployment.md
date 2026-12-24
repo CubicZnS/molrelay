@@ -99,6 +99,10 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 3. 勾选已核对，点「确认提交批次」，在原生对话框输入 Operator 口令。回执后任务队列会出现各步骤；任务详情会显示「批次」和「步骤」。`等待依赖` 和 `依赖受阻` 状态分别表示等待前置步骤和前置失败/复核/几何不可用。
 4. 面板只提供批次构建、预览和提交。批次总体状态、等待、下载和取消仍用 CLI：`molrelay batch status/wait/cancel/fetch`（见 [M3 研究批次](M3-Batch.md)）。
 
+### 构象相对自由能与布居（M4，v0.6，合成验证）
+
+`batch fetch` 完成后运行 `./scripts/molrelay batch conformers <fetch目录> --out <新目录>`：默认汇总所有根 `optfreq` 步骤；有缺项会给出 coverage/missing 但不生成排名或权重（退出码 2）。`--steps` 可选子集，`--degeneracy c001=2` 给去重后的组代表声明 g。输出 `conformer-summary.json`、`coverage.csv`、`ranking.csv` 和 `report.md`。公式、阈值、去重方法和限制见 [M4-Conformers.md](M4-Conformers.md)；目前只有合成验证，未在 16W 上跑真实多构象批次。
+
 ### 电子密度与 HOMO/LUMO 文件（v0.5，待 16W 实测）
 
 任务对话框的「电子结构文件」可选电子密度 cube、HOMO/LUMO cube 或两者（命令行 `--cubes density|frontier|density+frontier`；批次对话框也有）。回传的是原始 Gaussian cube 文件，不做等值面图。它需要 Windows 16W 的 `cubegen.exe`，并通过新的 `electronic-v1` claim 能力门控。**升级时先更新 Mac mini 控制端，再更新 Windows worker 与面板**；旧 worker 不会领取 cube 任务。先看 `quantum doctor` 的 `cubegen` 字段。该功能目前只有源码与合成/loopback 验证，尚未在 16W 上实测；细节与单位见 [Electronic-Structure.md](Electronic-Structure.md)。

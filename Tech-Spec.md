@@ -177,3 +177,20 @@ with `step-N.orbitals.csv` exported; occupied counts are checked against the
 charge/multiplicity (restricted alpha-only means N/2). This is source plus
 synthetic/loopback validation only — a Windows 16W cubegen run is still pending.
 File output only: no isosurface rendering, Hirshfeld/CHELPG/ESP/spin density or NBO.
+
+## Conformer relative free-energy summary (conformer-v1, v0.6)
+
+`molrelay batch conformers <fetched-dir> --out <new-dir>` is an operator-local post-processing
+workflow over the existing `batch fetch` directory. It does not add HTTP routes or change
+controller/worker contracts. It selects root `optfreq` steps (or `--steps key,...`), requires
+`state=succeeded`, `scientific_status=normal`, a complete `analysis` with G, no imaginary
+modes, final geometry matching the request atom order, and identical method/basis/final_basis/
+solvent/charge/multiplicity/elements/temperature/pressure. Only then is `status=complete`;
+an `incomplete`, `not_comparable` or `no_eligible` result writes no ranking or weights and exits 2.
+G is the printed `Sum of electronic and thermal Free Energies`; ΔG = (G−Gmin)·2625.4996394799
+kJ/mol/Eh, weights = g exp(−ΔG/RT)/Σ (R=0.00831446261815324 kJ/mol/K; T from the log).
+Duplicates are grouped by all-atom, same-order proper-rotation RMSD (default 0.05 Å) plus an
+absolute G difference (default 0.1 kcal/mol); no symmetry permutations. `--degeneracy KEY=N`
+can declare g only for a distinct-group representative. Outputs: `conformer-summary.json`,
+`coverage.csv`, `ranking.csv` (complete only) and `report.md`; they record constants, conditions,
+missing reasons and limits. This is synthetic/operator-side validation only, not a Windows 16W run.

@@ -20,9 +20,9 @@ See [panel instructions and status meanings](docs/Deployment.md#本机运行面�
 
 [中文上手与三机部署](docs/Deployment.md) · [Windows 节点搭建](docs/Windows-Setup.md) · [16W 集成](docs/Gaussian16W-Integration.md) · [Windows 实机测试报告](docs/Windows-Test-Report.md) · [Acceptance](docs/Acceptance.md) · [Research notes](docs/Research.md) · [Aspirin example](examples/aspirin/report.md) · [CI](https://github.com/CubicZnS/molrelay/actions)
 
-## Gaussian first · v0.5
+## Gaussian first · v0.6
 
-[中文 Gaussian 操作指南](docs/Gaussian.md) · [电子结构文件](docs/Electronic-Structure.md) · [74-file validation](validation/README.md) · [Development plan](PRD.md)
+[中文 Gaussian 操作指南](docs/Gaussian.md) · [电子结构文件](docs/Electronic-Structure.md) · [构象自由能与布居](docs/M4-Conformers.md) · [74-file validation](validation/README.md) · [Development plan](PRD.md)
 
 Prepare reviewed Gaussian inputs, analyze existing logs and hand off files through a private queue. This workflow performs no MMFF minimization. The licensed quantum engine runs only on a separately qualified host. For an existing checkout refresh dependencies with `./scripts/setup.sh` on macOS or `scripts\setup.cmd` on Windows.
 
@@ -31,6 +31,8 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 **v0.4 adds research batches (ChemDraw plan M3).** An operator can build one `batch-v1` dependency graph from selected SDF records or ETKDGv3 conformers, with a `max_jobs`/`max_parallel` budget. A waiting step is released only after its dependencies succeed with a normal scientific check; a reviewed or failed dependency blocks its dependants while independent branches continue. `geometry_from` carries a source-verified final geometry into a fixed follow-up single point; cancel and controller restart keep durable state. See [M3 batch](docs/M3-Batch.md). Panel 2.0 (build 11) adds 「新建研究批次」: SMILES conformers or multi-record SDF → local preview → Operator-authorized submit; the queue detail shows batch and step. Batch wait/fetch/cancel remain CLI. The three-host production HTTPS path completed one water Opt+Freq → geometry-derived SP batch with all six artifact digests verified.
 
 **v0.5 adds optional electron-density and HOMO/LUMO cube files (ChemDraw plan §4.2, files only).** Set `cubes` to `density`, `frontier` or `density+frontier` in a reviewed gaussian-v1 request (CLI `--cubes`, or the panel’s 电子结构文件 selector in panel 2.0 build 12). After formchk the worker runs fixed `cubegen.exe` commands on `job.fchk`; the raw cube files use the fixed-name chunk channel, and a new `electronic-v1` claim capability keeps them away from workers that cannot produce them. Analysis keeps all printed orbital levels, frontier orbital numbers, `electron_count` and `step-N.orbitals.csv`, and checks orbital counts, density integrals and orbital normalization. **Windows 16W validation is pending** (win01 was unreachable): the code and synthetic/loopback tests are done. See [Electronic-Structure.md](docs/Electronic-Structure.md).
+
+**v0.6 adds the first M4 workflow: conformer relative free energy and Boltzmann weights (`conformer-v1`).** After `batch fetch`, run `batch conformers <fetched-dir> --out <new-dir>` to get a JSON summary, coverage/ranking CSVs and a report. It requires complete optfreq candidates at one level, validates G/zero imaginary modes/same conditions, groups duplicate minima by proper-rotation RMSD and energy, and computes ΔG and weights with explicitly declared degeneracy (`g=1` by default). Incomplete or not-comparable sets produce no population. Synthetic tests only; no real multi-conformer 16W run yet. See [M4-Conformers.md](docs/M4-Conformers.md).
 
 **Panel 2.0** is a complete visual rewrite: a warm-paper, editorial run ledger with a large serif masthead, three device instruments, a single keyboard-searchable ledger and a rebuilt dialog system. It keeps the same local-only preview, structure viewer, batch preview, Operator authorization, download and review behaviour.
 
@@ -41,6 +43,7 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 ./scripts/molrelay batch submit ethanol-batch.json --url "$MINI"
 ./scripts/molrelay batch status BATCH_ID --url "$MINI"
 ./scripts/molrelay batch fetch BATCH_ID --url "$MINI" --out results/batch-id
+./scripts/molrelay batch conformers results/batch-id --out results/batch-id-conformers
 ```
 
 ```bat
@@ -92,6 +95,7 @@ Each demo creates a fresh folder under `results/`. See the [sample](examples/asp
 | Gaussian | Windows 16W files-mode launch verified end to end (manual, automatic, locked screen), incremental progress, `formchk`/checkpoint reuse, chunked transfer and recovery. Command-line invocation is qualified for this host; remote/multi-host HTTPS and post-reboot recovery remain gated. |
 | Batch | `batch-v1` controller dependency graph and CLI builder for selected SDF records, multi-conformer ETKDGv3 candidates, `max_jobs`/`max_parallel` budget, partial failure, cancel and restart recovery. Panel 2.0 adds a local batch preview/submit dialog; wait/fetch/cancel remain CLI. |
 | Electronic files | Optional `cubes` request for total SCF density and HOMO/LUMO; fixed `cubegen.exe` commands, `electronic-v1` capability gate and validated fixed-name cube transfer. Source and synthetic validation only — Windows 16W run pending. No visualization. |
+| Conformers | `batch conformers` reads a fetched batch and writes `conformer-v1` ΔG ranking, population weights, coverage and duplicate groups. Synthetic validation only; M4 slice, not BDE/NMR/UV-Vis. |
 
 **Limits** · One trusted operator and trusted workers. No unattended restart, general chat server, public endpoint, docking or automatic checkpoint restart. Screens are restricted to supported neutral, closed-shell single fragments with 2–40 heavy atoms, defined stereochemistry and available MMFF parameters. Isotope effects, protonation searches, solvent, entropy and quantum energies are outside this model. Use the output as candidates for independent verification.
 
@@ -105,6 +109,7 @@ Each demo creates a fresh folder under `results/`. See the [sample](examples/asp
 | [worker.py](molrelay/worker.py) / [chemistry.py](molrelay/chemistry.py) | Claims, progress, persistence and chemistry |
 | [gaussian.py](molrelay/gaussian.py) / [quantum.py](molrelay/quantum.py) | Local qualification, launch/monitor, delivery and analysis |
 | [cube.py](molrelay/cube.py) / [electronic.py](molrelay/electronic.py) | Gaussian cube reader, density/orbital validation and cubegen post-processing |
+| [conformers.py](molrelay/conformers.py) | Local `conformer-v1` relative free-energy ranking, duplicate grouping and Boltzmann weights |
 | [winenv.py](molrelay/winenv.py) / [progress.py](molrelay/progress.py) / [gworker.py](molrelay/gworker.py) | 16W discovery, incremental progress snapshots and the gaussian-v1 pull worker |
 | [scripts](scripts) / [tests](tests) | Platform entry points and automated checks |
 
