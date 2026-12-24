@@ -139,4 +139,9 @@ batch creation page. Local SDF/multi-conformer building is operator-side only
 - Validation is local loopback HTTP plus synthetic Gaussian logs
   (`tests/test_batches.py`); an isolated win01 checkout also passed the 106-test
   suite and a real water Opt+Freq → geometry-derived Def2TZVP SP batch (Windows
-  report §12). Tailscale HTTPS and panel batch UX remain outstanding.
+  report §12). The three hosts were then updated and passed a production HTTPS
+  batch end to end (submitted, claimed, completed, artifact digests verified by
+  chunked download). `Client.request`'s socket timeout is now configurable,
+  default 120 s after the 8 s default repeatedly timed out on a slow DERP path;
+  fetch has no automatic retry yet. Panel batch UX and logout/reboot recovery
+  remain outstanding.

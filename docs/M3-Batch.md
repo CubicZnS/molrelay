@@ -1,6 +1,6 @@
 # M3 · 研究批次（batch-v1）
 
-2026-12-24。研究批次的核心能力已实现：本地构建多记录 SDF 或多构象的固定 Gaussian 请求，控制端持久化步骤与依赖，按预算调度，支持部分失败、取消和重启恢复。验证使用本地 HTTP 与合成日志，并在 win01 的隔离 Windows 副本上完成了一轮真实水批次；生产 HTTPS 与面板批次页仍未验收（见文末）。
+2026-12-24。研究批次的核心能力已实现：本地构建多记录 SDF 或多构象的固定 Gaussian 请求，控制端持久化步骤与依赖，按预算调度，支持部分失败、取消和重启恢复。验证使用本地 HTTP 与合成日志，在 win01 的隔离副本上完成了一轮真实水批次，并在更新三机后完成了生产 HTTPS 的提交→领取→下载（见文末）。面板批次页仍未做。
 
 ## 范围
 
@@ -67,8 +67,18 @@ CLI（Mac 本地，不经过模型，不持有远程口令；`--url` 的默认�
 
 ## 验证与局限
 
-2026-12-24 在 macOS Python 3.14.6 的项目 venv 运行 `python -m unittest discover -s tests -v`：106 tests OK；`ruff check .`、`ruff format --check .`、`mypy molrelay` 通过。新增 `tests/test_batches.py` 覆盖：严格契约与环/重复/预算/几何元素拒绝；SDF 记录选择；ETKDG 多构象可复现；依赖放行；`geometry_from` 坐标实际更新；review 与 failure 只挡住后继分支；预算并发与不堵住独立工作；批次取消、已交付步骤保留与旧 attempt 409；幂等提交；控制端重启后的等待状态；`batch fetch`。
+2026-12-24 在 macOS Python 3.14.6 的项目 venv 运行 `python -m unittest discover -s tests -v`：107 tests OK；`ruff check .`、`ruff format --check .`、`mypy molrelay` 通过。新增 `tests/test_batches.py` 覆盖：严格契约与环/重复/预算/几何元素拒绝；SDF 记录选择；ETKDG 多构象可复现；依赖放行；`geometry_from` 坐标实际更新；review 与 failure 只挡住后继分支；预算并发与不堵住独立工作；批次取消、已交付步骤保留与旧 attempt 409；幂等提交；控制端重启后的等待状态；`batch fetch`。
 
 同日 win01 的隔离副本 `D:\MolRelayM3test`（commit c783635，Python 3.12.10，Gaussian 16W A.03）也通过 106 tests、Ruff 与 mypy。一个临时进程内 loopback 控制器提交了真实批次 `a3d59aca488a4de5b0bccec1a845537c`：`w001` 是 `examples/quantum/water.json` 的 Opt+Freq（B3LYP/6-31G(d)），`w001-sp` 声明 `after=[w001]`、`geometry_from=w001`，做 B3LYP/Def2TZVP SP。提交时 queued 1 / waiting 1；第一次 worker cycle 后 succeeded 1 / queued 1，第二次只领取到 `w001-sp`；最终 batch state complete、counts succeeded 2、missing []，两步 scientific_status 均为 normal，并成功 fetch 两个目录（含 job.log/job.fchk）。证据在 `D:\MolRelayTests\m3batch-2pgyrs68`，详见 [Windows 测试报告 §12](Windows-Test-Report.md)。这是真实 Gaussian 的路径验证，不是定量精度基准。
 
-仍未验收：日常 HTTPS/Tailscale 路径、面板批次 UI、注销/重启。失败依赖、review、取消、并发上限、幂等、重启恢复与几何阻断分支由合成日志和 loopback 测试覆盖，未在真实 Gaussian 上逐项重演。
+### 生产 HTTPS 三机验证
+
+三机已更新到同一提交：Mac mini 的 `~/Developer/MolRelay` controller 在 dd275d2 重启并完成 jobs 表迁移、`batches` 表与 `/batches` 路由（`df8a9c7` 的 client 超时修改不影响 controller）；Windows `D:\MolRelay` 更新到 df8a9c7 并重启 gaussian-v1 worker；MacBook 面板重建为 build 6（`Info.plist`），含 M3 代码与 timeout 修改。Mac mini 的 controller 和 Tailscale Serve 是由已有 LaunchAgent 启动的；Windows worker 通过已有 `start_win01.py` 以 stdin 中的 Worker 口令重启。
+
+从 MacBook 经 `https://mac-mini.tailbe3bf4.ts.net:8443` 提交批次 `365db998008d4790a3a4bed62aa933b3`（label "production HTTPS M3 validation"）：`w001` = water Opt+Freq，`w001-sp` = after=`w001` 的 Def2TZVP SP。观察到 `queued 1 / waiting 1` → `running 1 / waiting 1` → `w001 succeeded normal / w001-sp running` → `complete`、`counts.succeeded=2`、`missing=[]`，两步 scientific_status 均为 normal。
+
+通过 HTTPS `/jobs/{id}/parts/{name}/{index}` 分块下载并校验了 6 个文件：w001 的 job.log 117711 B、job.chk 700416 B、job.fchk 102332 B；w001-sp 的 job.log 27632 B、job.chk 757760 B、job.fchk 160917 B。六个 sha256 均与 summary.manifest 相符；本地证据在 `runs/m3-production-2026-12-24/`（被 .gitignore 忽略）。
+
+这轮实际发现：Tailscale 当时走 DERP(sfo/hkg)，512 KiB 的 chunk 偶发 30 s、甚至中途停滞。原 `Client.request` 的 8 s socket timeout 过紧；已把它改为可配置 `timeout`，默认 `REQUEST_TIMEOUT=120`（并加测试）。最后使用 60 s 硬超时加逐块重试的脚本完成下载。标准 `fetch_batch` 在慢链路上仍可能等待过长，且没有自动重试，这是仍未处理的传输层改进。
+
+仍未做：面板批次 UI、注销/重启恢复（Windows 登录任务仍未注册）。失败依赖、review、取消、并发上限、幂等、重启恢复与几何阻断分支由合成日志和 loopback 测试覆盖，未在真实 Gaussian 上逐项重演。

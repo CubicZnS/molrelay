@@ -192,7 +192,31 @@ as a local git bundle) used the existing `D:\MolRelay\.venv\Scripts\python.exe`
   102332 B; w001-sp job.log 27402 B, job.fchk 160917 B. Its summary reported
   downloaded `["w001","w001-sp"]` and missing `[]`.
 - This covers one physical 16W water validation of the batch path (a real Opt Freq
-  followed by its geometry-derived SP). It does not cover the Mac mini/Tailscale
-  production HTTPS path, the panel batch page or sign-out/reboot. Review, failure,
-  cancellation and restart branches were covered with synthetic fixtures in the
-  106-test suite.
+  followed by its geometry-derived SP). The Mac mini/Tailscale production path was
+  subsequently exercised (§13); the panel batch page and sign-out/reboot were not.
+  Review, failure, cancellation and restart branches were covered with synthetic
+  fixtures in the 106-test suite.
+
+## 13 · 2026-12-24 production HTTPS three-host M3 run
+
+After that isolated run, the three hosts were updated: the Mac mini controller
+was restarted on dd275d2 (its jobs table migrated and `/batches` returned 401
+instead of 404), Windows `D:\MolRelay` was fast-forwarded to df8a9c7 and the
+worker restarted on that code, and the MacBook panel was rebuilt as build 6.
+
+From the MacBook, batch `365db998008d4790a3a4bed62aa933b3` was submitted over
+`https://mac-mini.tailbe3bf4.ts.net:8443`: w001 water Opt+Freq, w001-sp after
+w001 via geometry_from (Def2TZVP SP). The live states were queued 1 / waiting 1,
+then running 1 / waiting 1, then w001 succeeded normal with w001-sp running, then
+state complete with counts succeeded 2 and missing []. Both scientific_status
+were normal. Six artifact files were downloaded over HTTPS in 512 KiB parts and
+all sha256 values matched the worker manifest: w001 log 117711 B, chk 700416 B,
+fchk 102332 B; w001-sp log 27632 B, chk 757760 B, fchk 160917 B. Evidence is in
+`runs/m3-production-2026-12-24/` (ignored by Git).
+
+The Tailscale path was via DERP and slow: one 512 KiB part took up to ~30 s and
+some stalled. The old 8 s HTTP socket timeout was raised to a configurable
+default 120 s (df8a9c7). The final download used 60 s hard per-part timeouts with
+retry; automatic retry in `fetch_batch` is not implemented. The panel batch page
+and Windows login task remain unbuilt/not registered; a restart or sign-out was
+not re-tested.
