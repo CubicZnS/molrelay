@@ -82,3 +82,5 @@ proper-rotation/反射 RMSD、CLI 写入与退出码 2）。Ruff、mypy、compil
 没有调用真实 Gaussian，也没有在 win01 上跑多构象批次；此工作流是「可预览/合成验证」，不是 16W 物理验证。
 
 `numpy==2.5.5` 是新增的本地依赖（alignment 的 SVD）；它已经随 RDKit 环境存在，未引入网络服务。
+
+另有本地冒烟：把 2026-12-24 生产 HTTPS 批次 `365db998008d4790a3a4bed62aa933b3` 的 `w001`（water OptFreq，真实 16W A.03 日志）补成 fetched 目录后，`batch conformers --steps w001` 得到 `complete`、G −76.405456 Eh、1 个候选/组、100%；只验证单候选通路，并不验证多构象排名或物理精度。
