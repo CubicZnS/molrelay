@@ -29,4 +29,5 @@ Compare consistent methods, thermochemical conditions, geometries and spectra. A
 ## v0.4 state — research batches (ChemDraw research plan M3, 2026-12-24)
 
 - **Done in source / local synthetic validation:** operator-built `batch-v1` dependency graphs of fixed gaussian-v1 jobs; selected SDF records and bounded ETKDGv3 conformers; `after` dependencies, `geometry_from` follow-up single points; `max_jobs`/`max_parallel` budget; partial failure, `waiting`/`blocked` states, batch cancel and controller-restart recovery. See [M3 batch](docs/M3-Batch.md).
-- **Not done:** panel batch page, real Windows/Tailscale qualification of this extension, automatic energy ranking or thermochemical aggregation (M4), and PRD stage 3 scientific agent. Electron-structure visualization was explicitly excluded; file delivery remains the existing job.log/job.fchk path.
+- **Validated:** win01 isolated checkout passed 106 tests/Ruff/mypy and one real water Opt+Freq → geometry-derived Def2TZVP SP batch (complete, both normal, both fetched); see Windows report §12. The deployed queue was not touched.
+- **Not done:** panel batch page, Tailscale/production HTTPS qualification, automatic energy ranking or thermochemical aggregation (M4), and PRD stage 3 scientific agent. Electron-structure visualization was explicitly excluded; file delivery remains the existing job.log/job.fchk path.

@@ -136,6 +136,7 @@ batch creation page. Local SDF/multi-conformer building is operator-side only
 - Budget and schedule semantics are the only quantitative caps. There is no
   global concurrency quota, automatic retry/re-open, energy comparison or
   thermochemical conclusion in this extension.
-- Validation in this checkout is local loopback HTTP plus synthetic Gaussian
-  logs (`tests/test_batches.py`); physical Windows, Tailscale HTTPS and panel
-  batch UX remain outstanding.
+- Validation is local loopback HTTP plus synthetic Gaussian logs
+  (`tests/test_batches.py`); an isolated win01 checkout also passed the 106-test
+  suite and a real water Opt+Freq → geometry-derived Def2TZVP SP batch (Windows
+  report §12). Tailscale HTTPS and panel batch UX remain outstanding.

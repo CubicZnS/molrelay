@@ -1,6 +1,6 @@
 # M3 · 研究批次（batch-v1）
 
-2026-12-24。研究批次的核心能力已实现：本地构建多记录 SDF 或多构象的固定 Gaussian 请求，控制端持久化步骤与依赖，按预算调度，支持部分失败、取消和重启恢复。验证使用本地 HTTP 与合成日志，不等于 Windows 实机或生产 HTTPS 验收（见文末）。
+2026-12-24。研究批次的核心能力已实现：本地构建多记录 SDF 或多构象的固定 Gaussian 请求，控制端持久化步骤与依赖，按预算调度，支持部分失败、取消和重启恢复。验证使用本地 HTTP 与合成日志，并在 win01 的隔离 Windows 副本上完成了一轮真实水批次；生产 HTTPS 与面板批次页仍未验收（见文末）。
 
 ## 范围
 
@@ -67,6 +67,8 @@ CLI（Mac 本地，不经过模型，不持有远程口令；`--url` 的默认�
 
 ## 验证与局限
 
-2026-12-24 在 macOS Python 3.14.6 的项目 venv 运行 `python -m unittest discover -s tests -v`：106 tests OK；`ruff check .`、`ruff format --check .`、`mypy molrelay` 通过。新增 `tests/test_batches.py` 覆盖：严格契约与环/重复/预算/几何元素拒绝；SDF 记录选择；ETKDG 多构象可复现；依赖放行；`geometry_from` 坐标实际更新；review 与 failure 只挡住后继分支；预算并发与不堵住独立工作；批次取消、已交付步骤保留与旧 attempt 409；幂等提交；控制端重启后的等待状态；`batch fetch`。这些是**本地 loopback HTTP + 合成 Gaussian 日志**测试，不是物理机器或科学数值验收。
+2026-12-24 在 macOS Python 3.14.6 的项目 venv 运行 `python -m unittest discover -s tests -v`：106 tests OK；`ruff check .`、`ruff format --check .`、`mypy molrelay` 通过。新增 `tests/test_batches.py` 覆盖：严格契约与环/重复/预算/几何元素拒绝；SDF 记录选择；ETKDG 多构象可复现；依赖放行；`geometry_from` 坐标实际更新；review 与 failure 只挡住后继分支；预算并发与不堵住独立工作；批次取消、已交付步骤保留与旧 attempt 409；幂等提交；控制端重启后的等待状态；`batch fetch`。
 
-尚未重跑：win01 上的本轮代码和真实 Gaussian 批次；日常 HTTPS/Tailscale 路径；面板批次 UI。下一步若要称为 M3 实机验收，应在隔离队列用 water/乙醇跑一轮包含失败依赖的真实批次，并记录在 Windows 测试报告中。
+同日 win01 的隔离副本 `D:\MolRelayM3test`（commit c783635，Python 3.12.10，Gaussian 16W A.03）也通过 106 tests、Ruff 与 mypy。一个临时进程内 loopback 控制器提交了真实批次 `a3d59aca488a4de5b0bccec1a845537c`：`w001` 是 `examples/quantum/water.json` 的 Opt+Freq（B3LYP/6-31G(d)），`w001-sp` 声明 `after=[w001]`、`geometry_from=w001`，做 B3LYP/Def2TZVP SP。提交时 queued 1 / waiting 1；第一次 worker cycle 后 succeeded 1 / queued 1，第二次只领取到 `w001-sp`；最终 batch state complete、counts succeeded 2、missing []，两步 scientific_status 均为 normal，并成功 fetch 两个目录（含 job.log/job.fchk）。证据在 `D:\MolRelayTests\m3batch-2pgyrs68`，详见 [Windows 测试报告 §12](Windows-Test-Report.md)。这是真实 Gaussian 的路径验证，不是定量精度基准。
+
+仍未验收：日常 HTTPS/Tailscale 路径、面板批次 UI、注销/重启。失败依赖、review、取消、并发上限、幂等、重启恢复与几何阻断分支由合成日志和 loopback 测试覆盖，未在真实 Gaussian 上逐项重演。

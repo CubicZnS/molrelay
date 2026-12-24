@@ -2,7 +2,7 @@
 
 See [M2 validation](M2-Validation.md) for the 2026-12-23 three-host rehearsal, scoped Windows comparisons and outstanding release checks. The v0.2 entries below describe the earlier baseline.
 
-**M3 research batches (2026-12-24)** — `batch-v1` and its CLI builder are in source with synthetic loopback validation only; see [M3 batch](M3-Batch.md). It has not been re-qualified on the Windows host or the production HTTPS path, and no panel batch page exists yet.
+**M3 research batches (2026-12-24)** — `batch-v1` and its CLI builder are in source; see [M3 batch](M3-Batch.md). macOS and an isolated win01 checkout passed 106 tests, Ruff and mypy. A real Windows water Opt+Freq → geometry-derived SP batch completed and fetched both steps (Win report §12). The production HTTPS path and a panel batch page remain unverified.
 
 # Release gates · v0.3 (Windows 16W qualified)
 

@@ -36,4 +36,4 @@
 - `geometry_from` is the only automatic field replacement: after normal success, atoms come from the dependency's final_geometry (same atom order/elements, validated); all other template fields stay as previewed. The summary carries final_geometry before any large-analysis recovery/compression.
 - Budget is max_jobs (submission cap) and max_parallel (claim cap); a saturated batch is skipped for other queued work. No global quota, retry or reopen.
 - New job states waiting and blocked are in the panel snapshot; there is no panel batch creation UI. Batch CLI is build/submit/status/wait/cancel/fetch.
-- Validation is local loopback HTTP + synthetic logs (106 tests on 2026-12-24). Not re-qualified on win01 or production HTTPS.
+- Validation: macOS and isolated win01 checkout passed 106 tests, Ruff, mypy; win01 ran a real water Opt+Freq → geometry-derived Def2TZVP SP batch (complete, both normal, fetched; Windows report §12). Production HTTPS/panel batch UI still not qualified.

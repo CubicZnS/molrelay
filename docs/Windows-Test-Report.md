@@ -166,3 +166,33 @@ files-mode run of `examples/quantum/water.json` used the default launch limit.
 The sections-v3 review returned normal, with final SCF energy −76.4089539737 Eh
 and modes 1712.923, 3727.7901 and 3849.7982 cm⁻¹. This was a direct Windows
 launch. The reflected-geometry and conflicting CDXML checks used synthetic fixtures.
+
+## 12 · 2026-12-24 M3 research batch validation
+
+On win01, an isolated checkout at `D:\MolRelayM3test` (commit c783635, transferred
+as a local git bundle) used the existing `D:\MolRelay\.venv\Scripts\python.exe`
+(Python 3.12.10) and the discovered Gaussian 16 Revision A.03 at
+`D:\G16W\g16.exe`. The deployed checkout and queue were not changed.
+
+- 106 unit tests passed in 22.475 s; `ruff check .`, `ruff format --check .` and
+  `mypy molrelay` succeeded.
+- A temporary in-process loopback controller (`local_queue`, SQLite inside the
+  validation directory) submitted batch `a3d59aca488a4de5b0bccec1a845537c` (label
+  "M3 Windows batch", budget max_jobs=2 max_parallel=1). Step `w001` was
+  `examples/quantum/water.json` Opt Freq, B3LYP/6-31G(d). Step `w001-sp` had
+  `after=[w001]` and `geometry_from=w001`, task=sp, B3LYP/Def2TZVP. No production
+  queue, listener or service was touched.
+- After submission the counts were queued 1 / waiting 1. The first worker cycle
+  (worker name `m3validation`) succeeded and the batch showed succeeded 1 /
+  queued 1. The second cycle could only claim `w001-sp`, returned succeeded, and
+  the batch view became state `complete`, counts succeeded 2, missing []. Both
+  steps had scientific_status `normal`.
+- `fetch_batch` wrote both step directories under
+  `D:\MolRelayTests\m3batch-2pgyrs68\download`: w001 job.log 117251 B, job.fchk
+  102332 B; w001-sp job.log 27402 B, job.fchk 160917 B. Its summary reported
+  downloaded `["w001","w001-sp"]` and missing `[]`.
+- This covers one physical 16W water validation of the batch path (a real Opt Freq
+  followed by its geometry-derived SP). It does not cover the Mac mini/Tailscale
+  production HTTPS path, the panel batch page or sign-out/reboot. Review, failure,
+  cancellation and restart branches were covered with synthetic fixtures in the
+  106-test suite.
