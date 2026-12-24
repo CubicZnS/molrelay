@@ -92,7 +92,7 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 
 详见 [M2 验收记录](M2-Validation.md)。单分子 ChemDraw 入口不支持多记录 SDF；SDF 记录与多构象批次用下面的「新建研究批次」。不支持反应图、图片识别或二进制 CDX。
 
-### 新建研究批次（面板 1.3）
+### 新建研究批次（面板 2.0）
 
 1. 点主窗口的「新建研究批次」。来源可选「SMILES 多构象」或「多记录 SDF」；后者可粘贴 SDF 文本或选 `.sdf` 文件（最大 4 MiB），可填记录选择（如 `1,3-5`）。SMILES 模式设置候选构象数（1–24）和电荷。
 2. 设置任务（Opt+Freq、Opt、Freq、SP、TD）、方法、基组、溶剂、电荷/多重度、核数、内存、NPA、追加 SP 基组（`--follow-basis`）和并行上限。点击「生成批次预览」会在本机构建并列出步骤、依赖、`geometry_from`、原子数和预算；预览不入队。修改任何输入都会作废预览。

@@ -70,7 +70,7 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                           styleMask: [.titled, .closable, .resizable, .miniaturizable],
                           backing: .buffered, defer: false)
-        window.title = "MolRelay · 1.3"
+        window.title = "MolRelay · 2.0"
         window.minSize = NSSize(width: 390, height: 440)
         window.contentView = view
         window.center()

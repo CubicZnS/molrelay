@@ -193,7 +193,7 @@ as a local git bundle) used the existing `D:\MolRelay\.venv\Scripts\python.exe`
   downloaded `["w001","w001-sp"]` and missing `[]`.
 - This covers one physical 16W water validation of the batch path (a real Opt Freq
   followed by its geometry-derived SP). The Mac mini/Tailscale production path was
-  subsequently exercised (§13); the panel batch page (added later in panel 1.3 build 9)
+  subsequently exercised (§13); the panel batch page (added later in panel 2.0 build 11)
   and sign-out/reboot were not covered by that run.
   Review, failure, cancellation and restart branches were covered with synthetic
   fixtures in the 106-test suite.
@@ -218,7 +218,7 @@ fchk 102332 B; w001-sp log 27632 B, chk 757760 B, fchk 160917 B. Evidence is in
 The Tailscale path was via DERP and slow: one 512 KiB part took up to ~30 s and
 some stalled. The old 8 s HTTP socket timeout was raised to a configurable
 default 120 s (df8a9c7). The final download used 60 s hard per-part timeouts with
-retry; automatic retry in `fetch_batch` is not implemented. A panel 1.3 build 9
+retry; automatic retry in `fetch_batch` is not implemented. A panel 2.0 build 11
 batch preview/submit dialog was added after this run; a batch-level page and
 Windows login task remain unbuilt/not registered, and a restart or sign-out was
 not re-tested.
