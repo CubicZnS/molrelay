@@ -41,6 +41,9 @@ class TestQueue(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Client(host, "")
 
+    def test_private_https_client_allows_slow_chunk_transfers(self):
+        self.assertEqual(Client("http://127.0.0.1:1", "unused").timeout, 120)
+
     def test_idempotence_concurrency_and_fencing(self):
         self.op.request("/jobs", self.body)
         self.assertEqual(len(self.op.request("/jobs")), 1)

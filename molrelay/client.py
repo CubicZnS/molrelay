@@ -12,6 +12,8 @@ from .contracts import Result, digest
 from .deck import Quantum, deck
 from .qreport import xyz_text
 
+REQUEST_TIMEOUT = 120  # seconds; a private Tailscale relay can make 512 KiB parts slow.
+
 
 class Rejected(Exception):
     def __init__(self, status: int):
@@ -20,7 +22,7 @@ class Rejected(Exception):
 
 
 class Client:
-    def __init__(self, url: str, secret: str):
+    def __init__(self, url: str, secret: str, timeout: float = REQUEST_TIMEOUT):
         target = urlsplit(url)
         if (
             target.path not in ("", "/")
@@ -42,9 +44,10 @@ class Client:
             else http.client.HTTPConnection
         )
         self.secret = secret
+        self.timeout = timeout
 
     def request(self, path: str, body: BaseModel | None = None):
-        connection = self.transport(self.host, self.port, timeout=8)
+        connection = self.transport(self.host, self.port, timeout=self.timeout)
         try:
             payload = body.model_dump_json().encode() if body else None
             connection.request(
