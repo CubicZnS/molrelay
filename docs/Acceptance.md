@@ -1,5 +1,7 @@
 # Panel 1.2 · ChemDraw M2
 
+**v0.5 electronic-structure files (2026-12-24)** — source and synthetic/loopback validation only: optional `cubes` for total SCF density and HOMO/LUMO, fixed `cubegen.exe` commands, `electronic-v1` claim capability, validated fixed-name cube transfer, orbital CSV. The Windows 16W run is pending (win01 unreachable); see [Electronic-Structure.md](Electronic-Structure.md).
+
 See [M2 validation](M2-Validation.md) for the 2026-12-23 three-host rehearsal, scoped Windows comparisons and outstanding release checks. The v0.2 entries below describe the earlier baseline.
 
 **M3 research batches (2026-12-24)** — `batch-v1` is deployed on the three hosts: Mac mini controller (restarted, schema migrated), Windows worker (restarted on df8a9c7), MacBook panel 2.0 build 11. The panel adds 「新建研究批次」 (SMILES conformers or multi-record SDF → preview → authorized submit) and the queue detail shows batch and step. A production HTTPS batch (water Opt+Freq → geometry-derived Def2TZVP SP) completed both normal steps and all six artifact digests verified after chunked download; see [M3 batch](M3-Batch.md). Batch-level wait/fetch/cancel pages and logout/reboot recovery remain unverified.

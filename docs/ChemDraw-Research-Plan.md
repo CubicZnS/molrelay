@@ -2,6 +2,8 @@
 
 **状态**　面板 1.2 已实现 M0–M2 的单结构开发范围。首批五个基础模板已做 Windows 对照。ChemDraw 各导出方式及生产 HTTPS 路径仍需独立验收，详见 [M2 验收记录](M2-Validation.md)。**2026-12-24 进展：M3 研究批次的 controller `batch-v1`、CLI 构建器、合成日志与 win01 隔离水批次验证已完成，见 [M3 研究批次](M3-Batch.md)；面板 2.0 build 11 已加入批次构建预览与提交对话框，批次级等待/下载页未做，M4 起为后续计划。**
 
+**2026-12-24 v0.5 进展：电子结构 M2–M4 中「电子密度、HOMO/LUMO」的文件分支完成源码与合成验证（未 16W 实测）：可选 `cubes` 字段、固定 cubegen 命令、`electronic-v1` claim 能力、cube 积分/归一化/原子顺序校验与轨道 CSV，见 [Electronic-Structure.md](Electronic-Structure.md)。其余电子结构项与 M4 科研工作流仍未做。**
+
 **目标体验**　在 MacBook 用 ChemDraw 画好结构，粘贴或拖进 MolRelay，核对三维构象，选择研究目的，预览即将执行的计算并一次确认。Mac mini 管理已确认的任务，Windows 工作站运行 Gaussian。回来后可以从面板看到每个结论使用了哪个分子、哪次计算、哪些原始数值。
 
 **首个可交付版本**　以一个手性有机小分子为例，先跑通 MOL 文件导入、立体化学核对、三维预览、Opt + Freq、结果下载与分段检查。另用一对对映体做防错测试。这个版本不依赖剪贴板私有格式、不需要 Mac mini 安装 ChemDraw，也不需要大模型 API。

@@ -16,6 +16,7 @@ class WinEnvTest(unittest.TestCase):
         self.install.mkdir()
         (self.install / "g16.exe").write_bytes(b"MZ")
         (self.install / "formchk.exe").write_bytes(b"MZ")
+        (self.install / "cubegen.exe").write_bytes(b"MZ")
         (self.install / "release_a03.txt").write_text(
             "Gaussian 16 Revision A.03 Release Notes\n", encoding="latin1"
         )

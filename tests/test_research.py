@@ -183,11 +183,24 @@ def water(task="optfreq", **kwargs):
     )
 
 
+def fitted_fixture(q):
+    """Synthetic logs must print as many occupied orbitals as this molecule has."""
+    if q.multiplicity != 1:
+        return FIXTURE
+    electrons = sum(ELEMENTS.index(a[0]) for a in q.atoms) - q.charge
+    occupied = " ".join(["-0.5"] * (electrons // 2))
+    return FIXTURE.replace(
+        " Alpha  occ. eigenvalues -- -20.5 -1.5 -1.1 -0.8 -0.5\n",
+        f" Alpha  occ. eigenvalues -- {occupied}\n",
+    )
+
+
 def synthetic(q):
     title = deck(q).splitlines()[5]
     header = f" #p B3LYP/6-31G(d) {TASKS[q.task]} Int=UltraFine\n {title}\n"
-    opt = FIXTURE.split(" Frequencies")[0] + " Normal termination of Gaussian 16\n"
-    freq = FIXTURE.replace(" Optimization completed.\n", "")
+    fixture = fitted_fixture(q)
+    opt = fixture.split(" Frequencies")[0] + " Normal termination of Gaussian 16\n"
+    freq = fixture.replace(" Optimization completed.\n", "")
     sp = opt.replace(" Optimization completed.\n", "")
     if q.task in ("opt", "freq", "sp"):
         return header + {"opt": opt, "freq": freq, "sp": sp}[q.task]

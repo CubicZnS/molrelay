@@ -119,6 +119,11 @@ def download_result(
             structure=structure,
             worker_status=summary["analysis"]["status"],
         )
+        electronic = summary.get("electronic")
+        if electronic is not None or q.cubes != "none":
+            from .electronic import attach_download
+
+            attach_download(review, q, electronic, path / "analysis")
         execution = summary.get("execution")
         if execution is not None:
             (path / "execution.json").write_text(

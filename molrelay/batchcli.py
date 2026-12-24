@@ -223,6 +223,12 @@ def parser() -> argparse.ArgumentParser:
     b.add_argument("--cores", type=int, default=2)
     b.add_argument("--memory-gb", type=int, default=2)
     b.add_argument("--npa", action="store_true")
+    b.add_argument(
+        "--cubes",
+        choices=("none", "density", "frontier", "density+frontier"),
+        default="none",
+        help="request fixed electron-density and/or frontier-orbital cube files",
+    )
     b.add_argument("--follow-basis", help="add one geometry-derived SP follower per candidate")
     b.add_argument("--parallel", type=int, default=1)
     b.add_argument("--max-jobs", type=int)
@@ -281,6 +287,7 @@ def cli(argv, prompt):
             "cores": args.cores,
             "memory_gb": args.memory_gb,
             "npa": args.npa,
+            "cubes": args.cubes,
         }
         if args.charge is not None:
             options["charge"] = args.charge

@@ -28,7 +28,7 @@ FIXTURE = """ Charge = 0 Multiplicity = 1
  3 1 0 0 1 0
  ---
  SCF Done: E(RB3LYP) = -7.6D+01 A.U.
- Alpha  occ. eigenvalues -- -1.1 -0.5
+ Alpha  occ. eigenvalues -- -20.5 -1.5 -1.1 -0.8 -0.5
  Alpha virt. eigenvalues -- 0.10 0.2
  Optimization completed.
  Frequencies -- 1000 2000 3000

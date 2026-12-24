@@ -147,3 +147,31 @@ batch creation page. Local SDF/multi-conformer building is operator-side only
   operator actions (local preview, native passphrase, `/batches` submit) and shows
   batch/step plus waiting/blocked in the queue detail; batch-level wait/fetch or
   cancel pages remain absent. Logout/reboot recovery remains outstanding.
+
+## Electronic-structure cube extension (electronic-v1, v0.5)
+
+`Quantum.cubes` is an optional literal (`none` default, `density`, `frontier`,
+`density+frontier`). With `none` the serialized request and its log-title
+fingerprint are byte-identical to the v0.4 contract and qualified water decks
+stay qualified; a non-default value is included in that title fingerprint.
+`Claim.capabilities` can include `electronic-v1`; the controller skips a cube
+request for a claim that does not declare it. Deploy the controller before
+workers: old controllers reject the new claim field, while old workers may
+still claim ordinary `none` jobs from the new controller. Cube names are fixed:
+`density.cube`, `homo.cube`, `lumo.cube`, `alpha_homo.cube`, `alpha_lumo.cube`,
+`beta_homo.cube`, `beta_lumo.cube`; they join the existing 512 KiB chunk channel
+(one file per name, all-or-nothing manifest verification) and a manifest may not
+contain cube names the request cannot produce. No arbitrary route, executable,
+path or grid parameter is accepted: `cubegen.exe 0 <kind> job.fchk <name> 0 h`
+uses the standard 80³ grid, a 600 s per-command timeout, the task cwd and the
+existing Gaussian environment. Cube values and grid vectors are atomic units
+(e/bohr^3; bohr^-3/2; bohr). `finalize_run` writes `electronic.json`, validates
+atom order/coordinates, density integral and orbital normalization, and marks
+any missing file, failed command or check as `review`. `summary.electronic`
+survives large-analysis compression; download restores `electronic.json` and
+`analysis.electronic` after its log-only re-analysis. Analysis sections now also
+carry full `orbitals` arrays, frontier orbital numbers and `electron_count`,
+with `step-N.orbitals.csv` exported; occupied counts are checked against the
+charge/multiplicity (restricted alpha-only means N/2). This is source plus
+synthetic/loopback validation only — a Windows 16W cubegen run is still pending.
+File output only: no isosurface rendering, Hirshfeld/CHELPG/ESP/spin density or NBO.

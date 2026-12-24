@@ -13,8 +13,30 @@ from .client import Client
 from .contracts import Claim, Id, Strict
 
 CHUNK = 512 * 1024
-Name = Literal["job.log", "job.chk", "job.fchk"]
-NAMES: tuple[Name, ...] = ("job.log", "job.chk", "job.fchk")
+Name = Literal[
+    "job.log",
+    "job.chk",
+    "job.fchk",
+    "density.cube",
+    "homo.cube",
+    "lumo.cube",
+    "alpha_homo.cube",
+    "alpha_lumo.cube",
+    "beta_homo.cube",
+    "beta_lumo.cube",
+]
+NAMES: tuple[Name, ...] = (
+    "job.log",
+    "job.chk",
+    "job.fchk",
+    "density.cube",
+    "homo.cube",
+    "lumo.cube",
+    "alpha_homo.cube",
+    "alpha_lumo.cube",
+    "beta_homo.cube",
+    "beta_lumo.cube",
+)
 
 
 class Part(Strict):

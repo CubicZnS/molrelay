@@ -428,6 +428,13 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                 ).fetchall()
                 row = None
                 for candidate in candidates:
+                    job_data = task_model.validate_json(candidate["job"])
+                    if (
+                        isinstance(job_data, Quantum)
+                        and job_data.cubes != "none"
+                        and "electronic-v1" not in body.capabilities
+                    ):
+                        continue
                     if candidate["batch"] is not None:
                         batch = db.execute(
                             "SELECT body,cancelled FROM batches WHERE id=?",
@@ -504,6 +511,23 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                     ) not in ("normal", "review", "error"):
                         raise HTTPException(422, "Missing scientific status")
                     validate_manifest(db, id, record.get("artifacts"))
+                    from .electronic import possible_names
+
+                    manifest_names = set(record.get("artifacts") or {})
+                    if not {
+                        name for name in manifest_names if name.endswith(".cube")
+                    } <= possible_names(task):
+                        raise HTTPException(422, "Unexpected cube file")
+                    if task.cubes != "none":
+                        electronic = record.get("electronic")
+                        if (
+                            not isinstance(electronic, dict)
+                            or electronic.get("requested") != task.cubes
+                        ):
+                            raise HTTPException(422, "Missing electronic record")
+                        for name in electronic.get("files") or {}:
+                            if name not in manifest_names:
+                                raise HTTPException(422, "Missing cube file")
             state = "failed" if error else "succeeded"
             db.execute(
                 "UPDATE jobs SET state=?,result=?,error=?,updated=? WHERE id=?",

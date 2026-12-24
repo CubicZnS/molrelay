@@ -71,6 +71,7 @@ def assess(q: Quantum, text: str, structure: dict | None = None) -> dict:
         "".join(line.lower().split()) for line in gjf.splitlines() if line.startswith("#")
     ]
     numbers = [ELEMENTS.index(a[0]) for a in q.atoms]
+    electrons = sum(numbers) - q.charge
     for index, s in enumerate(steps):
         label = expected[index] if index < len(expected) else "?"
         s["step"] = label
@@ -97,6 +98,28 @@ def assess(q: Quantum, text: str, structure: dict | None = None) -> dict:
         check(
             method in {p + q.method.lower() for p in ("", "r", "u", "ro")}, "SCF 方法不符或缺失"
         )
+        orbitals = s.get("orbitals") or {}
+        if orbitals:
+            alpha = orbitals.get("alpha") or {}
+            beta = orbitals.get("beta") or {}
+            alpha_occ = len(alpha.get("occupied") or [])
+            if beta:
+                expected_alpha = (electrons + q.multiplicity - 1) // 2
+                expected_beta = electrons - expected_alpha
+                check(alpha_occ == expected_alpha, "alpha 占据轨道数与电子数不符")
+                check(
+                    len(beta.get("occupied") or []) == expected_beta,
+                    "beta 占据轨道数与电子数不符",
+                )
+            else:
+                # Restricted closed shell prints one doubly-occupied alpha block.
+                check(q.multiplicity == 1, "开壳层缺少 beta 轨道")
+                check(alpha_occ == electrons // 2, "alpha 占据轨道数与电子数不符")
+        if q.cubes in ("frontier", "density+frontier"):
+            check(bool(s.get("alpha_frontier")), "缺少 alpha 前线轨道")
+            expected_beta = electrons - (electrons + q.multiplicity - 1) // 2
+            if expected_beta and (s.get("orbitals") or {}).get("beta"):
+                check(bool(s.get("beta_frontier")), "缺少 beta 前线轨道")
         if index == 0 or label == "SP":
             check(route == requested_routes[0 if index == 0 else -1], "Route 与预览不符")
             check(

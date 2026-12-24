@@ -44,6 +44,21 @@
 - normal 表示通过所选检查，review 需复核，incomplete 可能还在写入，error 表示错误终止。后三者仍生成分析文件，命令退出码为 2。SCF、优化、内存、磁盘、输入和检查点错误会提供排查建议。程序不会擅自改变方法或自动重算。
 - ONIOM 多层结果不做统一能量解释。不要把某一层 SCF 当成外推能量。只解析普通文本，文件上限为 128 MB。
 
+### 2.1 · 电子密度与 HOMO/LUMO cube 文件（v0.5，待 16W 实测）
+
+`quantum draft`、`quantum prepare` 的 request.json 可加可选字段 `cubes`：`none`（默认）、`density`、`frontier`、`density+frontier`。CLI 对应 `--cubes`；面板的「电子结构文件」下拉框和 `batch build --cubes` 也支持。完整说明、单位和失败条件见 [Electronic-Structure.md](Electronic-Structure.md)。
+
+```sh
+./scripts/molrelay quantum draft runs/water-cube --xyz water.xyz --task sp --cubes density+frontier
+./scripts/molrelay quantum draft runs/ethanol-cube --smiles CCO --task sp --cubes frontier
+```
+
+- 后台在 formchk 之后用 g16 同目录的 `cubegen.exe` 从 `job.fchk` 生成：`density.cube`、`homo.cube`/`lumo.cube`（单个 alpha 区块）或 `alpha_homo.cube` 等四个（打印了 alpha、beta 两个自旋区块时）。`winenv.discover()` / `quantum doctor` 的 `cubegen` 字段报告它是否存在。
+- 只回传 Gaussian 原生 cube 文件，**不渲染等值面**。所有值用原子单位（密度 e/bohr³，轨道 bohr⁻³ᐟ²，网格 bohr）；日志轨道本征值用 Hartree，`step-N.orbitals.csv` 同时给 eV。HOMO–LUMO gap 不是吸收峰。
+- `cubegen` 固定参数是 `0 <kind> job.fchk <name> 0 h`（80³ 标准网格，600 秒超时）。任务会校验原子顺序/坐标、密度积分（电子数 ±1%）、轨道归一化（1 ±2%）、MO 编号；任何缺失或失败把科学状态降为 `review` 并在 `electronic.json` / issues 说明。
+- 新 worker 在 claim 中声明 `capabilities: ["electronic-v1"]`；控制端只会把 cube 任务发给声明该能力的 worker。**部署顺序：先更新控制端，再更新 worker。** 回传仍是 `job.log`、`job.chk`、`job.fchk` 加新的固定名 `.cube` 分块；`summary.electronic` 和 `electronic.json` 是元数据。
+- **这一项还没有在 Windows 16W 上实机验证**（2026-12-24 win01 不可达）。用旧 water 输入（`cubes` 为 none）时 deck 和旧参考哈希完全不变。
+
 ## 3 · Mac mini 与 Windows 联调（v0.3）
 
 先按 [部署指南](Deployment.md) 配置私有 HTTPS、双角色口令和 mini 控制端。所有设备升级到同一版本。Gaussian 队列按 engine 隔离：`screen-v1` 的旧 worker 不会领取 `gaussian-v1` 任务；`/nodes` 会显示节点最近使用的 engine。

@@ -48,7 +48,8 @@ function batchDraft() {
     multiplicity: $("#batchMultiplicity").valueAsNumber,
     cores: $("#batchCores").valueAsNumber,
     memory_gb: $("#batchMemory").valueAsNumber,
-    npa: $("#batchNpa").checked
+    npa: $("#batchNpa").checked,
+    cubes: $("#batchCubes").value
   };
   if (kind === "smiles") options.charge = $("#batchCharge").valueAsNumber;
   const draft = {
@@ -127,6 +128,7 @@ window.batchOperatorResult = (action, reply) => {
       ...s.preview.map(p => p.key + "  " + p.task + " " + p.method + "/" + p.basis +
         (p.after.length ? "  after=" + p.after.join(",") : "") +
         (p.geometry_from ? "  geometry_from=" + p.geometry_from : "") +
+        (p.cubes && p.cubes !== "none" ? "  cubes=" + p.cubes : "") +
         "  " + p.atoms + " atoms")
     ];
     $("#batchPreview").textContent = lines.join("\n");

@@ -99,6 +99,10 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 3. 勾选已核对，点「确认提交批次」，在原生对话框输入 Operator 口令。回执后任务队列会出现各步骤；任务详情会显示「批次」和「步骤」。`等待依赖` 和 `依赖受阻` 状态分别表示等待前置步骤和前置失败/复核/几何不可用。
 4. 面板只提供批次构建、预览和提交。批次总体状态、等待、下载和取消仍用 CLI：`molrelay batch status/wait/cancel/fetch`（见 [M3 研究批次](M3-Batch.md)）。
 
+### 电子密度与 HOMO/LUMO 文件（v0.5，待 16W 实测）
+
+任务对话框的「电子结构文件」可选电子密度 cube、HOMO/LUMO cube 或两者（命令行 `--cubes density|frontier|density+frontier`；批次对话框也有）。回传的是原始 Gaussian cube 文件，不做等值面图。它需要 Windows 16W 的 `cubegen.exe`，并通过新的 `electronic-v1` claim 能力门控。**升级时先更新 Mac mini 控制端，再更新 Windows worker 与面板**；旧 worker 不会领取 cube 任务。先看 `quantum doctor` 的 `cubegen` 字段。该功能目前只有源码与合成/loopback 验证，尚未在 16W 上实测；细节与单位见 [Electronic-Structure.md](Electronic-Structure.md)。
+
 ### 新建计算任务与下载结果
 
 1. 点击「新建计算任务」。可输入「计算乙醇在水中的结构优化和频率，4 核，8 GB」或「计算 CAS 123-86-4 的单点能」。也可以单独输入 CAS 号、单分子 SMILES，或选择 UTF-8 单帧 XYZ 文件（最多 64 KB）。ChemDraw 中可选中单个分子，使用 Edit → Copy As → SMILES，再粘贴至 SMILES 页。

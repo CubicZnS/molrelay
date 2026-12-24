@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import psutil
 
@@ -16,6 +17,13 @@ from . import winenv
 from .client import Client
 from .contracts import Artifact, Claim, Delivery, Result, Submission, Ticket, digest, uid
 from .deck import Quantum, deck
+from .electronic import CAPABILITY as ELECTRONIC_CAPABILITY
+from .electronic import (
+    apply_to_result,
+    missing_record,
+)
+from .electronic import generate as generate_electronic
+from .electronic import report as electronic_report
 from .glog import analyze
 from .progress import Progress
 from .qreport import xyz_text
@@ -35,10 +43,21 @@ def claim_job(api: Client, folder: Path, name: str):
     pending = folder / "assignment.json"
     if not folder.exists():
         folder.mkdir(mode=0o700, parents=True)
-        save(pending, Claim(engine="gaussian-v1", worker=name, attempt=uid()))
+        save(
+            pending,
+            Claim(
+                engine="gaussian-v1",
+                worker=name,
+                attempt=uid(),
+                capabilities=[ELECTRONIC_CAPABILITY],
+            ),
+        )
     request = Claim.model_validate_json(pending.read_bytes())
     if request.worker != name:
         raise ValueError("Use the original worker name")
+    if "electronic-v1" not in request.capabilities:
+        request = request.model_copy(update={"capabilities": ["electronic-v1"]})
+        save(pending, request)
     message = api.request("/claim", request)
     if not message:
         return None
@@ -71,6 +90,8 @@ def report_text(folder: Path, q: Quantum, result: dict) -> str:
         lines.append(detail.read_text(encoding="utf8"))
     else:
         lines.append("Review job.log and summary.json before scientific use.")
+    if result.get("electronic"):
+        lines += ["", electronic_report(result["electronic"])]
     return "\n".join(lines) + "\n"
 
 
@@ -94,6 +115,17 @@ def deliver(api: Client, folder: Path):
         result = assess(q, text)
         if result["status"] == "incomplete":
             raise ValueError("Incomplete log. Wait for exit.")
+        if q.cubes != "none":
+            record = None
+            electronic_path = jobdir / "electronic.json"
+            if electronic_path.is_file():
+                try:
+                    record = json.loads(electronic_path.read_text(encoding="utf8"))
+                except ValueError:
+                    record = None
+            if record is None:
+                record = missing_record(q, "缺少可读取的 electronic.json")
+            apply_to_result(result, record)
         execution = None
         execution_path = jobdir / "execution.json"
         if execution_path.exists():
@@ -103,7 +135,13 @@ def deliver(api: Client, folder: Path):
         claim = Claim.model_validate_json((folder / "assignment.json").read_bytes())
         manifest = upload(api, ticket.id, claim, jobdir)
         state = result["status"]
-        summary = {"job": q.model_dump(), "artifacts": manifest, "analysis": result}
+        summary: dict[str, Any] = {
+            "job": q.model_dump(),
+            "artifacts": manifest,
+            "analysis": result,
+        }
+        if q.cubes != "none":
+            summary["electronic"] = result.get("electronic")
         sections = result.get("sections") or []
         if sections and sections[-1].get("geometry_atomic_number_angstrom"):
             # Batch continuations need the optimized geometry even when a large
@@ -365,15 +403,9 @@ def monitor(
 
 
 def finalize_run(folder: Path, q: Quantum, exe: Path) -> dict:
-    """Write analysis artifacts, final geometry and formatted checkpoint evidence."""
+    """Write analysis artifacts, cubes, final geometry and formatted checkpoint evidence."""
     log = folder / "job.log"
     result = analyze(log, folder / "analysis", request=q)
-    (folder / "analysis.json").write_text(
-        json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf8"
-    )
-    (folder / "report.md").write_text(
-        (folder / "analysis" / "report.md").read_text(encoding="utf8"), encoding="utf8"
-    )
     sections = result["sections"]
     xyz = xyz_text(sections[-1]) if sections else None
     if xyz:
@@ -399,6 +431,20 @@ def finalize_run(folder: Path, q: Quantum, exe: Path) -> dict:
         except (OSError, subprocess.TimeoutExpired) as exc:
             record["formchk_error"] = type(exc).__name__
     record["fchk_bytes"] = fchk.stat().st_size if fchk.is_file() else 0
+    if q.cubes != "none":
+        electronic = generate_electronic(folder, q, exe, sections[-1] if sections else None)
+        apply_to_result(result, electronic)
+        record["electronic_cube_files"] = {
+            name: item["bytes"] for name, item in electronic["files"].items()
+        }
+        record["electronic_issues"] = len(electronic["issues"])
+    text = json.dumps(result, indent=2, allow_nan=False) + "\n"
+    (folder / "analysis.json").write_text(text, encoding="utf8")
+    (folder / "analysis" / "analysis.json").write_text(text, encoding="utf8")
+    report = (folder / "analysis" / "report.md").read_text(encoding="utf8")
+    if result.get("electronic"):
+        report += "\n\n" + electronic_report(result["electronic"]) + "\n"
+    (folder / "report.md").write_text(report, encoding="utf8")
     (folder / "execution.json").write_text(json.dumps(record), encoding="ascii")
     return result
 
@@ -458,6 +504,12 @@ def cli(argv, prompt):
             p.add_argument("--charge", type=int, default=0)
             p.add_argument("--multiplicity", type=int, default=1)
             p.add_argument("--npa", action="store_true")
+            p.add_argument(
+                "--cubes",
+                choices=("none", "density", "frontier", "density+frontier"),
+                default="none",
+                help="request fixed electron-density and/or frontier-orbital cube files",
+            )
         if name not in ("doctor", "templates"):
             p.add_argument("path", type=Path)
         if name == "doctor":

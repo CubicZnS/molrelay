@@ -148,6 +148,12 @@
             <label>自旋多重度<input type="number" id="multiplicity" min="1" max="9" value="1" required></label>
             <label>核数<input type="number" id="cores" min="1" max="16" value="2" required></label>
             <label>内存 GB<input type="number" id="memory_gb" min="1" max="24" value="2" required></label>
+            <label>电子结构文件<select id="cubes">
+              <option value="none">不生成</option>
+              <option value="density">电子密度 cube</option>
+              <option value="frontier">HOMO / LUMO cube</option>
+              <option value="density+frontier">电子密度 + HOMO / LUMO cube</option>
+            </select></label>
           </div>
           <label class="check"><input id="npa" type="checkbox">NPA 布居分析</label>
         </div>
@@ -195,6 +201,12 @@
           <label>自旋多重度<input id="batchMultiplicity" type="number" min="1" max="9" value="1" required></label>
           <label>核数<input id="batchCores" type="number" min="1" max="16" value="2" required></label>
           <label>内存 GB<input id="batchMemory" type="number" min="1" max="24" value="2" required></label>
+          <label>电子结构文件<select id="batchCubes">
+            <option value="none">不生成</option>
+            <option value="density">电子密度 cube</option>
+            <option value="frontier">HOMO / LUMO cube</option>
+            <option value="density+frontier">电子密度 + HOMO / LUMO cube</option>
+          </select></label>
         </div>
         <label class="check"><input id="batchNpa" type="checkbox">NPA 布居分析</label>
       </div>

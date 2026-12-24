@@ -1,0 +1,107 @@
+# 电子结构文件 · electron density 与 HOMO/LUMO cube（v0.5）
+
+2026-12-24。这是 ChemDraw 研究计划 §4.2「电子结构 M2–M4」中**只需要文件、不做可视化**的一部分。
+源码已实现并用合成日志、合成 cube 与本地 loopback 队列验证；**未在 Windows 16W 上实机验证**——
+当天 win01 不可达，按操作者要求没有进行实测。当前验证等级为「可预览」，不是「实机核对通过」。
+
+## 范围
+
+`gaussian-v1` 增加一个可选的严格字段 `cubes`，默认 `"none"`。取值：
+
+| 取值 | 回传的文件 | cubegen kind |
+| --- | --- | --- |
+| `none` | 无 | — |
+| `density` | `density.cube` | `density=scf`（总 SCF 电子密度） |
+| `frontier` | 见下 | `MO=HOMO` / `MO=LUMO`（两个自旋区块时用 `AMO=` / `BMO=`） |
+| `density+frontier` | 以上全部 | 以上全部 |
+
+**前线轨道文件名**由日志实际打印的自旋区块决定，不靠多重度猜：
+
+- 只有一个 alpha 占据区块（通常的闭壳层 RHF/RDFT）：`homo.cube`、`lumo.cube`。
+- 同时有 alpha、beta 区块（例如 UHF 单重态，或通常的开壳层）：
+  `alpha_homo.cube`、`alpha_lumo.cube`、`beta_homo.cube`、`beta_lumo.cube`。
+  若某自旋通道没有占据轨道（如 H 原子的 beta 通道），则不生成该通道的 HOMO。
+- 轨道号来自打印的本征值：HOMO = 占据轨道数（按自旋分别计数），LUMO = HOMO + 1。
+
+不申请 cube 时，既有请求字节不变，旧的水分子 deck 哈希与模板资格不变；申请 cube 的请求进入
+`fingerprint()` 的摘要，所以它的 deck 标题与文献参考 hash 不同，检查等级不会错误地显示为实机核对。
+
+## 生成方式（在 Windows worker 上）
+
+1. Gaussian files 模式结束、`formchk.exe` 生成 `job.fchk`。
+2. 若 `cubes != "none"`，`quantum.finalize_run` 用固定 argv 调用 g16 同目录的 `cubegen.exe`：
+
+   ```text
+   cubegen.exe 0 density=scf job.fchk density.cube 0 h
+   cubegen.exe 0 MO=HOMO   job.fchk homo.cube    0 h
+   cubegen.exe 0 MO=LUMO   job.fchk lumo.cube    0 h
+   ```
+
+   cwd 是任务目录，环境沿用 `GAUSS_EXEDIR`/`PATH` 与任务私有 `GAUSS_SCRDIR`。
+   `0` 表示 cubegen 标准自动 80³ 网格（不论体系多大，点数固定，约 7–10 MB/文件）；`h` 带 Gaussian 头。
+   每条命令 600 秒超时；超时或非零返回删除半成品、记 issue 并把科学状态降为 `review`。
+   没有 `cubegen.exe`、没有 `job.fchk`、残留同名文件都会记录并降为 `review`，不会静默跳过。
+3. 新的固定文件名进入 512 KiB 分块通道的允许清单（`transfer.NAMES`）：`density.cube`、
+   `homo.cube`、`lumo.cube`、`alpha_homo.cube`、`alpha_lumo.cube`、`beta_homo.cube`、`beta_lumo.cube`。
+   服务端仍只接受请求可能产生的那组名字；没有申请 cube 的任务上传 cube 会 422。
+   已回传的原始 `job.log`、`job.chk`、`job.fchk` 不变，`job.fchk` 本来就是其他工具的下游入口。
+
+`winenv.discover()` 现在同时报告 g16 同目录的 `cubegen.exe` 是否存在。它不要求安装 GaussView。
+
+## 单位与核对
+
+Gaussian cube 文件全部用原子单位：原点与步长向量为 bohr，密度为 e/bohr³，轨道振幅为 bohr⁻³ᐟ²。
+日志里的轨道本征值与 SCF 能量是 Hartree；导出的 CSV 同时给出 eV，换算用 27.211386245988 eV/Eh。
+**HOMO–LUMO gap 只是轨道本征值之差，不是吸收峰**。没有渲染等值面，也不设/记录等值面阈值。
+
+`finalize_run`（以及下载后的复核）对每个 cube 做以下检查，任一项失败都会追加 issue 并把状态降为 `review`：
+
+- 头部：原子数、原子序数顺序与请求/日志几何一致（坐标 bohr→Å 比较，容差 0.002 Å），网格完整；
+- 电子密度：∫ρ dV 与 `sum(Z) − charge` 相差不超过 1%；密度头原子数为正；
+- 轨道：头原子数为负；MO 头恰好一个轨道、编号等于日志 HOMO/LUMO 轨道号；∫|φ|² dV 在 1 ± 2% 内；
+- 任何截断、非 ASCII、非有限数、网格过大（>4,000,000 点）或文件 >128 MB 都拒绝读取。
+
+`analysis.json` / analysis 目录新增：
+
+- 每段 `orbitals`：`alpha`/`beta` 的 `occupied` 与 `virtual` 本征值数组（Hartree，来自日志）；
+- `alpha_frontier` / `beta_frontier` 增加 `homo_orbital`、`lumo_orbital`（1 基）、
+  `occupied_count`、`virtual_count`；原有 `homo_hartree`、`lumo_hartree`、`gap_eV` 保留；
+- 每段 `electron_count` = 原子序数之和 − 电荷；
+- `step-N.orbitals.csv`：`spin,orbital_index,occupation,energy_hartree,energy_eV,frontier`，
+  其中 `frontier` 标 HOMO/LUMO，其他留空；只对日志实际打印的区块写行。
+
+`review.assess` 现在核对占据轨道数与电子数：只打印 alpha 区块时按受限闭壳层 `N/2` 计算；
+两个区块时用 `(N ± (multiplicity−1))/2`。它们与电荷/多重度不符会进入 `review`。
+申请了 `frontier` 但日志没有 alpha 前线轨道（或在有 beta 通道且有 beta 电子却缺 beta 前线轨道）也会进入 `review`。
+
+## 交付与界面
+
+- `finalize_run` 写 `electronic.json`；`deliver` 将它合入 `analysis["electronic"]`，并放在 `summary["electronic"]`
+  顶层（summary 过大被压缩时也不丢失）；`download_result` 重新分析日志后把它恢复并另写 `electronic.json`。
+- `electronic.json` 记录 `requested`、电荷、多重度、电子数、`spin_channels`、每条命令的返回码/耗时/
+  stderr 尾部、每个文件的 `grid`、`value_unit`、`min`/`max`、`integral_electrons` 或 `integral_squared`、
+  `orbital_number`、`energy_hartree`、`bytes`、`ok`。没有生成的文件只在 `issues` 里说明。
+- 面板新增「电子结构文件」下拉框（单任务与「新建研究批次」都有）；下载后的结果页显示文件名、kind、
+  网格、积分/归一化、轨道号与校验状态。**不绘制轨道或密度等值面**——按操作者要求只交付文件。
+- CLI：`quantum draft ... --cubes density|frontier|density+frontier`；`batch build ... --cubes ...`；
+  `quantum analyze` 会导出上述 CSV 和段落字段，但没有 `job.fchk` 时不能生成 cube。
+
+## 能力协商与部署顺序
+
+`Claim` 增加可选的 `capabilities` 列表，唯一值 `electronic-v1`。新的 Gaussian worker 在 claim 时声明它；
+控制端的 `/claim` 只在 worker 声明 `electronic-v1` 时才把 `cubes != "none"` 的任务发出去。
+旧 worker 不会领取自己无法解释的 cube 请求，任务保持 queued。该字段随 claim/ticket/delivery 共享，
+旧控制端不认识新字段会拒绝新 claim，因此**部署时必须先更新 Mac mini 控制端，再更新 Windows worker 与面板**。
+`none` 的普通任务仍可被旧 worker 领取（Capability 是新增字段，旧端已知的 Claim JSON 仍可解析）。
+
+## 验证边界与下一步
+
+2026-12-24 的 macOS 验证：118 tests OK（新增 `tests/test_electronic.py` 10 项，使用合成日志和合成 cube）、
+Ruff check/format、mypy、compileall 通过。覆盖：受限/双自旋的 cube 计划与文件名、cube 解析、
+密度积分/轨道归一化/原子顺序/MO 编号校验、cubegen 假进程、finalize→deliver→chunk→download 闭环、
+能力门控与占用数复核。**没有调用真实 Gaussian 16W、cubegen.exe 或真实 16W cube。**
+
+win01 恢复后需要做的第一件事：`quantum doctor` 确认 `cubegen` 字段；在隔离目录跑一个 water SP
+`cubes="density+frontier"`，核对 cubegen 版本、80³ 网格、三个文件大小与积分、分块传输及下载后状态。
+在此之前不宣称 16W 实测通过。仍未做：Hirshfeld、CHELPG、ESP、自旋密度、NBO、等值面绘图、
+激发态电子密度与差分密度、cube 的数值方法精度基准。

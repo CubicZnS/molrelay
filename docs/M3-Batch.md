@@ -12,7 +12,7 @@
 - 取消：取消批次把所有 `waiting`/`queued`/`running` 步骤标为 `cancelled`，已 `succeeded` 的步骤和已回传文件保留。仍在运行的 worker 在下一次心跳收到 `cancelled`，与原有单任务取消一致。
 - 恢复：步骤、依赖、预算和内部结果都在控制端 SQLite 中；控制端重启后会重新核对等待步骤。原有 worker 的单次 attempt 不重启动、上传续传与 `interrupted` 语义保持不变。
 
-范围外：面板里创建/浏览批次的页面尚未实现（面板快照只增加了 `waiting`/`blocked` 状态的显示）；没有自动构象排序、去重、相对自由能或热化学汇总（那是 M4）；没有自动重试或重新打开已取消/受阻步骤；电子结构入口与任何可视化本轮未做（已有回传仍是 `job.log` 与 `job.fchk` 等原文件）。
+范围外：面板里创建/浏览批次的页面尚未实现（面板快照只增加了 `waiting`/`blocked` 状态的显示）；没有自动构象排序、去重、相对自由能或热化学汇总（那是 M4）；没有自动重试或重新打开已取消/受阻步骤；电子结构入口与任何可视化本轮未做（已有回传仍是 `job.log` 与 `job.fchk` 等原文件）；v0.5 另有电子密度/HOMO cube 文件入口，见 [Electronic-Structure.md](Electronic-Structure.md)。
 
 ## 契约与调度语义
 

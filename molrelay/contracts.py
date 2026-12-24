@@ -25,6 +25,9 @@ def uid() -> str:
     return uuid4().hex
 
 
+Capability = Literal["electronic-v1"]
+
+
 def digest(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -64,6 +67,7 @@ class Claim(Strict):
     engine: Literal["screen-v1", "gaussian-v1"] = "screen-v1"
     worker: WorkerName
     attempt: Id
+    capabilities: list[Capability] = Field(default_factory=list, max_length=4)
 
 
 class Ticket(Claim):

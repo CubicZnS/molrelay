@@ -75,6 +75,7 @@ def batch_preview(draft: BatchDraft) -> dict:
             "final_basis": step.job.final_basis,
             "after": step.after,
             "geometry_from": step.geometry_from,
+            "cubes": step.job.cubes,
             "atoms": len(step.job.atoms),
         }
         for step in batch.steps
@@ -222,6 +223,38 @@ def compact(review: dict) -> dict:
         ):
             row[k] = s[k][:750]
         copied["sections"].append(row)
+    electronic = review.get("electronic")
+    if isinstance(electronic, dict):
+        copied["electronic"] = {
+            "version": electronic.get("version"),
+            "requested": electronic.get("requested"),
+            "charge": electronic.get("charge"),
+            "multiplicity": electronic.get("multiplicity"),
+            "electron_count": electronic.get("electron_count"),
+            "spin_channels": electronic.get("spin_channels"),
+            "issues": list(electronic.get("issues") or [])[:40],
+            "files": [
+                {
+                    "name": name,
+                    **{
+                        key: row.get(key)
+                        for key in (
+                            "role",
+                            "kind",
+                            "ok",
+                            "grid",
+                            "value_unit",
+                            "integral_electrons",
+                            "expected_electrons",
+                            "integral_squared",
+                            "orbital_number",
+                            "bytes",
+                        )
+                    },
+                }
+                for name, row in (electronic.get("files") or {}).items()
+            ],
+        }
     return copied
 
 

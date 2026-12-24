@@ -170,6 +170,10 @@ def section(text: str, state: str) -> dict:
     spin = re.findall(r"Charge\s*=\s*(-?\d+)\s+Multiplicity\s*=\s*(\d+)", text)
     if spin:
         data["charge"], data["multiplicity"] = map(int, spin[0])
+    if "charge" in data and data["geometry_atomic_number_angstrom"]:
+        data["electron_count"] = (
+            sum(row[0] for row in data["geometry_atomic_number_angstrom"]) - data["charge"]
+        )
     for key, pattern in {
         "temperature_K": r"Temperature\s+",
         "pressure_atm": r"Pressure\s+",
@@ -224,7 +228,13 @@ def section(text: str, state: str) -> dict:
                 "homo_hartree": h,
                 "lumo_hartree": l,
                 "gap_eV": (l - h) * 27.211386245988,
+                "homo_orbital": len(o["occupied"]),
+                "lumo_orbital": len(o["occupied"]) + 1,
+                "occupied_count": len(o["occupied"]),
+                "virtual_count": len(o["virtual"]),
             }
+    if orbitals:
+        data["orbitals"] = {name.lower(): orbital for name, orbital in orbitals.items()}
     if re.search(r"(?i)oniom[:(]", text):
         data.update(
             diagnosis="multilayer",
@@ -301,6 +311,24 @@ def parse(text: str, target: str = "inspect") -> dict:
     return {"status": status, "target": target, "sections": parts}
 
 
+def orbital_csv(data: dict) -> str:
+    lines = ["spin,orbital_index,occupation,energy_hartree,energy_eV,frontier"]
+    for spin in ("alpha", "beta"):
+        orbital = (data.get("orbitals") or {}).get(spin) or {}
+        occupied = orbital.get("occupied") or []
+        virtual = orbital.get("virtual") or []
+        for i, energy in enumerate(occupied, 1):
+            label = "HOMO" if i == len(occupied) else ""
+            lines.append(f"{spin},{i},occupied,{energy},{energy * 27.211386245988:.8f},{label}")
+        for j, energy in enumerate(virtual, 1):
+            label = "LUMO" if j == 1 else ""
+            lines.append(
+                f"{spin},{len(occupied) + j},virtual,{energy},"
+                f"{energy * 27.211386245988:.8f},{label}"
+            )
+    return "\n".join(lines) + "\n"
+
+
 def analyze(
     path: Path,
     output: Path,
@@ -351,7 +379,11 @@ def analyze(
         for spin in ("alpha", "beta"):
             frontier = p.get(spin + "_frontier")
             if frontier:
-                report.append(f"- {spin} HOMO–LUMO gap (eV)  {frontier['gap_eV']:.5f}")
+                report.append(
+                    f"- {spin} HOMO (轨道 {frontier['homo_orbital']})  {frontier['homo_hartree']} Eh"
+                    f" · LUMO (轨道 {frontier['lumo_orbital']})  {frontier['lumo_hartree']} Eh"
+                    f" · gap {frontier['gap_eV']:.5f} eV"
+                )
         report.append("")
         prefix = output / f"step-{i}"
         prefix.with_suffix(".csv").write_text(
@@ -360,6 +392,8 @@ def analyze(
             encoding="ascii",
         )
         export_step(prefix, p)
+        if p.get("orbitals"):
+            prefix.with_suffix(".orbitals.csv").write_text(orbital_csv(p), encoding="ascii")
         if p["excitations"]:
             prefix.with_suffix(".td.csv").write_text(
                 "state,energy_eV,wavelength_nm,oscillator_strength\n"

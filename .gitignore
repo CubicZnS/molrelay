@@ -5,6 +5,7 @@ __pycache__/
 *.db*
 *.chk
 *.fchk
+*.cube
 *.log
 .DS_Store
 .env*

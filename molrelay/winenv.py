@@ -66,6 +66,11 @@ def gaussian_env(exe: Path) -> dict[str, str]:
     }
 
 
+def cubegen_path(exe: Path) -> Path:
+    """The cubegen helper beside g16.exe (g16.exe -> cubegen.exe)."""
+    return exe.with_name("cubegen" + exe.suffix)
+
+
 def _configured_scratch(exe: Path) -> Path | None:
     """Read ScratchDir_Path from the g16w.ini beside the executable, when present."""
     ini = exe.parent / "g16w.ini"
@@ -113,9 +118,12 @@ def discover(explicit: Path | None = None, candidates: list[Path] | None = None)
         return {"found": False, "exe": None, "source": None, "warnings": []}
     scratch = _configured_scratch(exe)
     formchk = exe.parent / "formchk.exe"
+    cubegen = cubegen_path(exe)
     warnings: list[str] = []
     if not formchk.is_file():
         warnings.append("formchk.exe not found beside g16.exe")
+    if not cubegen.is_file():
+        warnings.append("cubegen.exe not found beside g16.exe")
     if scratch is not None and not _writable(scratch):
         warnings.append("configured ScratchDir_Path is not a writable directory")
     return {
@@ -124,6 +132,7 @@ def discover(explicit: Path | None = None, candidates: list[Path] | None = None)
         "source": source,
         "version": _version(exe),
         "formchk": str(formchk) if formchk.is_file() else None,
+        "cubegen": str(cubegen) if cubegen.is_file() else None,
         "scratch": str(scratch) if scratch else None,
         "g16w_ini": str(exe.parent / "g16w.ini")
         if (exe.parent / "g16w.ini").is_file()

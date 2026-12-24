@@ -222,3 +222,23 @@ retry; automatic retry in `fetch_batch` is not implemented. A panel 2.0 build 11
 batch preview/submit dialog was added after this run; a batch-level page and
 Windows login task remain unbuilt/not registered, and a restart or sign-out was
 not re-tested.
+
+## 14 · 2026-12-24 v0.5 electronic-structure files — source only, no 16W run
+
+v0.5 adds an optional `gaussian-v1` `cubes` field for raw total SCF electron
+density and HOMO/LUMO cube files (`cubegen.exe` after formchk) plus full orbital
+level arrays, frontier orbital numbers, `electron_count`, `step-N.orbitals.csv`
+and the `electronic-v1` claim capability. Shared contracts, validation, the
+fixed-name chunk allow-list and the panel selectors are described in
+[Electronic-Structure.md](Electronic-Structure.md).
+
+On macOS the suite had 118 tests OK (10 new synthetic cube tests, loopback HTTP
+only), with Ruff check/format, mypy and compileall passing. **There was no
+Windows 16W run:** win01 was unreachable on 2026-12-24 and the operator waived
+physical testing for this stage. No real cubegen.exe command, cube file,
+Windows suite run or three-host deployment happened; all cube fixtures are
+labelled synthetic. The prior qualified water references are unchanged because
+`cubes="none"` is omitted from the fingerprint. Before calling this qualified,
+run `quantum doctor` (cubegen field), a water SP with `cubes="density+frontier"`
+and check the 80³ grid, electron integral, orbital normalisation, chunk transfer
+and review status.

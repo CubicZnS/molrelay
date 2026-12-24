@@ -160,7 +160,8 @@ function showReview({review:r,attempt,structure}) {
     if (s.polarizability_bohr3!=null) field("极化率 / a₀³",s.polarizability_bohr3);
     for (const spin of ["alpha","beta"]) {
       const f=s[spin+"_frontier"];
-      if (f) field(spin+" / Eh","HOMO "+f.homo_hartree+" · LUMO "+f.lumo_hartree);
+      if (f) field(spin+" / Eh","HOMO "+f.homo_hartree+" · LUMO "+f.lumo_hartree+
+        (f.homo_orbital!=null?" · 轨道 "+f.homo_orbital+" / "+f.lumo_orbital:""));
     }
     const table=(title,rows)=>{
       if (!rows.length) return;
@@ -174,6 +175,19 @@ function showReview({review:r,attempt,structure}) {
     table("TD 态 · eV · nm · f",s.excitations.map(x=>[x.state,x.eV,x.nm,x.f].join("   ")));
     root.append(block);
   });
+  if (r.electronic) {
+    const e=r.electronic;
+    root.append(element("h3","电子结构文件"));
+    for (const f of e.files||[]) {
+      const measure=f.role==="density"
+        ? "积分 "+Number(f.integral_electrons).toFixed(3)+" e / "+f.expected_electrons+" e"
+        : "∫|φ|² dV = "+Number(f.integral_squared).toFixed(4)+" · 轨道 "+(f.orbital_number??"?");
+      root.append(element("p",f.name+" · "+f.kind+" · "+(f.grid||[]).join("×")+" · "+measure+" · "+
+        (f.ok?"校验通过":"需复核")+" · "+f.value_unit,f.ok?"":"error"));
+    }
+    for (const issue of e.issues||[]) root.append(element("p",issue,"error"));
+    root.append(element("p","cube 为 Gaussian cubegen 原生文本文件，只回传文件与积分检查，不渲染等值面。"));
+  }
   const note=element("textarea"), save=element("button","追加复核意见");
   note.setAttribute("aria-label","人工复核意见");
   note.placeholder="人工复核意见 · 保存在本次下载目录，不更改原判定";

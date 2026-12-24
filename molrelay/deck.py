@@ -80,6 +80,7 @@ class Quantum(BaseModel):
     cores: int = Field(default=2, ge=1, le=16)
     memory_gb: int = Field(default=2, ge=1, le=24)
     npa: bool = False
+    cubes: Literal["none", "density", "frontier", "density+frontier"] = "none"
 
     @field_validator("atoms", mode="before")
     @classmethod
@@ -109,6 +110,14 @@ class Quantum(BaseModel):
         return self
 
 
+def fingerprint(q: Quantum) -> str:
+    """Bind a request to its log title, preserving pre-cube water references."""
+    # The cube option is appended last. Omitting its default keeps every input
+    # that existed before it byte-identical, including the qualified water decks.
+    payload = q.model_dump_json(exclude={"cubes"} if q.cubes == "none" else None)
+    return hashlib.sha256(payload.encode()).hexdigest()[:20]
+
+
 def deck(q: Quantum) -> str:
     def section(basis, action):
         route = [f"#p {q.method}/{basis}", action]
@@ -127,7 +136,7 @@ def deck(q: Quantum) -> str:
         ]
 
     lines = section(q.basis, TASKS[q.task]) + [
-        "MolRelay-" + hashlib.sha256(q.model_dump_json().encode()).hexdigest()[:20],
+        "MolRelay-" + fingerprint(q),
         "",
         f"{q.charge} {q.multiplicity}",
     ]

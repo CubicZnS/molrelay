@@ -69,8 +69,19 @@ def cycle(
     if not pending.exists():
         if shutil.disk_usage(root).free < 100_000_000:
             raise RuntimeError("Less than 100 MB available. Worker stopped before claiming.")
-        save(pending, Claim(engine="gaussian-v1", worker=worker, attempt=uid()))
+        save(
+            pending,
+            Claim(
+                engine="gaussian-v1",
+                worker=worker,
+                attempt=uid(),
+                capabilities=["electronic-v1"],
+            ),
+        )
     claim = Claim.model_validate_json(pending.read_bytes())
+    if "electronic-v1" not in claim.capabilities:
+        claim = claim.model_copy(update={"capabilities": ["electronic-v1"]})
+        save(pending, claim)
     folder = root / claim.attempt
     ticket_path = folder / "ticket.json"
     assignment = folder / "assignment.json"
