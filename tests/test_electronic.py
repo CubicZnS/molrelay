@@ -329,6 +329,14 @@ class ElectronicTest(unittest.TestCase):
         upgraded = json.loads((folder / "assignment.json").read_text())
         self.assertIn("electronic-v1", upgraded["capabilities"])
 
+    def test_exact_validated_cube_deck_is_qualified(self):
+        from molrelay.templates import preflight
+
+        qualified = self.q.model_copy(update={"task": "sp", "cubes": "density+frontier"})
+        self.assertIn("实机核对通过", preflight(qualified, "xyz")["level"])
+        other = self.q.model_copy(update={"task": "sp", "cubes": "density"})
+        self.assertEqual(preflight(other, "xyz")["level"], "可预览")
+
     def test_cube_request_rejects_unknown_mode(self):
         with self.assertRaises(ValueError):
             Quantum.model_validate({**self.q.model_dump(), "cubes": "esp"})

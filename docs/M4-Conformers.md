@@ -76,9 +76,9 @@ G 取自最后 optfreq 段的 `Sum of electronic and thermal Free Energies`：
 
 ## 验证
 
-macOS：126 tests OK（`tests/test_conformers.py` 7 项，全部为合成 analysis/batch，覆盖权重手算、重复几何与显式简并度、
+macOS：127 tests OK（`tests/test_conformers.py` 7 项，全部为合成 analysis/batch，覆盖权重手算、重复几何与显式简并度、
 单组权重归一、incomplete/not_comparable/no_eligible、proper-rotation/反射 RMSD、CLI 写入与退出码 2）。
-Windows win01 也通过 126 tests（约 24 s）；Ruff、mypy、compileall 通过。
+Windows win01 也通过 127 tests（约 24 s）；Ruff、mypy、compileall 通过。
 
 ### 16W 实测（2026-12-24 晚）
 

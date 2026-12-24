@@ -22,8 +22,10 @@
   若某自旋通道没有占据轨道（如 H 原子的 beta 通道），则不生成该通道的 HOMO。
 - 轨道号来自打印的本征值：HOMO = 占据轨道数（按自旋分别计数），LUMO = HOMO + 1。
 
-不申请 cube 时，既有请求字节不变，旧的水分子 deck 哈希与模板资格不变；申请 cube 的请求进入
-`fingerprint()` 的摘要，所以它的 deck 标题与文献参考 hash 不同，检查等级不会错误地显示为实机核对。
+不申请 cube 时，既有请求字节不变，旧的水分子 deck 哈希与模板资格不变。申请 cube 的请求进入
+`fingerprint()` 的摘要，因此不能用旧 water 参考 hash 冒充资格；只有本次 16W 实测过的精确
+water SP + `density+frontier` deck（sha256 `a2aa7543…89512`）被列为「实机核对通过 · 仅水 SP cube 参考输入」，
+其他 cube 组合仍显示「可预览」。
 
 ## 生成方式（在 Windows worker 上）
 
@@ -96,7 +98,7 @@ Gaussian cube 文件全部用原子单位：原点与步长向量为 bohr，密�
 
 ## 16W 实测（2026-12-24）
 
-win01 恢复在线后，三端更新到当前代码（Windows 从 `df8a9c7` 快进到 `b1f10ff`，126 tests OK，worker 以 `electronic-v1` 能力重启）。
+win01 恢复在线后，三端更新到当前代码（Windows 从 `df8a9c7` 快进到 `b1f10ff`，127 tests OK，worker 以 `electronic-v1` 能力重启）。
 真实 Windows 11 + Gaussian 16W A.03 的 water SP `cubes="density+frontier"`（B3LYP/6-31G(d)，2 核 1 GB）：
 
 - `quantum doctor` 找到 `D:\G16W\cubegen.exe`（与 g16.exe 同目录）。
@@ -113,6 +115,6 @@ win01 恢复在线后，三端更新到当前代码（Windows 从 `df8a9c7` 快�
 
 ## 验证边界与下一步
 
-macOS 本地 126 tests（新增 `tests/test_electronic.py` 11 项，含合成 cube 与 fake cubegen）和 Windows 126 tests 通过；Ruff/mypy/compileall 通过。
+macOS 本地 127 tests（新增 `tests/test_electronic.py` 11 项，含合成 cube 与 fake cubegen）和 Windows 127 tests 通过；Ruff/mypy/compileall 通过。
 仍缺：其他任务/分子/自旋通道的 cube 实机；Hirshfeld、CHELPG、ESP、自旋密度、NBO、等值面绘图、
 激发态电子密度与差分密度；cube 数值方法精度基准。对默认 80³ 网格的 1% 积分容差只是合理复核门槛，不是精度承诺。

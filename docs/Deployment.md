@@ -101,7 +101,7 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 
 ### 构象相对自由能与布居（M4，v0.6，已实测乙醇两构象）
 
-`batch fetch` 完成后运行 `./scripts/molrelay batch conformers <fetch目录> --out <新目录>`：默认汇总所有根 `optfreq` 步骤；有缺项会给出 coverage/missing 但不生成排名或权重（退出码 2）。`--steps` 可选子集，`--degeneracy c001=2` 给去重后的组代表声明 g。输出 `conformer-summary.json`、`coverage.csv`、`ranking.csv` 和 `report.md`。公式、阈值、去重方法和限制见 [M4-Conformers.md](M4-Conformers.md)；已在 16W 上跑通真实的乙醇两构象 OptFreq 批次（complete，权重 50.1/49.9），并做 126 tests。
+`batch fetch` 完成后运行 `./scripts/molrelay batch conformers <fetch目录> --out <新目录>`：默认汇总所有根 `optfreq` 步骤；有缺项会给出 coverage/missing 但不生成排名或权重（退出码 2）。`--steps` 可选子集，`--degeneracy c001=2` 给去重后的组代表声明 g。输出 `conformer-summary.json`、`coverage.csv`、`ranking.csv` 和 `report.md`。公式、阈值、去重方法和限制见 [M4-Conformers.md](M4-Conformers.md)；已在 16W 上跑通真实的乙醇两构象 OptFreq 批次（complete，权重 50.1/49.9），并做 127 tests。
 
 ### 电子密度与 HOMO/LUMO 文件（v0.5，已实测水分子 SP）
 

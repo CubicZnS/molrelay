@@ -19,6 +19,13 @@ WATER_INPUTS = {
     "refine": "6394264746c59446dd0d38b669a616a5ee8abb51f4df4518f413c5fb3a6f0069",
     "sp": "7fcc66ca81a2c295403fccbbc0d1e039ab49aebb874ed8903863393ed785755b",
 }
+# Exact water SP request with cubes validated on Windows 16W A.03 on 2026-12-24.
+WATER_CUBE_INPUTS = {
+    (
+        "sp",
+        "density+frontier",
+    ): "a2aa75438dc0961d7b71778730326eb10463767475691c7789dffd5a92b89512",
+}
 RECIPES = {
     "optfreq": ("优化 + 频率", "检查局部极小值，不判断全局最低。", "minimum", ["Opt", "Freq"]),
     "opt": ("结构优化", "收敛不证明极小值。", "optimized", ["Opt"]),
@@ -102,4 +109,8 @@ def qualified_recipe(q: Quantum) -> dict:
     desc = recipe(q.task)
     if digest(deck(q)) == desc["reference_deck_sha256"]:
         desc["level"] = "实机核对通过 · 仅水参考输入"
+    elif q.cubes != "none":
+        expected = WATER_CUBE_INPUTS.get((q.task, q.cubes))
+        if expected and digest(deck(q)) == expected:
+            desc["level"] = "实机核对通过 · 仅水 SP cube 参考输入"
     return desc

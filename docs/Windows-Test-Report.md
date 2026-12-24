@@ -247,8 +247,8 @@ and review status.
 
 win01 returned to Tailscale. The Mac mini controller was already on 74be614 (with the
 empty-capability Ticket serializer), the Windows checkout was fast-forwarded df8a9c7→4b38c40
-and the worker restarted (126 tests OK on Windows; after the subsequent cube fix the suite
-was 126 tests OK in 23.9 s again on b1f10ff). `quantum doctor` found
+and the worker restarted (127 tests OK on Windows; after the subsequent cube fix the suite
+was 127 tests OK in 23.9 s again on b1f10ff). `quantum doctor` found
 `D:G16Wcubegen.exe` beside g16.exe and reported no warnings.
 
 - **v0.5 cube, first attempt** `c7819fa65c478ef4a73274512aa85728`: water SP B3LYP/6-31G(d),
