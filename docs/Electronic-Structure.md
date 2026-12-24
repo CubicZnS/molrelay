@@ -1,8 +1,7 @@
 # 电子结构文件 · electron density 与 HOMO/LUMO cube（v0.5）
 
 2026-12-24。这是 ChemDraw 研究计划 §4.2「电子结构 M2–M4」中**只需要文件、不做可视化**的一部分。
-源码已实现并用合成日志、合成 cube 与本地 loopback 队列验证；**未在 Windows 16W 上实机验证**——
-当天 win01 不可达，按操作者要求没有进行实测。当前验证等级为「可预览」，不是「实机核对通过」。
+源码已实现并先用合成日志、合成 cube 与本地 loopback 队列验证。**2026-12-24 晚 win01 恢复后，已在 Windows 11 + Gaussian 16W A.03 上完成 water SP `cubes="density+frontier"` 的实机验证，状态 normal**（见文末「16W 实测」）。就这项范围而言是「实机核对通过」。
 
 ## 范围
 
@@ -37,6 +36,7 @@
    cubegen.exe 0 MO=LUMO   job.fchk lumo.cube    0 h
    ```
 
+   **实测注意：** Gaussian cubegen 的 `density=scf` 默认是冻结芯密度（water 只积出 7.99679 e）。必须用这里的 `FDensity=SCF` 才是全电子密度；实测默认 80³ 网格的 water 密度积分为 9.9388 e（与 10 相差 0.61%），fine 120³ 为 9.9902 e。
    cwd 是任务目录，环境沿用 `GAUSS_EXEDIR`/`PATH` 与任务私有 `GAUSS_SCRDIR`。
    `0` 表示 cubegen 标准自动 80³ 网格（不论体系多大，点数固定，约 7–10 MB/文件）；`h` 带 Gaussian 头。
    每条命令 600 秒超时；超时或非零返回删除半成品、记 issue 并把科学状态降为 `review`。
@@ -94,14 +94,25 @@ Gaussian cube 文件全部用原子单位：原点与步长向量为 bohr，密�
 旧控制端不认识新字段会拒绝新 claim，因此**部署时必须先更新 Mac mini 控制端，再更新 Windows worker 与面板**。空的 `capabilities` 不写入 Claim/Ticket/Delivery JSON，所以新控制端仍能向未升级的 worker 返回它认识的旧式 ticket，普通非 cube 任务不会因升级而中断。
 `none` 的普通任务仍可被旧 worker 领取（Capability 是新增字段，旧端已知的 Claim JSON 仍可解析）。
 
+## 16W 实测（2026-12-24）
+
+win01 恢复在线后，三端更新到当前代码（Windows 从 `df8a9c7` 快进到 `b1f10ff`，126 tests OK，worker 以 `electronic-v1` 能力重启）。
+真实 Windows 11 + Gaussian 16W A.03 的 water SP `cubes="density+frontier"`（B3LYP/6-31G(d)，2 核 1 GB）：
+
+- `quantum doctor` 找到 `D:\G16W\cubegen.exe`（与 g16.exe 同目录）。
+- 第一次任务 `c7819fa65c478ef4a73274512aa85728` 传输 succeeded 但 scientific_status 为 `review`：
+  cubegen 默认 `density=scf` 是冻结核密度，∫ρ = 7.99679 e，比 10 少约 2 e（正是氧 1s 芯电子）。这个问题是实机验证才暴露的。
+- 改用 `FDensity=SCF`（commit `b1f10ff`）重跑任务 `7f175262f666e4c28ca9a39a86bb022d`：`succeeded`/`normal`、issues []。
+  80×80×80 网格；`density.cube` 6,835,629 B，∫ρ = 9.938826 e（预期 10 e）；
+  `homo.cube` 6,835,612 B，∫|φ|² = 0.99998899，轨道 5，−0.29293 Eh；
+  `lumo.cube` 6,835,612 B，∫|φ|² = 0.99914570，轨道 6，0.07944 Eh；gap 10.13270 eV。
+  `job.log` 21,505 B、`job.chk` 659,456 B、`job.fchk` 96,413 B；三条 cubegen 命令返回 0，约 1.2 s/条；formchk returncode 0。
+- 通过标准分块下载做 sha256 校验并写入 `runs/v05-cube-validation-2026-12-24/`（Git 忽略）：16 个文件的电子结构元数据、analysis 和原始 cube 都在。
+
+这是 **water SP** 的实机验证：其他任务、其他分子与开放壳层通道的 cube 尚未逐项实测，不能外推为普遍精度。
+
 ## 验证边界与下一步
 
-2026-12-24 的 macOS 验证：119 tests OK（新增 `tests/test_electronic.py` 11 项，使用合成日志和合成 cube）、
-Ruff check/format、mypy、compileall 通过。覆盖：受限/双自旋的 cube 计划与文件名、cube 解析、
-密度积分/轨道归一化/原子顺序/MO 编号校验、cubegen 假进程、finalize→deliver→chunk→download 闭环、
-能力门控与占用数复核。**没有调用真实 Gaussian 16W、cubegen.exe 或真实 16W cube。**
-
-win01 恢复后需要做的第一件事：`quantum doctor` 确认 `cubegen` 字段；在隔离目录跑一个 water SP
-`cubes="density+frontier"`，核对 cubegen 版本、80³ 网格、三个文件大小与积分、分块传输及下载后状态。
-在此之前不宣称 16W 实测通过。仍未做：Hirshfeld、CHELPG、ESP、自旋密度、NBO、等值面绘图、
-激发态电子密度与差分密度、cube 的数值方法精度基准。
+macOS 本地 126 tests（新增 `tests/test_electronic.py` 11 项，含合成 cube 与 fake cubegen）和 Windows 126 tests 通过；Ruff/mypy/compileall 通过。
+仍缺：其他任务/分子/自旋通道的 cube 实机；Hirshfeld、CHELPG、ESP、自旋密度、NBO、等值面绘图、
+激发态电子密度与差分密度；cube 数值方法精度基准。对默认 80³ 网格的 1% 积分容差只是合理复核门槛，不是精度承诺。

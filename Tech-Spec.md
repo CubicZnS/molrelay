@@ -175,7 +175,7 @@ survives large-analysis compression; download restores `electronic.json` and
 carry full `orbitals` arrays, frontier orbital numbers and `electron_count`,
 with `step-N.orbitals.csv` exported; occupied counts are checked against the
 charge/multiplicity (restricted alpha-only means N/2). This is source plus
-synthetic/loopback validation only — a Windows 16W cubegen run is still pending.
+water SP 16W validated on 2026-12-24 (after fixing the frozen-core default with FDensity=SCF); other tasks/channels remain untested.
 File output only: no isosurface rendering, Hirshfeld/CHELPG/ESP/spin density or NBO.
 
 ## Conformer relative free-energy summary (conformer-v1, v0.6)
@@ -193,4 +193,4 @@ Duplicates are grouped by all-atom, same-order proper-rotation RMSD (default 0.0
 absolute G difference (default 0.1 kcal/mol); no symmetry permutations. `--degeneracy KEY=N`
 can declare g only for a distinct-group representative. Outputs: `conformer-summary.json`,
 `coverage.csv`, `ranking.csv` (complete only) and `report.md`; they record constants, conditions,
-missing reasons and limits. This is synthetic/operator-side validation only, not a Windows 16W run.
+missing reasons and limits. Validated on a real two-conformer ethanol OptFreq batch (2026-12-24); synthetic tests cover failure branches.

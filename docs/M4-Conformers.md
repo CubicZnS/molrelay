@@ -2,7 +2,7 @@
 
 2026-12-24。这是 ChemDraw 研究计划 §4.3 A「构象稳定性与布居」的第一项 M4 工作流：
 读取 `batch fetch` 下载好的构象批次目录，生成本地、可复算的排名、相对自由能和 Boltzmann 权重。
-**只用合成数据与合成日志验证；没有真实多构象 16W 实测。**
+2026-12-24 晚已在 Windows 11 + Gaussian 16W A.03 上完成一个真实的两构象乙醇 OptFreq 批次并得到 `complete` 的 conformer-v1 报告（见文末「16W 实测」）。
 
 本功能完全在操作者 Mac 的本地命令行完成，不新增 HTTP 路由、不改 controller/worker 契约。
 
@@ -76,11 +76,28 @@ G 取自最后 optfreq 段的 `Sum of electronic and thermal Free Energies`：
 
 ## 验证
 
-2026-12-24 macOS：126 tests OK（新增 `tests/test_conformers.py` 7 项，全部是合成 analysis/batch；
-包含 complete/weights 手算、重复几何与显式简并度、单组权重归一、incomplete/not_comparable/no_eligible、
-proper-rotation/反射 RMSD、CLI 写入与退出码 2）。Ruff、mypy、compileall 通过。
-没有调用真实 Gaussian，也没有在 win01 上跑多构象批次；此工作流是「可预览/合成验证」，不是 16W 物理验证。
+macOS：126 tests OK（`tests/test_conformers.py` 7 项，全部为合成 analysis/batch，覆盖权重手算、重复几何与显式简并度、
+单组权重归一、incomplete/not_comparable/no_eligible、proper-rotation/反射 RMSD、CLI 写入与退出码 2）。
+Windows win01 也通过 126 tests（约 24 s）；Ruff、mypy、compileall 通过。
 
-`numpy==2.5.5` 是新增的本地依赖（alignment 的 SVD）；它已经随 RDKit 环境存在，未引入网络服务。
+### 16W 实测（2026-12-24 晚）
 
-另有本地冒烟：把 2026-12-24 生产 HTTPS 批次 `365db998008d4790a3a4bed62aa933b3` 的 `w001`（water OptFreq，真实 16W A.03 日志）补成 fetched 目录后，`batch conformers --steps w001` 得到 `complete`、G −76.405456 Eh、1 个候选/组、100%；只验证单候选通路，并不验证多构象排名或物理精度。
+win01 恢复后，用 `--smiles CCO --conformers 2 --parallel 1 --task optfreq` 构造真实批次 `ca3f6e3661d14b76a924e466bca3684d`
+（ETKDGv3 固定种子 1729，B3LYP/6-31G(d)，气相，电荷 0 / 多重度 1），经生产 HTTPS 提交：
+
+- `c001`、`c002` 均为 `succeeded` / `scientific_status=normal`，批次 `complete`、`missing=[]`；
+  各自 OptFreq 正常终止、0 虚频，温度 298.15 K、压力 1 atm。
+- `batch fetch` 通过分块校验下载两个步骤后，`batch conformers <fetched> --out <new>` 返回 0；
+  `conformer-summary.json` 为 `complete`，2 个候选 / 2 个合格 / 2 个组：
+  c002 G = −154.979225 Eh（rank 1），c001 G = −154.979221 Eh；ΔG 0.010502 kJ/mol（0.00251 kcal/mol），
+  权重 50.106% / 49.894%。c001 的 G 与之前独立的乙醇 OptFreq 记录 −154.979221 Eh 一致。
+- 这两个优化构象的坐标互为镜像（羟基扭转近似简并）。当前去重只接受 proper rotation、不做对称置换，
+  所以保留为两个组（各 g=1）——这是「对称/简并需人工复核」的真实例子，也提示后续的对称去重工作。
+- 证据保存在本地 `runs/v06-conformer-validation-2026-12-24/` 与 `...-summary/`（Git 忽略）。
+
+之前用生产 water OptFreq 的 `w001` 也做过单候选冒烟：`complete`、G −76.405456 Eh、1 个组、100%；它只验证单候选通路。
+
+`numpy==2.5.5` 是新增的本地依赖（alignment 的 SVD），Windows 环境已具备（2.5.5）。
+
+仍未做：更多真实多构象体系/方法/溶剂的基准；不需要把单次乙醇批次的数值当作普遍精度；
+对称等价去重、统一水平单点、BDE/NMR/UV-Vis 都是后续工作。

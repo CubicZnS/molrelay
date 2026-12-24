@@ -1,8 +1,8 @@
 # Panel 1.2 · ChemDraw M2
 
-**v0.6 conformer summary (2026-12-24)** — operator-local `batch conformers` emits `conformer-v1` ΔG ranking, weights, coverage and duplicate groups from a fetched batch. Synthetic validation only (126 tests); no real multi-conformer 16W run yet; see [M4-Conformers.md](M4-Conformers.md).
+**v0.6 conformer summary (2026-12-24)** — operator-local `batch conformers` emits `conformer-v1` ΔG ranking, weights, coverage and duplicate groups from a fetched batch. Validated on a real two-conformer ethanol OptFreq batch on Windows 16W (candidates 2, eligible 2, complete; ΔG 0.010502 kJ/mol, weights 50.106/49.894%); 126 tests pass on macOS and Windows; see [M4-Conformers.md](M4-Conformers.md).
 
-**v0.5 electronic-structure files (2026-12-24)** — source and synthetic/loopback validation only: optional `cubes` for total SCF density and HOMO/LUMO, fixed `cubegen.exe` commands, `electronic-v1` claim capability, validated fixed-name cube transfer, orbital CSV. The Windows 16W run is pending (win01 unreachable); see [Electronic-Structure.md](Electronic-Structure.md).
+**v0.5 electronic-structure files (2026-12-24)** — optional `cubes` for full-electron density and HOMO/LUMO, fixed `cubegen.exe` (`FDensity=SCF`) commands, `electronic-v1` claim capability, validated fixed-name cube transfer, orbital CSV. Validated on Windows 16W water SP (job `7f175262f666e4c28ca9a39a86bb022d`, normal; 80³ density integral 9.938826 e, HOMO/LUMO norms 0.99999/0.99915); see [Electronic-Structure.md](Electronic-Structure.md).
 
 See [M2 validation](M2-Validation.md) for the 2026-12-23 three-host rehearsal, scoped Windows comparisons and outstanding release checks. The v0.2 entries below describe the earlier baseline.
 

@@ -2,9 +2,9 @@
 
 **状态**　面板 1.2 已实现 M0–M2 的单结构开发范围。首批五个基础模板已做 Windows 对照。ChemDraw 各导出方式及生产 HTTPS 路径仍需独立验收，详见 [M2 验收记录](M2-Validation.md)。**2026-12-24 进展：M3 研究批次的 controller `batch-v1`、CLI 构建器、合成日志与 win01 隔离水批次验证已完成，见 [M3 研究批次](M3-Batch.md)；面板 2.0 build 11 已加入批次构建预览与提交对话框，批次级等待/下载页未做，M4 起为后续计划。**
 
-**2026-12-24 v0.5 进展：电子结构 M2–M4 中「电子密度、HOMO/LUMO」的文件分支完成源码与合成验证（未 16W 实测）：可选 `cubes` 字段、固定 cubegen 命令、`electronic-v1` claim 能力、cube 积分/归一化/原子顺序校验与轨道 CSV，见 [Electronic-Structure.md](Electronic-Structure.md)。其余电子结构项与 M4 科研工作流仍未做。**
+**2026-12-24 v0.5 进展：电子结构 M2–M4 中「电子密度、HOMO/LUMO」的文件分支完成源码、合成验证与 16W water SP 实测（`FDensity=SCF` 全电子密度）：可选 `cubes` 字段、固定 cubegen 命令、`electronic-v1` claim 能力、cube 积分/归一化/原子顺序校验与轨道 CSV，见 [Electronic-Structure.md](Electronic-Structure.md)。其余电子结构项与 M4 科研工作流仍未做。**
 
-**2026-12-24 v0.6 进展：M4「首批科研工作流」中的「构象相对自由能与布居」完成本地 `conformer-v1` 汇总（`batch conformers`，合成验证，未 16W 实测）；其余 M4 工作流（BDE、NMR、UV-Vis）仍未做，见 [M4-Conformers.md](M4-Conformers.md)。**
+**2026-12-24 v0.6 进展：M4「首批科研工作流」中的「构象相对自由能与布居」完成本地 `conformer-v1` 汇总（`batch conformers`，已实测真实乙醇两构象 16W OptFreq 批次）；其余 M4 工作流（BDE、NMR、UV-Vis）仍未做，见 [M4-Conformers.md](M4-Conformers.md)。**
 
 **目标体验**　在 MacBook 用 ChemDraw 画好结构，粘贴或拖进 MolRelay，核对三维构象，选择研究目的，预览即将执行的计算并一次确认。Mac mini 管理已确认的任务，Windows 工作站运行 Gaussian。回来后可以从面板看到每个结论使用了哪个分子、哪次计算、哪些原始数值。
 

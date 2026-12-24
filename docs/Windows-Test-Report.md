@@ -223,7 +223,7 @@ batch preview/submit dialog was added after this run; a batch-level page and
 Windows login task remain unbuilt/not registered, and a restart or sign-out was
 not re-tested.
 
-## 14 · 2026-12-24 v0.5 electronic-structure files — source only, no 16W run
+## 14 · 2026-12-24 v0.5 electronic-structure files — source only, no 16W run (superseded by §15)
 
 v0.5 adds an optional `gaussian-v1` `cubes` field for raw total SCF electron
 density and HOMO/LUMO cube files (`cubegen.exe` after formchk) plus full orbital
@@ -242,3 +242,36 @@ labelled synthetic. The prior qualified water references are unchanged because
 run `quantum doctor` (cubegen field), a water SP with `cubes="density+frontier"`
 and check the 80³ grid, electron integral, orbital normalisation, chunk transfer
 and review status.
+
+## 15 · 2026-12-24 晚 v0.5 cube and v0.6 conformer 16W validation
+
+win01 returned to Tailscale. The Mac mini controller was already on 74be614 (with the
+empty-capability Ticket serializer), the Windows checkout was fast-forwarded df8a9c7→4b38c40
+and the worker restarted (126 tests OK on Windows; after the subsequent cube fix the suite
+was 126 tests OK in 23.9 s again on b1f10ff). `quantum doctor` found
+`D:G16Wcubegen.exe` beside g16.exe and reported no warnings.
+
+- **v0.5 cube, first attempt** `c7819fa65c478ef4a73274512aa85728`: water SP B3LYP/6-31G(d),
+  `cubes=density+frontier`, HOMO/LUMO cubes good (norm 0.99999 / 0.99915), but density
+  integral 7.99679 e vs 10 e → scientific_status `review`. Cause: cubegen `density=scf`
+  uses the frozen-core (valence) density by default. Fine 120³ grid did not change it
+  (9.999 e from the frozen-core cube); FDensity=SCF gave 9.9902 e on 120³ and 9.9388 e on
+  the default 80³ grid. Commit `b1f10ff` changes the fixed kind to `FDensity=SCF`.
+- **v0.5 cube, after fix** job `7f175262f666e4c28ca9a39a86bb022d`: succeeded, scientific_status
+  `normal`, issues []. 80×80×80 grid: density.cube 6,835,629 B, ∫ρ = 9.938826 e (10 expected);
+  homo.cube 6,835,612 B, ∫|φ|²=0.99998899, orbital 5, −0.29293 Eh; lumo.cube 6,835,612 B,
+  ∫|φ|²=0.99914570, orbital 6, 0.07944 Eh; gap 10.13270 eV. job.log 21,505 B, job.chk
+  659,456 B, job.fchk 96,413 B; cubegen returncode 0 (1.27/1.17/1.16 s), formchk 0.
+  The six artifacts were downloaded with the standard chunk verifier into
+  `runs/v05-cube-validation-2026-12-24/` (ignored by Git).
+- **v0.6 conformer summary** batch `ca3f6e3661d14b76a924e466bca3684d`: SMILES CCO, ETKDGv3
+  conformers=2 (seed 1729), parallel 1, OptFreq B3LYP/6-31G(d), gas phase. Both c001 and
+  c002 ended succeeded/normal; state complete, missing []. fetch_batch downloaded both and
+  `batch conformers` gave status complete: 2 candidates, 2 eligible, 2 groups; c002
+  G −154.979225, c001 G −154.979221 Eh, ΔG 0.010502 kJ/mol (0.00251 kcal/mol), weights
+  50.106/49.894%, 0 imaginary modes, 298.15 K, 1 atm. The geometries are mirror-related
+  OH-torsion conformers; proper-rotation dedupe leaves them separate (g=1) — a real example
+  for the documented symmetry/degeneracy limitation. Evidence:
+  `runs/v06-conformer-validation-2026-12-24{-summary}/` (Git ignored).
+
+Both validations are water/ethanol-level evidence, not a general accuracy benchmark.
