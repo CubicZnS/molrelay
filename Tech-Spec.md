@@ -156,8 +156,10 @@ fingerprint are byte-identical to the v0.4 contract and qualified water decks
 stay qualified; a non-default value is included in that title fingerprint.
 `Claim.capabilities` can include `electronic-v1`; the controller skips a cube
 request for a claim that does not declare it. Deploy the controller before
-workers: old controllers reject the new claim field, while old workers may
-still claim ordinary `none` jobs from the new controller. Cube names are fixed:
+workers: old controllers reject the new claim field,
+while old workers may still claim ordinary `none` jobs from the new controller.
+Empty capability lists are omitted from Claim/Ticket/Delivery JSON so the old
+extra=forbid Ticket model continues to parse them. Cube names are fixed:
 `density.cube`, `homo.cube`, `lumo.cube`, `alpha_homo.cube`, `alpha_lumo.cube`,
 `beta_homo.cube`, `beta_lumo.cube`; they join the existing 512 KiB chunk channel
 (one file per name, all-or-nothing manifest verification) and a manifest may not

@@ -232,7 +232,7 @@ and the `electronic-v1` claim capability. Shared contracts, validation, the
 fixed-name chunk allow-list and the panel selectors are described in
 [Electronic-Structure.md](Electronic-Structure.md).
 
-On macOS the suite had 118 tests OK (10 new synthetic cube tests, loopback HTTP
+On macOS the suite had 119 tests OK (11 new synthetic cube tests, loopback HTTP
 only), with Ruff check/format, mypy and compileall passing. **There was no
 Windows 16W run:** win01 was unreachable on 2026-12-24 and the operator waived
 physical testing for this stage. No real cubegen.exe command, cube file,

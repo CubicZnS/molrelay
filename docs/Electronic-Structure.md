@@ -91,12 +91,12 @@ Gaussian cube 文件全部用原子单位：原点与步长向量为 bohr，密�
 `Claim` 增加可选的 `capabilities` 列表，唯一值 `electronic-v1`。新的 Gaussian worker 在 claim 时声明它；
 控制端的 `/claim` 只在 worker 声明 `electronic-v1` 时才把 `cubes != "none"` 的任务发出去。
 旧 worker 不会领取自己无法解释的 cube 请求，任务保持 queued。该字段随 claim/ticket/delivery 共享，
-旧控制端不认识新字段会拒绝新 claim，因此**部署时必须先更新 Mac mini 控制端，再更新 Windows worker 与面板**。
+旧控制端不认识新字段会拒绝新 claim，因此**部署时必须先更新 Mac mini 控制端，再更新 Windows worker 与面板**。空的 `capabilities` 不写入 Claim/Ticket/Delivery JSON，所以新控制端仍能向未升级的 worker 返回它认识的旧式 ticket，普通非 cube 任务不会因升级而中断。
 `none` 的普通任务仍可被旧 worker 领取（Capability 是新增字段，旧端已知的 Claim JSON 仍可解析）。
 
 ## 验证边界与下一步
 
-2026-12-24 的 macOS 验证：118 tests OK（新增 `tests/test_electronic.py` 10 项，使用合成日志和合成 cube）、
+2026-12-24 的 macOS 验证：119 tests OK（新增 `tests/test_electronic.py` 11 项，使用合成日志和合成 cube）、
 Ruff check/format、mypy、compileall 通过。覆盖：受限/双自旋的 cube 计划与文件名、cube 解析、
 密度积分/轨道归一化/原子顺序/MO 编号校验、cubegen 假进程、finalize→deliver→chunk→download 闭环、
 能力门控与占用数复核。**没有调用真实 Gaussian 16W、cubegen.exe 或真实 16W cube。**

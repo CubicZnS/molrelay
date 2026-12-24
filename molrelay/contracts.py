@@ -5,7 +5,14 @@ import re
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    model_serializer,
+    model_validator,
+)
 
 from .deck import Quantum
 
@@ -68,6 +75,15 @@ class Claim(Strict):
     worker: WorkerName
     attempt: Id
     capabilities: list[Capability] = Field(default_factory=list, max_length=4)
+
+    @model_serializer(mode="wrap")
+    def omit_empty_capabilities(self, handler):
+        # Old workers use an extra=forbid model for Ticket. Omitting the new
+        # field when it is empty lets a new controller keep serving them.
+        data = handler(self)
+        if not self.capabilities:
+            data.pop("capabilities", None)
+        return data
 
 
 class Ticket(Claim):

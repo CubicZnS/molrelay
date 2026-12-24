@@ -295,6 +295,24 @@ class ElectronicTest(unittest.TestCase):
             "电子结构文件", (out / "analysis" / "report.md").read_text(encoding="utf8")
         )
 
+    def test_empty_capabilities_are_omitted_for_old_workers(self):
+        from molrelay.contracts import Ticket
+
+        old = Claim(engine="gaussian-v1", worker="win", attempt=uid())
+        self.assertNotIn("capabilities", old.model_dump())
+        self.assertNotIn("capabilities", old.model_dump_json())
+        new = old.model_copy(update={"capabilities": ["electronic-v1"]})
+        self.assertIn("capabilities", new.model_dump_json())
+        ticket = Ticket(
+            engine="gaussian-v1",
+            worker="win",
+            attempt=uid(),
+            id=uid(),
+            job=water("sp"),
+        )
+        self.assertNotIn("capabilities", ticket.model_dump_json())
+        self.assertNotIn("capabilities", ticket.model_dump())
+
     def test_old_pending_claim_is_upgraded_for_cube_work(self):
         op, node = self.enterContext(local_queue(self.root / "old.sqlite"))
         q = water("sp", cubes="density")
