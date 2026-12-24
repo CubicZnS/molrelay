@@ -17,6 +17,7 @@ const phases = {starting:"启动", link1:"Link 1", scf:"自洽场", optimization
   frequency:"频率计算", irc:"反应路径", td:"激发态", finished:"阶段结束", error:"异常"};
 const science = {normal:"正常", review:"需复核", error:"异常"};
 let jobs = [], selected, filter = 0, pending = false, available = false;
+let lastMini = null, lastMiniAt = 0;
 const dialog = $("dialog");
 
 function element(tag, text, cls) {
@@ -152,29 +153,37 @@ function deviceStatus(selector, label, cls, text) {
 function receive(snapshot) {
   pending = false;
   $("#refresh").disabled = false;
-  const {mini, win} = snapshot ?? {};
-  available = Boolean(mini?.jobs);
-  jobs = mini?.jobs ?? [];
+  const incoming = snapshot ?? {};
+  const mini = incoming.mini ?? null;
+  const win = incoming.win ?? null;
+  if (mini) { lastMini = mini; lastMiniAt = Date.now(); }
+  const cached = !mini && Boolean(lastMini);
+  const shown = mini ?? lastMini;
+  available = Boolean(shown?.jobs);
+  jobs = shown?.jobs ?? [];
   const queued = jobs.filter(j => j.state === "queued").length;
   const active = jobs.filter(j => j.state === "running").length;
-  const seen = mini?.seen;
-  if (!mini) deviceStatus("#queue","未连接","bad","SSH 连接不可用");
-  else if (!mini.api) deviceStatus("#queue","异常","warn","队列服务未响应");
+  const seen = shown?.seen;
+  const lastAge = Math.max(0, Math.floor((Date.now() - lastMiniAt) / 1000));
+  if (!shown) deviceStatus("#queue","未连接","bad","SSH 连接不可用");
+  else if (!shown.api) deviceStatus("#queue","异常","warn","队列服务未响应");
+  else if (cached) deviceStatus("#queue","延迟","warn","本次读取超时，显示 " + ago(lastAge) + "的数据");
   else deviceStatus("#queue","在线","online",available ? queued + " 个任务待领取" : "队列读取失败");
   const fresh = seen != null && seen <= 60;
   const live = win?.active ?? active;
   const info = live ? live + " 个任务计算中" :
     seen == null ? "暂无节点心跳" : !fresh ? "节点心跳过期" :
-    (mini.busy ? "已领取" : "空闲") + " · " + ago(seen) + "通信";
+    (shown.busy ? "已领取" : "空闲") + " · " + ago(seen) + "通信";
   deviceStatus("#worker",win ? "在线" : fresh ? "近期在线" : "未确认",
     win || fresh ? "online" : "warn", info);
   $("#worker").className = live ? "blue" : "";
   $("#updated").textContent = "更新于 " + new Date().toTimeString().slice(0,8);
   const messages = [];
+  if (cached) messages.push("Mac mini 本次读取超时，保留 " + ago(lastAge) + "成功读取的数据");
   if (!win) messages.push("Windows 进程不可用，无法确认计算阶段");
   if (seen > 60) messages.push("win01 上次通信在 " + ago(seen) + "，无法仅凭心跳确定进程状态");
-  if (mini && !mini.api && available) messages.push("仅显示已保存的队列");
-  if (mini?.truncated) messages.push("仅显示最近 50 条已结束任务");
+  if (shown && !shown.api && available) messages.push("仅显示已保存的队列");
+  if (shown?.truncated) messages.push("仅显示最近 50 条已结束任务");
   $("#note").textContent = messages.join(" · ");
   render();
 }

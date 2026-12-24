@@ -95,7 +95,7 @@ def probe[T: Strict](host: str, program: str, script: str, schema: type[T]) -> T
                 "-oBatchMode=yes",
                 "-oStrictHostKeyChecking=yes",
                 "-oClearAllForwardings=yes",
-                "-oConnectTimeout=4",
+                "-oConnectTimeout=8",
                 host,
                 program,
             ],
@@ -103,7 +103,7 @@ def probe[T: Strict](host: str, program: str, script: str, schema: type[T]) -> T
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             check=True,
-            timeout=8,
+            timeout=25,
         )
         return schema.model_validate_json(reply.stdout)
     except (OSError, subprocess.SubprocessError, ValidationError):
