@@ -60,7 +60,7 @@ def cube_plan(q: Quantum, section: dict | None) -> list[dict]:
         specs.append(
             {
                 "name": "density.cube",
-                "kind": "density=scf",
+                "kind": "FDensity=SCF",
                 "role": "density",
                 "value_unit": "e/bohr^3",
             }

@@ -139,7 +139,9 @@ class ElectronicTest(unittest.TestCase):
         self.assertEqual(
             {item["name"] for item in plan}, {"density.cube", "homo.cube", "lumo.cube"}
         )
-        self.assertEqual([item["kind"] for item in plan], ["density=scf", "MO=HOMO", "MO=LUMO"])
+        self.assertEqual(
+            [item["kind"] for item in plan], ["FDensity=SCF", "MO=HOMO", "MO=LUMO"]
+        )
         self.assertEqual(
             possible_names(q),
             {
@@ -202,7 +204,7 @@ class ElectronicTest(unittest.TestCase):
             folder = Path(kwargs["cwd"])
             kind = command[2]
             name = command[4]
-            if kind == "density=scf":
+            if kind == "FDensity=SCF":
                 text = cube_text(q, density_values(q))
             elif kind == "MO=HOMO":
                 text = cube_text(q, orbital_values(), mo_number=5)
@@ -232,7 +234,7 @@ class ElectronicTest(unittest.TestCase):
             result = finalize_run(folder, q, self.exe)
         self.assertEqual(result["status"], "normal", result["issues"])
         self.assertEqual(len(calls), 3)
-        self.assertEqual([c[2] for c in calls], ["density=scf", "MO=HOMO", "MO=LUMO"])
+        self.assertEqual([c[2] for c in calls], ["FDensity=SCF", "MO=HOMO", "MO=LUMO"])
         self.assertIn("density.cube", result["electronic"]["files"])
         self.assertTrue(result["electronic"]["files"]["density.cube"]["ok"])
         self.assertTrue((folder / "density.cube").is_file())

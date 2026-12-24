@@ -11,7 +11,7 @@
 | 取值 | 回传的文件 | cubegen kind |
 | --- | --- | --- |
 | `none` | 无 | — |
-| `density` | `density.cube` | `density=scf`（总 SCF 电子密度） |
+| `density` | `density.cube` | `FDensity=SCF`（全电子密度，含芯电子） |
 | `frontier` | 见下 | `MO=HOMO` / `MO=LUMO`（两个自旋区块时用 `AMO=` / `BMO=`） |
 | `density+frontier` | 以上全部 | 以上全部 |
 
@@ -32,7 +32,7 @@
 2. 若 `cubes != "none"`，`quantum.finalize_run` 用固定 argv 调用 g16 同目录的 `cubegen.exe`：
 
    ```text
-   cubegen.exe 0 density=scf job.fchk density.cube 0 h
+   cubegen.exe 0 FDensity=SCF job.fchk density.cube 0 h
    cubegen.exe 0 MO=HOMO   job.fchk homo.cube    0 h
    cubegen.exe 0 MO=LUMO   job.fchk lumo.cube    0 h
    ```
