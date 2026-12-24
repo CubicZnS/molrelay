@@ -28,3 +28,12 @@
 - refine logs end in a Link1 SP; `quantum analyze --target minimum` reports review for them by design, while assess(task=refine) is normal. Do not mix the Link1 SCF with low-level Gibbs/ZPE.
 - Physical qualification evidence lives in D:\MolRelayTests (not in Git): water manual/auto delta 0 Eh, 0 cm^-1, 0 Å; locked03 ran under lock; methane/ethanol/SMD/refine passed. Mac mini/Tailscale were absent; login task scripts are not registered.
 - In this Windows build psutil process CPU counters stayed 0 for Gaussian helpers; record system CPU%, peak RSS and Gaussian Job cpu time, and do not present peak_cpu_percent as a complete CPU measure.
+
+## M3 research batch decisions (2026-12-24)
+
+- `batch-v1` is an operator-owned dependency graph of fixed gaussian-v1 jobs; no new worker engine or arbitrary route. Step ids hash batch id+key; repost is idempotent.
+- A waiting step becomes queued only after every dependency is succeeded with scientific_status normal. Review/failure/cancel blocks successors but not independent branches. blocked_reason and batch missing list are the machine-readable truth.
+- `geometry_from` is the only automatic field replacement: after normal success, atoms come from the dependency's final_geometry (same atom order/elements, validated); all other template fields stay as previewed. The summary carries final_geometry before any large-analysis recovery/compression.
+- Budget is max_jobs (submission cap) and max_parallel (claim cap); a saturated batch is skipped for other queued work. No global quota, retry or reopen.
+- New job states waiting and blocked are in the panel snapshot; there is no panel batch creation UI. Batch CLI is build/submit/status/wait/cancel/fetch.
+- Validation is local loopback HTTP + synthetic logs (106 tests on 2026-12-24). Not re-qualified on win01 or production HTTPS.

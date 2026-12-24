@@ -4,6 +4,7 @@ import hmac
 import json
 import sqlite3
 import time
+from collections import Counter
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Annotated
@@ -12,7 +13,10 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from .batches import Batch as BatchSpec
+from .batches import geometry_atoms, step_id, topological
 from .contracts import ARTIFACTS, Claim, Delivery, Id, Result, Submission, Ticket, task_model
+from .deck import Quantum
 
 
 def create_app(database: Path, operator: str, worker: str) -> FastAPI:
@@ -32,7 +36,16 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
         db.execute("""CREATE TABLE IF NOT EXISTS jobs(
             id TEXT PRIMARY KEY, job TEXT NOT NULL, state TEXT NOT NULL,
             created REAL NOT NULL, updated REAL NOT NULL, worker TEXT, attempt TEXT UNIQUE,
-            result TEXT, error TEXT)""")
+            result TEXT, error TEXT, batch TEXT, step TEXT, deps TEXT, blocked TEXT)""")
+
+        columns = [row[1] for row in db.execute("PRAGMA table_info(jobs)")]
+        for column in ("batch", "step", "deps", "blocked"):
+            if column not in columns:
+                db.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT")
+
+        db.execute("""CREATE TABLE IF NOT EXISTS batches(
+            id TEXT PRIMARY KEY, body TEXT NOT NULL, created REAL NOT NULL,
+            updated REAL NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0)""")
 
         db.execute(
             "CREATE TABLE IF NOT EXISTS nodes(name TEXT PRIMARY KEY, last_seen REAL NOT NULL, engine TEXT)"
@@ -85,19 +98,182 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
             raise HTTPException(404, "Unknown job")
         return row
 
-    def info(row):
-        science = None
+    def science(row):
         if row["state"] == "succeeded" and '"gaussian-v1"' in row["job"]:
-            science = json.loads(json.loads(row["result"])["files"]["summary.json"]["text"])[
-                "analysis"
-            ]["status"]
+            try:
+                result = json.loads(row["result"])
+                return json.loads(result["files"]["summary.json"]["text"])["analysis"]["status"]
+            except (KeyError, TypeError, ValueError):
+                return None
+        return None
+
+    def info(row):
         fields = ("id", "state", "worker", "created", "updated", "error")
         return {
             **{k: row[k] for k in fields},
             "job": task_model.validate_json(row["job"]),
-            "scientific_status": science,
+            "scientific_status": science(row),
+            "batch": row["batch"],
+            "step": row["step"],
+            "after": json.loads(row["deps"]) if row["deps"] else [],
+            "blocked_reason": row["blocked"],
             "stale": row["state"] == "running" and time.time() - row["updated"] > 60,
         }
+
+    def batch_row(db, id):
+        row = db.execute("SELECT * FROM batches WHERE id=?", (id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Unknown batch")
+        return row
+
+    def batch_view(db, row, detail=True):
+        spec = BatchSpec.model_validate_json(row["body"])
+        rows = db.execute(
+            "SELECT * FROM jobs WHERE batch=? ORDER BY rowid", (row["id"],)
+        ).fetchall()
+        spec_steps = {step.key: step for step in spec.steps}
+        steps = []
+        for item in rows:
+            q = Quantum.model_validate_json(item["job"])
+            step = spec_steps[item["step"]]
+            steps.append(
+                {
+                    "key": item["step"],
+                    "job_id": item["id"],
+                    "state": item["state"],
+                    "after": json.loads(item["deps"]) if item["deps"] else [],
+                    "geometry_from": step.geometry_from,
+                    "blocked_reason": item["blocked"],
+                    "error": item["error"],
+                    "worker": item["worker"],
+                    "scientific_status": science(item),
+                    "task": q.task,
+                    "method": q.method,
+                    "basis": q.basis,
+                    "final_basis": q.final_basis,
+                    "updated": item["updated"],
+                }
+            )
+        counts = dict(Counter(item["state"] for item in steps))
+        missing = [
+            {
+                "key": item["key"],
+                "state": item["state"],
+                "reason": item["blocked_reason"]
+                or item["error"]
+                or item["scientific_status"]
+                or "not delivered",
+            }
+            for item in steps
+            if item["state"] != "succeeded" or item["scientific_status"] != "normal"
+        ]
+        if row["cancelled"]:
+            state = "cancelled"
+        elif any(item["state"] in ("waiting", "queued", "running") for item in steps):
+            state = "open"
+        elif not missing:
+            state = "complete"
+        else:
+            state = "incomplete"
+        view = {
+            "id": row["id"],
+            "version": "batch-v1",
+            "label": spec.label,
+            "state": state,
+            "cancelled": bool(row["cancelled"]),
+            "created": row["created"],
+            "updated": max([row["updated"], *(item["updated"] for item in steps)]),
+            "budget": spec.budget.model_dump(),
+            "counts": counts,
+            "missing": missing,
+        }
+        if detail:
+            view["steps"] = steps
+        return view
+
+    def result_geometry(row):
+        result = json.loads(row["result"])
+        summary = json.loads(result["files"]["summary.json"]["text"])
+        geometry = summary.get("final_geometry")
+        if geometry is not None:
+            return geometry
+        for section in reversed(summary.get("analysis", {}).get("sections", [])):
+            geometry = section.get("geometry_atomic_number_angstrom")
+            if geometry:
+                return geometry
+        return None
+
+    def resolve_batch(db, batch_id):
+        """Promote waiting steps once every dependency is normally accepted."""
+        batch = db.execute("SELECT * FROM batches WHERE id=?", (batch_id,)).fetchone()
+        if batch is None or batch["cancelled"]:
+            return
+        spec = BatchSpec.model_validate_json(batch["body"])
+        rows = {
+            row["step"]: row
+            for row in db.execute("SELECT * FROM jobs WHERE batch=?", (batch_id,))
+        }
+        states = {key: row["state"] for key, row in rows.items()}
+        for step in topological(spec):
+            if states.get(step.key) != "waiting":
+                continue
+            current = time.time()
+            bad = [
+                key for key in step.after if states[key] in ("failed", "cancelled", "blocked")
+            ]
+            if bad:
+                db.execute(
+                    "UPDATE jobs SET state='blocked', blocked=?, updated=? WHERE id=?",
+                    ("dependency_failed:" + ",".join(bad), current, rows[step.key]["id"]),
+                )
+                states[step.key] = "blocked"
+                continue
+            if not all(states[key] == "succeeded" for key in step.after):
+                continue
+            review = [key for key in step.after if science(rows[key]) != "normal"]
+            if review:
+                db.execute(
+                    "UPDATE jobs SET state='blocked', blocked=?, updated=? WHERE id=?",
+                    (
+                        "dependency_review:" + ",".join(review),
+                        current,
+                        rows[step.key]["id"],
+                    ),
+                )
+                states[step.key] = "blocked"
+                continue
+            values = {}
+            if step.geometry_from:
+                try:
+                    source = rows[step.geometry_from]
+                    geometry = result_geometry(source)
+                    if geometry is None:
+                        raise ValueError("No final geometry")
+                    values["job"] = Quantum.model_validate(
+                        {**step.job.model_dump(), "atoms": geometry_atoms(step.job, geometry)}
+                    ).model_dump_json()
+                except (KeyError, TypeError, ValueError):
+                    db.execute(
+                        "UPDATE jobs SET state='blocked', blocked=?, updated=? WHERE id=?",
+                        ("geometry_unavailable", current, rows[step.key]["id"]),
+                    )
+                    states[step.key] = "blocked"
+                    continue
+            if values:
+                db.execute(
+                    "UPDATE jobs SET job=?, state='queued', blocked=NULL, updated=? WHERE id=?",
+                    (values["job"], current, rows[step.key]["id"]),
+                )
+            else:
+                db.execute(
+                    "UPDATE jobs SET state='queued', blocked=NULL, updated=? WHERE id=?",
+                    (current, rows[step.key]["id"]),
+                )
+            states[step.key] = "queued"
+
+    with transaction() as db:
+        for batch in db.execute("SELECT id FROM batches WHERE cancelled=0").fetchall():
+            resolve_batch(db, batch["id"])
 
     @app.post("/jobs", dependencies=op)
     def submit(body: Submission):
@@ -110,16 +286,15 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
             row = lookup(db, body.id)
             if task_model.validate_json(row["job"]) != body.job:
                 raise HTTPException(409, "Job ID already used")
+            if row["batch"] is not None:
+                raise HTTPException(409, "This job belongs to a batch")
             return info(row)
 
     @app.get("/jobs", dependencies=op)
     def recent():
         with transaction(False) as db:
             return [
-                info(r)
-                for r in db.execute(
-                    "SELECT id,state,worker,created,updated,error,job,result FROM jobs ORDER BY rowid DESC LIMIT 50"
-                )
+                info(r) for r in db.execute("SELECT * FROM jobs ORDER BY rowid DESC LIMIT 50")
             ]
 
     @app.get("/jobs/{id}", dependencies=op)
@@ -144,7 +319,77 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
             db.execute(
                 "UPDATE jobs SET state='cancelled',updated=? WHERE id=?", (time.time(), id)
             )
+            if row["batch"] is not None:
+                resolve_batch(db, row["batch"])
             return info(lookup(db, id))
+
+    @app.post("/batches", dependencies=op)
+    def submit_batch(body: BatchSpec):
+        with transaction() as db:
+            existing = db.execute("SELECT * FROM batches WHERE id=?", (body.id,)).fetchone()
+            if existing is not None:
+                if BatchSpec.model_validate_json(existing["body"]) != body:
+                    raise HTTPException(409, "Batch ID already used")
+                return batch_view(db, existing)
+            for step in body.steps:
+                id = step_id(body.id, step.key)
+                if db.execute("SELECT 1 FROM jobs WHERE id=?", (id,)).fetchone():
+                    raise HTTPException(409, "Batch step job IDs collide")
+            now = time.time()
+            db.execute(
+                "INSERT INTO batches(id,body,created,updated,cancelled) VALUES(?,?,?,?,0)",
+                (body.id, body.model_dump_json(), now, now),
+            )
+            for step in topological(body):
+                db.execute(
+                    "INSERT INTO jobs(id,job,state,created,updated,batch,step,deps) "
+                    "VALUES(?,?,?,?,?,?,?,?)",
+                    (
+                        step_id(body.id, step.key),
+                        step.job.model_dump_json(),
+                        "waiting" if step.after else "queued",
+                        now,
+                        now,
+                        body.id,
+                        step.key,
+                        json.dumps(step.after),
+                    ),
+                )
+            return batch_view(db, batch_row(db, body.id))
+
+    @app.get("/batches", dependencies=op)
+    def list_batches():
+        with transaction(False) as db:
+            return [
+                batch_view(db, row, detail=False)
+                for row in db.execute("SELECT * FROM batches ORDER BY rowid DESC LIMIT 20")
+            ]
+
+    @app.get("/batches/{id}", dependencies=op)
+    def batch_status(id: Id):
+        with transaction(False) as db:
+            return batch_view(db, batch_row(db, id))
+
+    @app.post("/batches/{id}/cancel", dependencies=op)
+    def cancel_batch(id: Id):
+        with transaction() as db:
+            row = batch_row(db, id)
+            if row["cancelled"]:
+                return batch_view(db, row)
+            active = db.execute(
+                "SELECT count(*) FROM jobs WHERE batch=? AND state IN ('waiting','queued','running')",
+                (id,),
+            ).fetchone()[0]
+            if not active:
+                raise HTTPException(409, "Already finished")
+            now = time.time()
+            db.execute("UPDATE batches SET cancelled=1,updated=? WHERE id=?", (now, id))
+            db.execute(
+                "UPDATE jobs SET state='cancelled',updated=? "
+                "WHERE batch=? AND state IN ('waiting','queued','running')",
+                (now, id),
+            )
+            return batch_view(db, batch_row(db, id))
 
     @app.get("/nodes", dependencies=op)
     def nodes():
@@ -176,10 +421,29 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                 if row["worker"] != body.worker or row["state"] != "running":
                     raise HTTPException(409, "Attempt closed")
             else:
-                row = db.execute(
-                    "SELECT * FROM jobs WHERE state='queued' AND json_extract(job,'$.version')=? ORDER BY rowid LIMIT 1",
+                candidates = db.execute(
+                    "SELECT * FROM jobs WHERE state='queued' "
+                    "AND json_extract(job,'$.version')=? ORDER BY rowid",
                     (body.engine,),
-                ).fetchone()
+                ).fetchall()
+                row = None
+                for candidate in candidates:
+                    if candidate["batch"] is not None:
+                        batch = db.execute(
+                            "SELECT body,cancelled FROM batches WHERE id=?",
+                            (candidate["batch"],),
+                        ).fetchone()
+                        if batch is None or batch["cancelled"]:
+                            continue
+                        budget = BatchSpec.model_validate_json(batch["body"]).budget
+                        running = db.execute(
+                            "SELECT count(*) FROM jobs WHERE batch=? AND state='running'",
+                            (candidate["batch"],),
+                        ).fetchone()[0]
+                        if running >= budget.max_parallel:
+                            continue
+                    row = candidate
+                    break
                 if row is None:
                     return None
                 db.execute(
@@ -245,6 +509,8 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                 "UPDATE jobs SET state=?,result=?,error=?,updated=? WHERE id=?",
                 (state, body.result.model_dump_json(), error, time.time(), id),
             )
+            if row["batch"] is not None:
+                resolve_batch(db, row["batch"])
             return {
                 "state": state,
                 "scientific_status": info(lookup(db, id))["scientific_status"],

@@ -104,6 +104,11 @@ def deliver(api: Client, folder: Path):
         manifest = upload(api, ticket.id, claim, jobdir)
         state = result["status"]
         summary = {"job": q.model_dump(), "artifacts": manifest, "analysis": result}
+        sections = result.get("sections") or []
+        if sections and sections[-1].get("geometry_atomic_number_angstrom"):
+            # Batch continuations need the optimized geometry even when a large
+            # analysis is replaced below by the bounded detail-only record.
+            summary["final_geometry"] = sections[-1]["geometry_atomic_number_angstrom"]
         if execution is not None:
             summary["execution"] = execution
         if len(json.dumps(summary, allow_nan=False)) > 700000:

@@ -25,3 +25,8 @@ Compare consistent methods, thermochemical conditions, geometries and spectra. A
 - Qualified local path: `python -m molrelay worker --engine gaussian-v1 --url URL --name win01` (or `scripts\gaussian-worker.cmd URL`). The former manual `quantum claim/launch/deliver` commands remain for operator-controlled runs.
 - **Still gated** — Mac mini/Tailscale three-host HTTPS, sign-out/reboot recovery, automatic retry/remediation, and remote agent-driven quantum submission. Login-task install/uninstall scripts exist but are not registered.
 - **3 Agent / 4 Workbench** — unchanged; workbench exports stay local.
+
+## v0.4 state — research batches (ChemDraw research plan M3, 2026-12-24)
+
+- **Done in source / local synthetic validation:** operator-built `batch-v1` dependency graphs of fixed gaussian-v1 jobs; selected SDF records and bounded ETKDGv3 conformers; `after` dependencies, `geometry_from` follow-up single points; `max_jobs`/`max_parallel` budget; partial failure, `waiting`/`blocked` states, batch cancel and controller-restart recovery. See [M3 batch](docs/M3-Batch.md).
+- **Not done:** panel batch page, real Windows/Tailscale qualification of this extension, automatic energy ranking or thermochemical aggregation (M4), and PRD stage 3 scientific agent. Electron-structure visualization was explicitly excluded; file delivery remains the existing job.log/job.fchk path.

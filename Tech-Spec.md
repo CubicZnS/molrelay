@@ -91,3 +91,51 @@ See docs/M2-Validation.md for scope and qualification.
 - `/nodes` records the engine of the last claim/heartbeat (`engine` column, migrated with ALTER TABLE). `screen-v1` and `gaussian-v1` claims remain isolated by the existing JSON engine filter.
 - `quantum fetch` (`collect`) now also writes request.json, execution.json and optimized.xyz after fetching the three transfer files; summary.json includes the execution record and the full analysis; report.md is request-aware plus the parser report.
 - No new URL or arbitrary command surface is added. Existing strict contracts, 512 KiB chunking, hashes, role checks, attempt fencing and fixed filenames remain in force.
+
+## Research batch extension (batch-v1, ChemDraw plan M3)
+
+`molrelay/batches.py` defines a strict operator-only `Batch` document: id, label,
+budget (`max_jobs`, `max_parallel`), and ordered steps with a unique key, one
+`gaussian-v1` Quantum job, optional `after` dependencies and optional
+`geometry_from`. The graph must be acyclic and leave `geometry_from` in `after`;
+its source and target requests must share atom order and elements. Step job IDs
+are deterministic (`sha256("molrelay-batch-v1/"+batch_id+"/"+key)[:32]`), so
+reposting the same Batch is idempotent and a changed document with the same id is
+409. The controller persists batches and adds `batch`, `step`, `deps`, `blocked`
+columns to existing jobs (migration is additive).
+
+The operator API adds only `POST /batches`, `GET /batches`, `GET /batches/{id}`
+and `POST /batches/{id}/cancel`. Root steps start `queued`; dependent steps are
+`waiting` until every dependency is `succeeded` with `scientific_status ==
+"normal"`. A review, failure, cancellation or blocked dependency makes the
+step `blocked` with a machine-readable `blocked_reason`; unrelated branches
+continue. With `geometry_from`, promotion replaces only the target job's atoms
+with the last section's `geometry_atomic_number_angstrom` from the dependency
+summary (validated for element order and Quantum constraints); the summary
+carries `final_geometry` even when a large analysis is shortened. This is an
+explicit fixed rule; no arbitrary upstream field, route or executable can be
+chosen.
+
+`max_parallel` is enforced in `/claim`: a saturated batch candidate is skipped
+so other queued work can run. `max_jobs` is validated at batch submission.
+Cancelling a batch sets only `waiting`/`queued`/`running` steps to `cancelled`,
+leaves succeeded data in place and keeps attempt fencing unchanged (heartbeat
+sees `cancelled`, a late finish is 409). All state is in SQLite; startup
+re-resolves waiting steps after a controller restart. Existing single-job,
+worker, chunk and download contracts are unchanged. New job states `waiting`
+and `blocked` are accepted by the read-only panel snapshot; there is no panel
+batch creation page. Local SDF/multi-conformer building is operator-side only
+(`molrelay.batchcli`); the controller never parses molecular files.
+
+- SDF records are split by `$$$$` and capped at 4 MiB; a record's MOL block is
+  passed through the existing single-molecule validator. Record selection is
+  explicit or all records. 2D records require explicit `--embed`; 3D source
+  coordinates are never silently replaced. ETKDGv3 multi-conformer generation is
+  bounded to 24 candidates and 1–24 is reproducible from the seed. These are
+  candidate geometries; no MMFF minimization, deduplication or ranking.
+- Budget and schedule semantics are the only quantitative caps. There is no
+  global concurrency quota, automatic retry/re-open, energy comparison or
+  thermochemical conclusion in this extension.
+- Validation in this checkout is local loopback HTTP plus synthetic Gaussian
+  logs (`tests/test_batches.py`); physical Windows, Tailscale HTTPS and panel
+  batch UX remain outstanding.

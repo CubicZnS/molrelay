@@ -57,6 +57,8 @@ code { font: .92rem/1.18 ui-monospace, Menlo, monospace; color: var(--muted) }
 .running { color: #0756ed; background: #e7f0ff }
 .claimed { color: #5c27bf; background: #f1ebff }
 .queued, .stale { color: #a55a00; background: #fff4e0 }
+.waiting { color: #a55a00; background: #fff4e0 }
+.blocked { color: #bb1111; background: #ffe9e9 }
 .succeeded { color: #008829; background: #e3f9e9 }
 .failed { color: #bb1111; background: #ffe9e9 }
 .empty { padding: 3rem 1rem; text-align: center; color: var(--muted) }

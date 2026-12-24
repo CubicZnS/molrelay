@@ -2,6 +2,8 @@
 
 See [M2 validation](M2-Validation.md) for the 2026-12-23 three-host rehearsal, scoped Windows comparisons and outstanding release checks. The v0.2 entries below describe the earlier baseline.
 
+**M3 research batches (2026-12-24)** — `batch-v1` and its CLI builder are in source with synthetic loopback validation only; see [M3 batch](M3-Batch.md). It has not been re-qualified on the Windows host or the production HTTPS path, and no panel batch page exists yet.
+
 # Release gates · v0.3 (Windows 16W qualified)
 
 Qualified on 2026-12-20 on a real Windows 11 workstation with Gaussian 16 Revision A.03. Full evidence: [Windows-Test-Report.md](Windows-Test-Report.md); setup: [Windows-Setup.md](Windows-Setup.md); internals: [Gaussian16W-Integration.md](Gaussian16W-Integration.md).

@@ -126,6 +126,11 @@ def main():
 
         cli(sys.argv[2:], prompt)
         return
+    if sys.argv[1:2] == ["batch"]:
+        from .batchcli import cli as batch_cli
+
+        batch_cli(sys.argv[2:], prompt)
+        return
     args = parser().parse_args()
     cmd = args.cmd
     if cmd == "doctor":

@@ -74,12 +74,12 @@ def queue(path: Path) -> dict:
         jobs = [
             summarize(row, now)
             for row in db.execute(
-                """SELECT * FROM jobs WHERE state IN ('running','queued')
+                """SELECT * FROM jobs WHERE state IN ('running','queued','waiting')
                ORDER BY state DESC, rowid"""
             )
         ]
         closed = db.execute(
-            """SELECT * FROM jobs WHERE state NOT IN ('running','queued')
+            """SELECT * FROM jobs WHERE state NOT IN ('running','queued','waiting')
                ORDER BY updated DESC, rowid DESC LIMIT 51"""
         )
         for _ in range(50):

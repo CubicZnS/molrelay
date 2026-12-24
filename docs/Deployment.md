@@ -90,7 +90,7 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 4. 从「已回传」下载并校验后查看各段。区分执行端检查、本机复核、程序终止与人工意见。虚频数仅对有模式的段显示。精修的末段能量是单点电子能，低水平 G 单独列出。追加意见会在当前下载目录创建独立的 review-*.json。
 5. 授权提交时，本机先将预览、结构与摘要保存在 `~/Library/Application Support/MolRelay/previews/`，不会上传源图。下载目录包含 request.json、provenance.json、原始文件及 analysis。匹配到本机记录时另附 preview.json。请按研究数据管理这些目录。其他机器下载时可能没有源图及尝试信息。
 
-详见 [M2 验收记录](M2-Validation.md)。不支持 SDF 批次、反应图、图片识别或二进制 CDX。
+详见 [M2 验收记录](M2-Validation.md)。单分子 ChemDraw 入口不支持多记录 SDF；SDF 记录与多构象批次走 `molrelay batch` 命令（见 [M3 研究批次](M3-Batch.md)），面板尚未提供批次页。不支持反应图、图片识别或二进制 CDX。
 
 ### 新建计算任务与下载结果
 

@@ -3,6 +3,8 @@ const $ = selector => document.querySelector(selector);
 const tabs = ["全部", "待领取", "已领取", "计算中", "已结束"];
 const badges = {
   queued: ["待领取", 1, "M12 6v6l4 2"],
+  waiting: ["等待依赖", 1, "M12 6v6l4 2"],
+  blocked: ["依赖受阻", 4, "M8 8l8 8m0-8-8 8"],
   claimed: ["已领取", 2, "M2 6.5 12 1l10 5.5v11L12 23 2 17.5ZM2 6.5 12 12l10-5.5M12 12v11"],
   running: ["计算中", 3, "M10 2h4l.6 2.5 2 .9L19 4l2 3-1.4 2 .7 2L23 12l-1 4-2.5.1-1.5 1.8.4 2.5-3.7 1.6L13 20h-2l-1.7 2-3.7-1.6.4-2.5-1.5-1.8L2 16l-1-4 2.7-1 .7-2L3 7l2-3 2.4 1.4 2-.9ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"],
   returning: ["待回传", 2, "M12 17V7m-4 4 4-4 4 4"],
@@ -84,6 +86,8 @@ function details() {
   detail.replaceChildren(list);
   const notes = {
     claimed:"控制端已分配任务，尚未确认对应的计算进程。",
+    waiting:"等待批次内前置步骤正常完成，不会提前领取。",
+    blocked:"前置步骤失败、复核或缺少几何，后继步骤不会自动执行。",
     stale:"超过 60 秒未收到任务心跳。计算可能仍在继续，请勿重复提交。",
     returning:"进程已结束，控制端尚未确认收到结果。",
     queued:"等待匹配的计算节点领取。",

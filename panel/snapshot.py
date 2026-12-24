@@ -31,7 +31,9 @@ class Identity(Progress):
 
 
 class Job(Identity):
-    state: Literal["queued", "running", "failed", "cancelled", "succeeded"]
+    state: Literal[
+        "queued", "waiting", "blocked", "running", "failed", "cancelled", "succeeded"
+    ]
     name: str
     model: str
     resources: str | None = None
