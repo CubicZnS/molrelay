@@ -32,6 +32,8 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 
 **Panel 2.0** is a complete visual rewrite: a warm-paper, editorial run ledger with a large serif masthead, three device instruments, a single keyboard-searchable ledger and a rebuilt dialog system. It keeps the same local-only preview, structure viewer, batch preview, Operator authorization, download and review behaviour.
 
+![MolRelay panel 2.0](docs/panel-2.0.webp)
+
 ```sh
 ./scripts/molrelay batch build --smiles CCO --conformers 4 --parallel 1 --out ethanol-batch.json
 ./scripts/molrelay batch submit ethanol-batch.json --url "$MINI"
