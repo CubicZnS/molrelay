@@ -282,3 +282,10 @@ Both validations are water/ethanol-level evidence, not a general accuracy benchm
 - 已获操作者确认并注册用户级计划任务 `MolRelay Gaussian Worker`：AtLogOn（ZHANGZIMO\666，Interactive，Limited），action `cmd.exe /c ""D:\MolRelay\scripts\gaussian-worker.cmd" "https://mac-mini.tailbe3bf4.ts.net:8443" --name win01"`，无执行时限，MultipleInstances IgnoreNew，RestartCount 3 / RestartInterval 1 min。
 - 安装脚本原先的 `/c "<worker>" "<url>" --name win01` 有 4 个引号，cmd.exe 会剥掉首尾引号 → “文件名、目录名或卷标语法不正确”，手动 Start-ScheduledTask 得到 LastTaskResult=1。修正为外层再包一对引号后重新注册；`Start-ScheduledTask` 在 Session 1 启动 cmd → .venv python → `-m molrelay worker --engine gaussian-v1 …`，停在 Worker 口令提示（任务 State=Running，LastTaskResult=267009）。
 - 测试未输入口令；Stop-ScheduledTask 后两个等待口令的 python 进程仍存活，已按命令行确认身份后 Stop-Process 清理；原 c014 worker 和 g16 继续运行未受影响。没有做实际的注销/重新登录验证。当前 AutoAdminLogon=0，重启后需有人登录才触发；每次登录仍要在控制台输入 Worker 口令。D:\MolRelay 仍是 8f933c5，只同步了修正的 install-login-task.ps1，没有整体更新该 checkout。
+
+## 17 · 2026-12-25 晚 · Windows Credential Manager 登录启动
+
+- 已把 win01 worker 口令（27 字符）作为 generic credential `MolRelay/win01-worker` 存入 Windows Credential Manager（用户 666）。脚本 `scripts/windows-worker-login.py`：`store` 从 stdin 读口令（不进命令行）、`check` 只报长度、`delete`、`run` 读凭据后运行同一 gaussian-v1 worker。SSH 会话调用 CredWriteW/CredReadW 返回 1312 (no logon session)，所以 store/check 用临时交互会话计划任务执行；临时 b64 文件和任务已删。
+- 新 `run`：先把 repo root 加入 sys.path（scheduled pythonw 从 scripts\ 启动时找不到 molrelay，已由测试发现并修正）；pythonw 无 stdout/stderr → `%LOCALAPPDATA%\MolRelay\win01-login.log`；`--data`/`--once` 仅供测试。
+- install-login-task.ps1 默认改为 credential 模式：`pythonw.exe "…\scripts\windows-worker-login.py" run "https://...:8443" --name win01 --target "MolRelay/win01-worker"`，WorkingDirectory=D:\MolRelay，其余设置不变（AtLogOn，Interactive，无时限，IgnoreNew，3×1min）。`-Prompt` 保留旧的 gaussian-worker.cmd 口令提示模式。
+- 沙盒验证：临时交互任务以 pythonw 跑 run，读取 Credential Manager 成功（log: len=27）→ 对 127.0.0.1:8765 临时 claim stub（返回 null）做一次 --once → LastTaskResult=0；test data 用临时 --data 目录，未碰真实 queue（当前 worker/c015 未受影响）。未做真实注销/登录；未启用自动登录（AutoAdminLogon=0；空密码 LogonUser 返回 1326）。

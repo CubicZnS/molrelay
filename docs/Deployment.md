@@ -74,7 +74,7 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 
 等价于 `.venv\Scripts\python.exe -m molrelay worker --engine gaussian-v1 --url URL --name win01`；会自动发现 `D:\G16W\g16.exe`（必要时 `--exe`）。它独立目录/scratch 调 Gaussian、写 `progress.jsonl` 与 `execution.json`、formchk、分块上传、断点续传；worker 崩溃后不重算已领取的 attempt。锁屏下运行已实测通过（`D:\MolRelayTests\locked03`）。详见 [Gaussian 16W 集成](Gaussian16W-Integration.md)、[Windows 节点搭建](Windows-Setup.md)、[Windows 实机测试报告](Windows-Test-Report.md)。
 
-登录后自动启动：2026-12-25 已为 win01 注册用户级 `MolRelay Gaussian Worker` AtLogOn 任务（交互会话；登录后在控制台输入 Worker 口令才开始）。当前 AutoAdminLogon=0，重启后仍需有人登录；安装/卸载脚本为 `scripts\install-login-task.ps1` 和 `scripts\uninstall-login-task.ps1`。
+登录后自动启动：2026-12-25 已为 win01 注册用户级 `MolRelay Gaussian Worker` AtLogOn 任务，`windows-worker-login.py run` 从 Windows Credential Manager（target `MolRelay/win01-worker`）读取 Worker 口令并启动 gaussian-v1 worker（pythonw 无控制台，日志 `%LOCALAPPDATA%\MolRelay\win01-login.log`）。卸载用 `scripts\uninstall-login-task.ps1`（不删 credential；用 `windows-worker-login.py delete` 清）。`AutoAdminLogon=0`，重启后仍需有人登录 Windows 才触发。
 
 ## 本机运行面板
 
