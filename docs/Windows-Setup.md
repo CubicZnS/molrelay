@@ -112,11 +112,13 @@ scripts\gaussian-worker.cmd http://127.0.0.1:8731 --name win01
 
 `serve` 会交互式要求 Operator 与 Worker 两组不同口令（各 ≥24 字符）。不要把口令写进文件、URL 或 Git。
 
-## 6 · 登录后自动启动（已开发，未注册）
+## 6 · 登录后自动启动（2026-12-25 已注册）
 
-`scripts\install-login-task.ps1` 与 `scripts\uninstall-login-task.ps1` 提供“用户登录时启动 Gaussian Worker”的任务计划程序安装/卸载脚本。**它们会修改当前用户的计划任务，必须先向操作者说明影响并获确认后才可运行；本次没有注册。**
+`scripts\install-login-task.ps1` 与 `scripts\uninstall-login-task.ps1` 提供“用户登录时启动 Gaussian Worker”的任务计划程序安装/卸载脚本。**修改当前用户的计划任务前，先向操作者说明影响并获确认。** 2026-12-25 已为 win01 注册：`scripts\install-login-task.ps1 -Url https://mac-mini.tailbe3bf4.ts.net:8443 -Name win01`。
 
-脚本会创建名为 `MolRelay Gaussian Worker` 的登录触发任务，运行 `scripts\gaussian-worker.cmd <URL>`（交互式登录会话中运行；需要输入 Worker 口令）。注销后 Worker 停止；锁屏不影响已运行任务（已实测，见 `locked03`）。是否改用 Windows Service 需另行评估 – Gaussian 16W 不保证能在非交互 Session 0 运行。
+它创建用户级任务 `MolRelay Gaussian Worker`：当前用户登录时在交互会话（Session 1）运行 `scripts\gaussian-worker.cmd <URL> --name win01`，无执行时限，`MultipleInstances IgnoreNew`，失败后 1 分钟重试最多 3 次。控制台会提示输入 Worker 口令（隐藏输入），输入后才开始接单；注销后 Worker 停止，锁屏不影响已运行任务（已实测，见 `locked03`）。当前 `AutoAdminLogon=0`：重启后仍需有人登录 Windows 才触发。是否改用 Windows Service 需另行评估 – Gaussian 16W 不保证能在非交互 Session 0 运行。
+
+2026-12-25 用 `Start-ScheduledTask` 手动触发验证过一次：cmd → `.venv` python → `-m molrelay worker --engine gaussian-v1` 在 Session 1 启动并停在 Worker 口令提示（State=Running）；未做实际的注销/重新登录验证。安装脚本原先把参数写成 `/c "<worker>" "<url>" --name win01`；四个引号时 cmd.exe 会按旧规则剥掉首尾引号并报“文件名、目录名或卷标语法不正确”。已改为外层再包一对引号（`/c ""<worker>" "<url>" --name win01"`）并重新注册。
 
 ## 7 · 目录与数据
 

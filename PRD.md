@@ -30,7 +30,7 @@ Compare consistent methods, thermochemical conditions, geometries and spectra. A
 
 - **Done in source / local synthetic validation:** operator-built `batch-v1` dependency graphs of fixed gaussian-v1 jobs; selected SDF records and bounded ETKDGv3 conformers; `after` dependencies, `geometry_from` follow-up single points; `max_jobs`/`max_parallel` budget; partial failure, `waiting`/`blocked` states, batch cancel and controller-restart recovery. See [M3 batch](docs/M3-Batch.md).
 - **Validated:** win01 isolated checkout passed 106 tests/Ruff/mypy and one real water Opt+Freq → geometry-derived Def2TZVP SP batch (complete, both normal, both fetched); see Windows report §12. Then the three hosts were updated and a production HTTPS batch completed both normal steps, with six artifact digests verified after chunked download (see M3-Batch.md).
-- **Not done:** logout/reboot recovery (Windows login task is not registered), batch-level wait/fetch/cancel panel pages (a local batch preview/submit dialog exists in panel 1.3), automatic energy ranking or thermochemical aggregation (M4), and PRD stage 3 scientific agent. Electron-structure visualization was explicitly excluded; file delivery remains the existing job.log/job.fchk path.
+- **Not done:** logout/reboot recovery (Windows logon task registered 2026-12-25; real logon not yet verified), batch-level wait/fetch/cancel panel pages (a local batch preview/submit dialog exists in panel 1.3), automatic energy ranking or thermochemical aggregation (M4), and PRD stage 3 scientific agent. Electron-structure visualization was explicitly excluded; file delivery remains the existing job.log/job.fchk path.
 
 ## v0.5 state — electronic-structure files: density and HOMO/LUMO cubes (2026-12-24)
 

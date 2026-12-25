@@ -19,7 +19,9 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $worker = Join-Path $root "scripts\gaussian-worker.cmd"
 if (-not (Test-Path -LiteralPath $worker)) { throw "Missing $worker" }
-$argument = "/c `"$worker`" `"$Url`" --name $Name"
+# cmd.exe /c strips the first and last quote when a command line has more than
+# two quotes (e.g. a quoting url). Wrap the whole command in an outer pair.
+$argument = "/c `"`"$worker`" `"$Url`" --name $Name`""
 $action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument $argument
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries `

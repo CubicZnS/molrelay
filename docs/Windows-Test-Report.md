@@ -275,3 +275,10 @@ was 127 tests OK in 23.9 s again on b1f10ff). `quantum doctor` found
   `runs/v06-conformer-validation-2026-12-24{-summary}/` (Git ignored).
 
 Both validations are water/ethanol-level evidence, not a general accuracy benchmark.
+
+## 16 · 2026-12-25 停电恢复与 Windows 登录任务
+
+- 18:13:49–52 停电：Windows 19:35:31 重启（Kernel-Power 41 意外关机），Mac mini 19:47:23 重启。Mac mini controller/notify 已由 LaunchAgent 于 19:48:44 自动恢复。Windows gaussian-v1 worker 未自动恢复（登录任务未注册）；队列停在 81ea…（12 succeeded：9 normal、3 review；c013 running/stale；c014–c020 queued）。20:00 通过 start_win01.py 以 stdin 的 Worker 口令重新启动 worker：c013 记为 failed/interrupted（不重算），随后领取 c014（attempt 46ea5e92…）。
+- 已获操作者确认并注册用户级计划任务 `MolRelay Gaussian Worker`：AtLogOn（ZHANGZIMO\666，Interactive，Limited），action `cmd.exe /c ""D:\MolRelay\scripts\gaussian-worker.cmd" "https://mac-mini.tailbe3bf4.ts.net:8443" --name win01"`，无执行时限，MultipleInstances IgnoreNew，RestartCount 3 / RestartInterval 1 min。
+- 安装脚本原先的 `/c "<worker>" "<url>" --name win01` 有 4 个引号，cmd.exe 会剥掉首尾引号 → “文件名、目录名或卷标语法不正确”，手动 Start-ScheduledTask 得到 LastTaskResult=1。修正为外层再包一对引号后重新注册；`Start-ScheduledTask` 在 Session 1 启动 cmd → .venv python → `-m molrelay worker --engine gaussian-v1 …`，停在 Worker 口令提示（任务 State=Running，LastTaskResult=267009）。
+- 测试未输入口令；Stop-ScheduledTask 后两个等待口令的 python 进程仍存活，已按命令行确认身份后 Stop-Process 清理；原 c014 worker 和 g16 继续运行未受影响。没有做实际的注销/重新登录验证。当前 AutoAdminLogon=0，重启后需有人登录才触发；每次登录仍要在控制台输入 Worker 口令。D:\MolRelay 仍是 8f933c5，只同步了修正的 install-login-task.ps1，没有整体更新该 checkout。
