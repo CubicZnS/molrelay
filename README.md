@@ -54,6 +54,8 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 
 **Build 24** adds 「取消任务」 in the task detail dialog for unfinished tasks: after the Operator passphrase it cancels the task, stops its win01 attempt process, deletes the attempt directory and chunks, and removes local preview receipts.
 
+**Build 25** adds 「追加生成」 for succeeded jobs that requested no cube files: it runs cubegen directly on the downloaded job.fchk (no new SCF), validates the density/HOMO/LUMO cubes, and writes them back into the downloaded result folder.
+
 ![MolRelay panel 2.0](docs/panel-2.0.webp)
 
 ```sh

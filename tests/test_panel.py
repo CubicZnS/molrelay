@@ -38,6 +38,7 @@ class PanelTest(unittest.TestCase):
 
     def test_queue_read_only_and_expiry(self):
         self.assertEqual(self.snapshot()["state"], "queued")
+        self.assertEqual(self.snapshot()["cubes"], "none")
         self.worker.request("/claim", self.claim)
         claimed = self.snapshot()
         self.assertEqual(claimed["state"], "claimed")

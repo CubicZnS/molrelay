@@ -460,6 +460,203 @@ def cancel_job(api: Client, job_id: str) -> dict:
     return {"id": job_id, "state": reply.get("state"), "cleanup": cleanup}
 
 
+def _windows_python(source: str, timeout: int = 60):
+    """Run a fixed local Python source over the existing win SSH alias."""
+    return subprocess.run(
+        [
+            "/usr/bin/ssh",
+            "-T",
+            "-oBatchMode=yes",
+            "-oStrictHostKeyChecking=yes",
+            "-oClearAllForwardings=yes",
+            "-oConnectTimeout=8",
+            "win",
+            r"D:\MolRelay\.venv\Scripts\python.exe -IB -",
+        ],
+        input=source.encode("ascii"),
+        capture_output=True,
+        check=True,
+        timeout=timeout,
+    )
+
+
+def _windows_append_cubes(job_id: str, fchk: Path, specs: list[dict]) -> dict:
+    """Run cubegen for already-requested specs on a copy of the downloaded fchk."""
+    remote = "D:\\MolRelayTests\\append-cubes\\" + job_id
+    try:
+        prep = (
+            "import shutil\nfrom pathlib import Path\n"
+            f"p = Path({remote!r})\n"
+            "if p.exists():\n    shutil.rmtree(p)\n"
+            "(p / 'scratch').mkdir(parents=True)\n"
+        )
+        _windows_python(prep)
+        subprocess.run(
+            [
+                "/usr/bin/scp",
+                "-q",
+                "-o",
+                "ConnectTimeout=8",
+                str(fchk),
+                "win:" + remote.replace("\\", "/") + "/job.fchk",
+            ],
+            check=True,
+            capture_output=True,
+            timeout=120,
+        )
+        payload = json.dumps([{"name": s["name"], "kind": s["kind"]} for s in specs])
+        script = (
+            "import json, os, subprocess, time\nfrom pathlib import Path\n"
+            f"folder = Path({remote!r})\n"
+            f"specs = {payload}\n"
+            "env = os.environ.copy()\n"
+            "env['GAUSS_EXEDIR'] = r'D:\\G16W'\n"
+            "env['PATH'] = r'D:\\G16W' + os.pathsep + env.get('PATH', '')\n"
+            "env['GAUSS_SCRDIR'] = str(folder / 'scratch')\n"
+            "results = []\n"
+            "for spec in specs:\n"
+            "    t = time.monotonic()\n"
+            "    try:\n"
+            "        p = subprocess.run([r'D:\\G16W\\cubegen.exe', '0', spec['kind'],"
+            " 'job.fchk', spec['name'], '0', 'h'], cwd=folder,"
+            " stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=600)\n"
+            "        out = folder / spec['name']\n"
+            "        results.append({'name': spec['name'], 'rc': p.returncode,"
+            " 'size': out.stat().st_size if out.is_file() else 0,"
+            " 'elapsed': round(time.monotonic() - t, 2)})\n"
+            "    except Exception as exc:\n"
+            "        results.append({'name': spec['name'], 'rc': -1,"
+            " 'size': 0, 'error': str(exc)[:200]})\n"
+            "print(json.dumps(results))\n"
+        )
+        done = _windows_python(script, timeout=600)
+        records = json.loads(done.stdout.decode().strip().splitlines()[-1])
+        if any(item.get("rc") != 0 or not item.get("size") for item in records):
+            return {"ok": False, "error": json.dumps(records)[:400]}
+        for spec in specs:
+            target = fchk.parent / spec["name"]
+            subprocess.run(
+                [
+                    "/usr/bin/scp",
+                    "-q",
+                    "-o",
+                    "ConnectTimeout=8",
+                    "win:" + remote.replace("\\", "/") + "/" + spec["name"],
+                    str(target),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=120,
+            )
+        _windows_python(
+            "import shutil\n" + f"shutil.rmtree({remote!r}, ignore_errors=True)\n",
+            timeout=30,
+        )
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": str(exc)[:300]}
+    return {"ok": True, "records": records}
+
+
+def append_cubes(api: Client, job_id: str, mode: str, folder: str) -> dict:
+    """Append cubes to a completed cubes=none job using its downloaded fchk."""
+    from .cube import CubeError, read_cube
+    from .deck import ELEMENTS
+    from .electronic import _file_facts, cube_plan, validate_cube
+
+    job_id = TypeAdapter(Id).validate_python(job_id)
+    if mode not in ("density", "frontier", "density+frontier"):
+        raise PlanError("请选择电子结构文件类型。")
+    dest = Path(folder)
+    if not dest.is_dir():
+        raise PlanError("请选择该任务已下载的结果文件夹。")
+    needed = [dest / name for name in ("job.fchk", "request.json", "summary.json")]
+    if not all(item.is_file() for item in needed):
+        raise PlanError(
+            "这不是该任务已下载的结果文件夹（缺 job.fchk / request.json / summary.json）。"
+        )
+    try:
+        local_q = Quantum.model_validate_json((dest / "request.json").read_bytes())
+        summary = json.loads((dest / "summary.json").read_text(encoding="utf-8"))
+    except (ValueError, OSError) as exc:
+        raise PlanError("下载目录里的 request.json / summary.json 无法读取。") from exc
+    info = api.request(f"/jobs/{job_id}")
+    if not isinstance(info, dict) or info.get("state") != "succeeded":
+        raise PlanError("只有已回传的任务才能追加生成电子结构文件。")
+    q = Quantum.model_validate(info.get("job"))
+    if q != local_q:
+        raise PlanError("下载目录的 request.json 与当前任务不一致。")
+    if q.cubes != "none":
+        raise PlanError("该任务已请求过电子结构文件。")
+    wanted = q.model_copy(update={"cubes": mode})
+    analysis = summary.get("analysis") if isinstance(summary, dict) else {}
+    analysis = analysis if isinstance(analysis, dict) else {}
+    sections = analysis.get("sections") or []
+    section = sections[-1] if sections else None
+    if mode != "density" and not section:
+        raise PlanError("摘要没有轨道信息，无法确定 HOMO/LUMO；请选择电子密度。")
+    specs = cube_plan(wanted, section)
+    if not specs:
+        raise PlanError("摘要缺少所需的轨道或自旋通道，无法生成。")
+    geometry = (section or {}).get("geometry_atomic_number_angstrom") or summary.get(
+        "final_geometry"
+    )
+    blocked = [s["name"] for s in specs if (dest / s["name"]).exists()]
+    if blocked:
+        raise PlanError("已存在：" + "、".join(blocked) + "（不会覆盖）。")
+    result = _windows_append_cubes(job_id, dest / "job.fchk", specs)
+    if not result.get("ok"):
+        raise PlanError("cubegen 未成功：" + str(result.get("error"))[:200])
+    electrons = sum(ELEMENTS.index(atom[0]) for atom in q.atoms) - q.charge
+    facts = {}
+    problems = []
+    for spec in specs:
+        try:
+            cube = read_cube(dest / spec["name"])
+        except (CubeError, OSError) as exc:
+            problems.append(f"{spec['name']}: {exc}")
+            continue
+        issues = validate_cube(wanted, spec, cube, geometry)
+        item = _file_facts(cube, spec, electrons)
+        item["bytes"] = (dest / spec["name"]).stat().st_size
+        item["ok"] = not issues
+        facts[spec["name"]] = item
+        problems.extend(f"{spec['name']}: {issue}" for issue in issues)
+    record_path = dest / "electronic.json"
+    previous: dict = {}
+    if record_path.is_file():
+        try:
+            previous = json.loads(record_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            previous = {}
+    prior_files: dict = {}
+    if isinstance(previous, dict) and isinstance(previous.get("files"), dict):
+        prior_files = dict(previous["files"])
+    prior_files.update(facts)
+    spins: set[str] = set()
+    for spec in specs:
+        spin = spec.get("spin")
+        if isinstance(spin, str):
+            spins.add(spin)
+    record = {
+        "version": "electronic-v1",
+        "appended": True,
+        "requested": mode,
+        "charge": q.charge,
+        "multiplicity": q.multiplicity,
+        "electron_count": electrons,
+        "spin_channels": sorted(spins),
+        "files": prior_files,
+        "commands": result.get("records", []),
+        "issues": problems,
+    }
+    record_path.write_text(
+        json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    if problems:
+        raise PlanError("追加生成完成但校验未通过：" + problems[0][:200])
+    return {"saved": str(dest), "files": [spec["name"] for spec in specs], "problems": []}
+
+
 def record_preview(body: Submission, receipt: dict, path: Path):
     if (
         not isinstance(body.job, Quantum)
@@ -643,6 +840,8 @@ def handle(
             return recover_all(api, request.get("labels"))
         if action == "cancel":
             return cancel_job(api, request["id"])
+        if action == "appendCubes":
+            return append_cubes(api, request["id"], request["mode"], request["folder"])
         if action == "download":
             return download(
                 api,
@@ -672,6 +871,8 @@ def handle(
             return {"error": "一键恢复未完成。请刷新队列后重试。"}
         if action == "cancel":
             return {"error": "取消任务未确认，请刷新队列核对。"}
+        if action == "appendCubes":
+            return {"error": "追加生成未完成。请检查下载目录后重试。"}
         return {"error": "无法生成预览，请检查输入和本机结构库。"}
 
 

@@ -118,3 +118,9 @@ win01 恢复在线后，三端更新到当前代码（Windows 从 `df8a9c7` 快�
 macOS 本地 127 tests（新增 `tests/test_electronic.py` 11 项，含合成 cube 与 fake cubegen）和 Windows 127 tests 通过；Ruff/mypy/compileall 通过。
 仍缺：其他任务/分子/自旋通道的 cube 实机；Hirshfeld、CHELPG、ESP、自旋密度、NBO、等值面绘图、
 激发态电子密度与差分密度；cube 数值方法精度基准。对默认 80³ 网格的 1% 积分容差只是合理复核门槛，不是精度承诺。
+
+## 追加生成（panel 2.0 build 25）
+
+对 `cubes="none"` 且已成功回传的任务，任务详情底部提供「追加生成」：选择电子密度 / HOMO-LUMO / 两者后输入 Operator 口令。它不新建队列任务、不重跑 SCF，而是读取该任务已下载结果文件夹里的 `job.fchk`、`request.json`、`summary.json`，用固定 SSH 把 fchk 复制到 Windows 工作目录并执行与之前完全相同的 `cubegen.exe ... 0 <kind> job.fchk <name> 0 h` 命令（`FDensity=SCF` / `MO=HOMO` / `MO=LUMO`，沿用 `GAUSS_EXEDIR`、`PATH`、`GAUSS_SCRDIR`）。需要先点过「下载结果」（会使用上次下载目录，或 `~/Downloads/MolRelay-<job_id>`，否则弹出选择文件夹）。
+
+生成后使用与在线路径相同的 `validate_cube` 检查（原子顺序/最终几何、密度积分 1%、轨道归一化 2%、MO 编号），再把 cube 文件与 `electronic.json`（`appended: true`）写入该下载文件夹；不会覆盖已存在的同名 cube。队列状态不变，也不改写原 `summary.json`。该请求只对 succeeded 且 `cubes=none` 的任务显示；已请求过 cube 的任务没有按钮，直接调用也会被拒绝。

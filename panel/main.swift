@@ -381,6 +381,54 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
             }
             body["passphrase"] = secret
+        case "appendCubes":
+            guard let id = request["id"] as? String, id.count == 32,
+                  id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
+                return finish(["error": L("任务 ID 无效。", "Invalid task ID.")])
+            }
+            guard let mode = request["mode"] as? String,
+                  ["density", "frontier", "density+frontier"].contains(mode) else {
+                return finish(["error": L("电子结构文件选项无效。", "Invalid electronic-structure option.")])
+            }
+            var folder: URL?
+            if let download = lastDownload, download.id == id,
+               FileManager.default.fileExists(atPath: download.folder.appendingPathComponent("job.fchk").path) {
+                folder = download.folder
+            } else if let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first {
+                let named = downloads.appendingPathComponent("MolRelay-" + id)
+                if FileManager.default.fileExists(atPath: named.appendingPathComponent("job.fchk").path) {
+                    folder = named
+                }
+            }
+            if folder == nil {
+                let picker = NSOpenPanel()
+                picker.canChooseDirectories = true
+                picker.canChooseFiles = false
+                picker.canCreateDirectories = false
+                picker.prompt = L("使用这个文件夹", "Use this folder")
+                picker.message = L("选择该任务已下载的结果文件夹（里面应有 job.fchk）", "Choose the task's downloaded result folder (it must contain job.fchk).")
+                picker.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                guard picker.runModal() == .OK, let picked = picker.url else { return finish(cancel) }
+                guard FileManager.default.fileExists(atPath: picked.appendingPathComponent("job.fchk").path) else {
+                    return finish(["error": L("这个文件夹里没有 job.fchk，请选择该任务已下载的结果文件夹。", "This folder has no job.fchk; choose the task's downloaded result folder.")])
+                }
+                folder = picked
+            }
+            guard let folder else {
+                return finish(["error": L("请选择该任务已下载的结果文件夹。", "Choose the downloaded result folder for this task.")])
+            }
+            body["id"] = id
+            body["mode"] = mode
+            body["folder"] = folder.path
+            guard let secret = authorize(L("追加生成电子结构文件", "Append electronic-structure files"),
+                id: id + "\n" + L("用已下载的 job.fchk 直接 cubegen；不会重跑 SCF。", "Run cubegen directly on the downloaded job.fchk; SCF is not rerun.")) else {
+                return finish(cancel)
+            }
+            guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
+                  secret.first != " ", secret.last != " " else {
+                return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
+            }
+            body["passphrase"] = secret
         case "note":
             guard let download = lastDownload, let id = request["id"] as? String, download.id == id,
                   let note = request["note"] as? String, !note.isEmpty, note.utf8.count <= 4096 else {
@@ -468,6 +516,12 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             if action == "download", let path = result.removeValue(forKey: "saved") as? String {
                 let folder = URL(fileURLWithPath:path)
                 if let id = request["id"] as? String { self.lastDownload = (id,folder) }
+                NSWorkspace.shared.activateFileViewerSelecting([folder])
+            }
+            if action == "appendCubes", let id = request["id"] as? String,
+               let path = result["saved"] as? String {
+                let folder = URL(fileURLWithPath: path)
+                self.lastDownload = (id, folder)
                 NSWorkspace.shared.activateFileViewerSelecting([folder])
             }
             self.finish(result)

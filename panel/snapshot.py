@@ -47,6 +47,7 @@ class Job(Identity):
     batch: str | None = None
     step: str | None = None
     recovered_from: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")
+    cubes: Literal["none", "density", "frontier", "density+frontier"] | None = None
 
 
 class Attempt(Identity):

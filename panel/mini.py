@@ -30,6 +30,7 @@ def summarize(row: sqlite3.Row, now: float) -> dict:
         item["attempt"] = row["attempt"]
     if job["version"] == "screen-v1":
         return dict(item, name="RDKit · MMFF", model=f"{job['samples']} conformers")
+    item["cubes"] = job.get("cubes", "none")
     counts = Counter(atom[0] for atom in job["atoms"])
     elements = sorted(counts)
     if "C" in counts:

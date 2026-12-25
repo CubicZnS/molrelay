@@ -213,11 +213,12 @@ dialog fieldset { min-width: 0; margin: 0; padding: 24px 40px 28px; border: 0; }
 #download .download-progress-label { display: block; margin-top: 4px; font: .68rem/1.4 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
 #download .download-copy span { font-size: .68rem; color: var(--muted); }
 #download button { flex: none; display: inline-flex; align-items: center; gap: 7px; }
-#recover, #canceljob { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 40px 24px; border-top: 1px solid var(--line); }
-#recover .download-copy, #canceljob .download-copy { flex: 1; min-width: 0; }
-#recover p, #canceljob p { margin: 0; font-size: .8rem; font-weight: 600; }
-#recover .download-copy span, #canceljob .download-copy span { font-size: .68rem; color: var(--muted); }
-#recover button, #canceljob button { flex: none; display: inline-flex; align-items: center; gap: 7px; }
+#recover, #canceljob, #appendcubes { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 40px 24px; border-top: 1px solid var(--line); }
+#appendcubes select { padding: 7px 9px; border: 1px solid var(--line); background: var(--paper-high); font: .76rem var(--mono); }
+#recover .download-copy, #canceljob .download-copy, #appendcubes .download-copy { flex: 1; min-width: 0; }
+#recover p, #canceljob p, #appendcubes p { margin: 0; font-size: .8rem; font-weight: 600; }
+#recover .download-copy span, #canceljob .download-copy span, #appendcubes .download-copy span { font-size: .68rem; color: var(--muted); }
+#recover button, #canceljob button, #appendcubes button { flex: none; display: inline-flex; align-items: center; gap: 7px; }
 
 /* New calculation dialog */
 .modes { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }

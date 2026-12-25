@@ -121,6 +121,7 @@ function details() {
   $("#download").hidden = job?.state !== "succeeded";
   $("#recover").hidden = !job || job.state === "succeeded";
   $("#canceljob").hidden = !job || ["succeeded","failed","cancelled"].includes(job.state);
+  $("#appendcubes").hidden = !job || job.state !== "succeeded" || job.cubes !== "none";
   if (!job) {
     detail.textContent = available ? t("该任务已不在当前列表中。") : t("队列暂不可用。");
     return;
@@ -188,6 +189,8 @@ function row(job) {
     $("#recover-hint").className = "";
     $("#cancel-hint").textContent = t("取消任务会终止相关进程，并删除本次计算的文件。");
     $("#cancel-hint").className = "";
+    $("#append-hint").textContent = t("该任务没有申请电子结构文件，可用已下载的 job.fchk 直接追加生成，不重跑 SCF。");
+    $("#append-hint").className = "";
     clearDownloadProgress();
     details();
     dialog.showModal();

@@ -37,6 +37,7 @@ function readOptions() {
 function hint(message, error=false) {
   const target = operation === "recover" ? $("#recover-hint")
     : operation === "cancel" ? $("#cancel-hint")
+    : operation === "appendCubes" ? $("#append-hint")
     : ["download","note"].includes(operation) ? $("#download p") : $("#hint");
   target.className = error ? "error" : "";
   target.textContent = message;
@@ -129,6 +130,8 @@ function busy(value) {
   $("#recover-button").disabled = value;
   $("#recoverAll").disabled = value;
   $("#cancel-button").disabled = value;
+  $("#append-cube").disabled = value;
+  $("#append-mode").disabled = value;
 }
 function send(action, payload={}) {
   if (operation) return;
@@ -138,7 +141,7 @@ function send(action, payload={}) {
   operation = action;
   busy(true);
   if (action === "download") beginDownloadProgress();
-  hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",recover:"正在恢复任务…",recoverAll:"正在一键恢复…",cancel:"正在取消并清理…",import:"请选择 XYZ 文件…"}[action]));
+  hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",recover:"正在恢复任务…",recoverAll:"正在一键恢复…",cancel:"正在取消并清理…",appendCubes:"正在追加生成电子结构文件…",import:"请选择 XYZ 文件…"}[action]));
   window.webkit.messageHandlers.operator.postMessage({action,...payload});
 }
 function recoverAllText() {
@@ -259,6 +262,8 @@ function operatorResult(reply) {
     filter = 0;
     $("input[type=search]").value = "";
     refresh();
+  } else if (action==="appendCubes") {
+    hint(t("已追加生成并校验 {files}。", {files: (reply.files || []).join("、")}));
   } else if (action==="cancel") {
     const receipt = $("#receipt");
     receipt.hidden = false;
@@ -346,6 +351,11 @@ $("#recover-button").onclick = () => {
   send("recover", {id:selected, label:job.batch ? groupName(job.batch) : ""});
 };
 $("#cancel-button").onclick = () => send("cancel", {id:selected});
+$("#append-cube").onclick = () => {
+  const job = jobs.find(item => item.id === selected);
+  if (!job) return;
+  send("appendCubes", {id:selected, mode:$("#append-mode").value});
+};
 $("#recoverAll").onclick = () => {
   if (operation) return;
   const labels = {};

@@ -108,6 +108,18 @@
     </div>
     <button class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-i18n="下载结果">下载结果</span></button>
   </footer>
+  <footer id="appendcubes" hidden>
+    <div class="download-copy">
+      <p id="append-hint" role="status" data-i18n="该任务没有申请电子结构文件，可用已下载的 job.fchk 直接追加生成，不重跑 SCF。">该任务没有申请电子结构文件，可用已下载的 job.fchk 直接追加生成，不重跑 SCF。</p>
+      <span data-i18n="结果写入已下载的结果文件夹；需先下载结果。">结果写入已下载的结果文件夹；需先下载结果。</span>
+    </div>
+    <select id="append-mode" aria-label="电子结构文件">
+      <option value="density" data-i18n="电子密度 cube">电子密度 cube</option>
+      <option value="frontier">HOMO / LUMO cube</option>
+      <option value="density+frontier" data-i18n="电子密度 + HOMO / LUMO cube">电子密度 + HOMO / LUMO cube</option>
+    </select>
+    <button type="button" id="append-cube" class="quiet"><span data-i18n="追加生成">追加生成</span></button>
+  </footer>
   <footer id="recover" hidden>
     <div class="download-copy">
       <p id="recover-hint" role="status" data-i18n="旧任务将标记为失败，并用相同输入新建一个任务重新排队。">旧任务将标记为失败，并用相同输入新建一个任务重新排队。</p>

@@ -71,6 +71,13 @@ No listener, remote installation, credentials or raw logs in the UI.
 - Pin the mini HTTPS origin at build time. Native dialogs own file selection and
   secure passphrase entry. Pass the latter only through a private stdin pipe.
   The webview cannot supply an endpoint, command or filesystem path.
+- `appendCubes` (panel 2.0 build 25) is an operator action for a succeeded
+  `cubes=none` job. The downloaded result folder must contain `job.fchk`,
+  `request.json` and `summary.json`. It runs the fixed cubegen kinds
+  (`FDensity=SCF`, `MO=HOMO`, `MO=LUMO`) on Windows through SSH without a new
+  SCF, validates with `validate_cube`, and writes cubes plus `electronic.json`
+  into that downloaded folder. No queue row is changed; existing cube names
+  are never overwritten.
 
 ## Operator task recovery (panel 2.0 build 21)
 
