@@ -136,6 +136,10 @@ class PanelTest(unittest.TestCase):
         for name in ("i18n.js", "vendor/katex/katex.min.js", "vendor/katex/katex.min.css"):
             self.assertGreater((root / name).stat().st_size, 0)
         self.assertIn('id="download-progress-track"', html)
+        actions = (root / "actions.js").read_text(encoding="utf-8")
+        self.assertIn("window.downloadProgress", actions)
+        self.assertIn("beginDownloadProgress", actions)
         self.assertIn(
-            "window.downloadProgress", (root / "actions.js").read_text(encoding="utf-8")
+            "正在连接 Mac mini，等待下载数据…",
+            (root / "i18n.js").read_text(encoding="utf-8"),
         )

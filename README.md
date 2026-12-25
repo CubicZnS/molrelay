@@ -46,6 +46,8 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 
 **Panel 2.0 build 19** adds a live download progress bar. The local bridge emits newline-delimited progress events after each fetched 512 KiB artifact chunk; the WebView shows the current file, downloaded/total MB and percentage, then switches to verification/analysis text at 100%. Transfer and validation order are unchanged; a failed attempt still starts over on retry.
 
+**Build 20** shows the 0% progress bar immediately when the download starts (with a waiting-for-data label), instead of waiting for the first chunk; a stalled or sleeping link is now visible instead of looking like an idle “Preparing” screen.
+
 ![MolRelay panel 2.0](docs/panel-2.0.webp)
 
 ```sh

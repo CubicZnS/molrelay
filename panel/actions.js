@@ -47,10 +47,13 @@ function paintDownloadProgress() {
     return;
   }
   const state = downloadProgressState;
-  const percent = Math.max(0, Math.min(100, Math.round(state.done * 100 / state.total)));
+  const known = state.total > 0;
+  const percent = known ? Math.max(0, Math.min(100, Math.round(state.done * 100 / state.total))) : 0;
   $("#download-progress-fill").style.width = percent + "%";
   $("#download-progress-track").setAttribute("aria-valuenow", String(percent));
-  const text = state.done >= state.total
+  const text = !known
+    ? t("正在连接 Mac mini，等待下载数据…")
+    : state.done >= state.total
     ? t("已下载，正在校验并分析…")
     : t("正在下载 {file} · {done} / {total} MB", {
         file: state.file,
@@ -60,6 +63,10 @@ function paintDownloadProgress() {
   $("#download-progress-label").textContent = text;
   $("#download-progress-track").setAttribute("aria-valuetext", text);
   wrap.hidden = false;
+}
+function beginDownloadProgress() {
+  downloadProgressState = {done: 0, total: 0, file: ""};
+  paintDownloadProgress();
 }
 function clearDownloadProgress() {
   downloadProgressState = null;
@@ -125,7 +132,7 @@ function send(action, payload={}) {
   }
   operation = action;
   busy(true);
-  if (action === "download") clearDownloadProgress();
+  if (action === "download") beginDownloadProgress();
   hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",import:"请选择 XYZ 文件…"}[action]));
   window.webkit.messageHandlers.operator.postMessage({action,...payload});
 }

@@ -34,6 +34,7 @@ const EN = {
   "下载进度": "Download progress",
   "正在下载 {file} · {done} / {total} MB": "Downloading {file} · {done} / {total} MB",
   "已下载，正在校验并分析…": "Downloaded; verifying and analyzing…",
+  "正在连接 Mac mini，等待下载数据…": "Connecting to Mac mini; waiting for download data…",
   "输入方式": "Input method",
   "自然语言": "Natural language",
   "XYZ 文件": "XYZ file",
