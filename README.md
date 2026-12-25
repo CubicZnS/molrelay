@@ -42,6 +42,8 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 
 **Panel 2.0 build 15** collapses a batch's ledger steps into one expandable bar showing its label, total steps, per-state counts and parallel limit; expanding restores the step rows with their step keys. Batch metadata in the snapshot is read from the local read-only queue; no controller route is added. Build 17 reverts the brief dark-submenu styling and also puts all non-batch single tasks into one identical 单批次任务 (Single-batch tasks) collapsible bar. Build 18 adds a rename control to every ledger group: the name is a local display alias saved in UserDefaults, and leaving it blank restores the default. The batch dialog's label field is now 项目名字.
 
+**Optional completion notifications (Bark).** On the Mac mini, a read-only `molrelay notify watch` sidecar sends one phone notification when a standalone job reaches a terminal state or a batch ends. It distinguishes delivered files from `scientific_status=normal`, keeps its own dedupe state and sends only short IDs, states and counts. See [Notifications](docs/Notifications.md).
+
 ![MolRelay panel 2.0](docs/panel-2.0.webp)
 
 ```sh
@@ -116,6 +118,7 @@ Each demo creates a fresh folder under `results/`. See the [sample](examples/asp
 | [gaussian.py](molrelay/gaussian.py) / [quantum.py](molrelay/quantum.py) | Local qualification, launch/monitor, delivery and analysis |
 | [cube.py](molrelay/cube.py) / [electronic.py](molrelay/electronic.py) | Gaussian cube reader, density/orbital validation and cubegen post-processing |
 | [conformers.py](molrelay/conformers.py) | Local `conformer-v1` relative free-energy ranking, duplicate grouping and Boltzmann weights |
+| [notify.py](molrelay/notify.py) | Optional read-only Bark completion watcher, local dedupe state and Keychain access |
 | [winenv.py](molrelay/winenv.py) / [progress.py](molrelay/progress.py) / [gworker.py](molrelay/gworker.py) | 16W discovery, incremental progress snapshots and the gaussian-v1 pull worker |
 | [scripts](scripts) / [tests](tests) | Platform entry points and automated checks |
 

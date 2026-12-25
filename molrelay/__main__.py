@@ -131,6 +131,11 @@ def main():
 
         batch_cli(sys.argv[2:], prompt)
         return
+    if sys.argv[1:2] == ["notify"]:
+        from .notify import cli as notify_cli
+
+        notify_cli(sys.argv[2:])
+        return
     args = parser().parse_args()
     cmd = args.cmd
     if cmd == "doctor":

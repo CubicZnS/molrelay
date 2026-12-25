@@ -157,6 +157,10 @@ nodes 显示节点名、上次联系时间和运行中的任务。seen_within_60
 - 401 通常表示使用了错误角色或口令。409 表示状态冲突。422 表示请求、任务归属数据或校验值无效。原始结果只应从可信 Worker 接收。
 - 目前是前台程序。保持电脑唤醒，锁屏与注销分开验证。未安装开机服务，没有自动清理，定期检查磁盘空间。队列和输出包含研究数据，存放在本人可控的加密磁盘；在 iCloud 源码目录运行时默认 results 也会同步。敏感结果请用 `--out` 指定非同步目录。
 
+### 计算完成通知（Bark，可选）
+
+Mac mini 可运行只读的 `molrelay notify watch`：独立任务进入终态或批次整体收尾时，经 Bark 向手机发一条通知。首次运行记录当前终态为基线，不补发历史通知；通知只含短 ID、状态和计数，不改 controller/worker 接口。Key 存登录钥匙串，LaunchAgent、状态与日志说明见 [Bark 完成通知](Notifications.md)。
+
 ## 接入本地 Agent
 
 本机已安装可选依赖。其他 Mac 运行 `./scripts/setup.sh agent`。支持 stdio 的 MCP 客户端可以将项目里 `scripts/agent` 的绝对路径设为启动命令，无需参数。脚本会自动切到仓库目录。Windows 在仓库目录执行 `.venv\Scripts\python.exe -m pip install -r requirements-agent.txt`，再用该 Python 启动 `-m molrelay.agent`，工作目录设为仓库根目录。

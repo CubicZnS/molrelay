@@ -194,3 +194,19 @@ absolute G difference (default 0.1 kcal/mol); no symmetry permutations. `--degen
 can declare g only for a distinct-group representative. Outputs: `conformer-summary.json`,
 `coverage.csv`, `ranking.csv` (complete only) and `report.md`; they record constants, conditions,
 missing reasons and limits. Validated on a real two-conformer ethanol OptFreq batch (2026-12-24); synthetic tests cover failure branches.
+
+## Local Bark completion notifications (v0.6 add-on, no wire change)
+
+`python -m molrelay notify watch` is an optional macOS operator-side observer. It opens
+`queue.sqlite` in read-only mode and never touches the controller schema, HTTP routes or worker
+protocol. Standalone jobs produce one notification when they first enter a terminal state; a batch
+produces one only after no `waiting`/`queued`/`running` step remains. Batch steps are not sent
+individually. `succeeded` is separate from `scientific_status=normal` and `review` wording. The
+message carries only an 8-character ID and state/counts, not chemistry data or names.
+
+The observer keeps `notify-state.json` beside the database, mapping `job:<id>`/`batch:<id>` to
+the last announced terminal state. Its first run records existing terminal outcomes as a baseline
+without sending; a delivery failure leaves the event pending for the next interval. Push uses
+Bark `POST https://api.day.app/push` with `group=MolRelay`, `level=timeSensitive` and a stable
+notification `id`. The device key is read from the macOS login Keychain
+(`local.molrelay.bark.v1`, account `bark`) and is not stored in the repo, plist or logs.
