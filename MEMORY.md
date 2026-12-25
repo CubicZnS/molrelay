@@ -119,3 +119,9 @@
 
 - First build 19 report from owner: still only “Preparing download…”. Investigation: a new bridge PID existed for the same job, staging had a 0-byte `job.log.partial` from 17:33:22, and HTTPS/Tailscale to the mini timed out for minutes again; the first 512 KiB chunk never arrived, so no progress event was emitted. The progress UI itself was not reached on this attempt.
 - Fix (build 20): on clicking download, set state `{done:0,total:0,file:""}` and paint the bar at 0% with “正在连接 Mac mini，等待下载数据…” immediately; later progress payloads switch to file/done/total MB/% and then verify text. Added English translation. Headless Chrome (CSP-safe external stubs) verified pending shown/0%/label then 63% after a synthetic 26.2/41.8 MB chunk. Build 20 built from build 19 (reused catalog, no re-download) and installed; build 19 backed up; panel relaunched.
+
+## 2026-12-25 晚 · 停电与恢复
+
+- 18:13:49–52 停电：Windows 19:35:31 重启（Kernel-Power 41，非正常关机），Mac mini 19:47:23 重启；MacBook 未断电。Mac mini 的 controller/notify LaunchAgent 19:48:44 自动恢复（loopback 与 HTTPS 401，queue.sqlite quick_check ok，Tailscale Serve 正常）。Windows gaussian-v1 worker 没有自动恢复（登录任务未注册），win01 last_seen 停在 18:13:52。
+- 队列冻结在 81ea132c87a942ee9a42115e13505076（多构象批次，20 步，C2H6O2 / B3LYP/6-31G(d) / Toluene，cubes=density）：12 succeeded（9 normal；c002/c006/c008 为 review，density.cube 积分 34.72 e vs 34，>1%），c013 running/stale（attempt ed2227a8…，Opt 第 12 步收敛后在频率阶段断电；无 execution.json/analysis.json/delivery.json），c014–c020 queued。另有单任务 58694685…（C10H13N2O8P，B3LYP/6-31+G(d,p) / Toluene / OptFreq / cubes=frontier，8 核 16 GB）queued。
+- 20:00 通过临时 GUI-session LaunchAgent 读取 controller Keychain 的 worker 口令并 stdin 启动 start_win01.py：worker 把 c013 记 failed/interrupted（不重算），并立即领 c014（attempt 46ea5e92…，g16 20:00:14 启动）。c013 是否补算留待操作者；登录任务仍未注册。临时 LaunchAgent、脚本和口令文件已清理。
