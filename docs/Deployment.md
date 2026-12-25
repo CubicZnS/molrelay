@@ -132,6 +132,7 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 ### 状态说明
 
 - 面板使用已有 SSH 别名 `mac-mini`、`win` 和已验证的主机密钥，以当前用户权限运行固定只读查询。无需在面板中输入口令。
+- 快照探测为只读；唯一例外是「一键恢复」在 win01 心跳超过 60 秒时，会通过同一 SSH 别名运行固定的 `Start-ScheduledTask -TaskName 'MolRelay Gaussian Worker'`（不接受任意命令参数）。
 - 窗口可见时约每 10 秒请求一次快照；两个 SSH 只读探测并行，每次最多等 25 秒（SSH 连接超时 8 秒）。如果 Mac mini 这次超时，界面显示「延迟」并保留上次成功的任务和队列状态，不再立刻清空成「未连接」；下一次成功读取后恢复正常显示。
 - Mac mini 读取默认本地 SQLite 队列，并检查控制端口 8731 的认证响应。面板显示全部未结束任务和最近 50 条已结束任务。未连接时不会把队列显示成空队列。
 - Windows 在线表示可通过 SSH 运行查询。节点心跳来自控制端最近一次记录的 win01 通信。超过 60 秒时标为过期，任务归属不变。
