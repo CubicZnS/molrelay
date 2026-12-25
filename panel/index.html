@@ -115,6 +115,13 @@
     </div>
     <button type="button" id="recover-button" class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3v6h-6M3 21v-6h6M3.6 9a9 9 0 0 1 17-1L21 9M3 15l.4 1a9 9 0 0 0 17-1"/></svg><span data-i18n="恢复任务">恢复任务</span></button>
   </footer>
+  <footer id="canceljob" hidden>
+    <div class="download-copy">
+      <p id="cancel-hint" role="status" data-i18n="取消任务会终止相关进程，并删除本次计算的文件。">取消任务会终止相关进程，并删除本次计算的文件。</p>
+      <span data-i18n="任务记录保留为「已取消」，此操作不可恢复。">任务记录保留为「已取消」，此操作不可恢复。</span>
+    </div>
+    <button type="button" id="cancel-button" class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><span data-i18n="取消任务">取消任务</span></button>
+  </footer>
 </dialog>
 
 <dialog id="create" aria-labelledby="newTitle">

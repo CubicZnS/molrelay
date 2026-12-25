@@ -52,6 +52,8 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 
 **Build 22** adds 「一键恢复」 in the ledger toolbar for a power outage: it recovers every stale-running or interrupted job (old → failed, same name/input requeued), then starts the Windows logon worker task if the win01 heartbeat is stale. Blocked dependency branches, queued/succeeded jobs and fresh running jobs are left alone. Build 23 gives the recovery button the same square toolbar style as its neighbours.
 
+**Build 24** adds 「取消任务」 in the task detail dialog for unfinished tasks: after the Operator passphrase it cancels the task, stops its win01 attempt process, deletes the attempt directory and chunks, and removes local preview receipts.
+
 ![MolRelay panel 2.0](docs/panel-2.0.webp)
 
 ```sh

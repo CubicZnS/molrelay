@@ -366,6 +366,21 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
             }
             body["passphrase"] = secret
+        case "cancel":
+            guard let id = request["id"] as? String, id.count == 32,
+                  id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
+                return finish(["error": L("任务 ID 无效。", "Invalid task ID.")])
+            }
+            body["id"] = id
+            guard let secret = authorize(L("取消任务", "Cancel task"),
+                id: id + "\n" + L("将终止相关计算进程并删除本次任务的文件，不能恢复。", "This stops the related process and deletes this task's files; it cannot be undone.")) else {
+                return finish(cancel)
+            }
+            guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
+                  secret.first != " ", secret.last != " " else {
+                return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
+            }
+            body["passphrase"] = secret
         case "note":
             guard let download = lastDownload, let id = request["id"] as? String, download.id == id,
                   let note = request["note"] as? String, !note.isEmpty, note.utf8.count <= 4096 else {

@@ -304,3 +304,35 @@ class OperatorTest(unittest.TestCase):
         ):
             self.assertEqual(operator_ui._worker_state(fake), "started")
         start.assert_called_once()
+
+    def test_cancel_action_stops_worker_and_cleans_win01_attempt(self):
+        (self.root / "controller.txt").write_text("https://mini.placeholder.ts.net:8443")
+        op, node = self.enterContext(local_queue(self.root / "cancel.sqlite"))
+        from molrelay.contracts import Claim, Submission, uid
+        from molrelay.deck import Quantum
+
+        body = Submission(
+            job=Quantum.model_validate_json(Path("examples/quantum/water.json").read_bytes())
+        )
+        op.request("/jobs", body)
+        claim = Claim(worker="win01", engine="gaussian-v1", attempt=uid())
+        self.assertIsNotNone(node.request("/claim", claim))
+        cleanup = {
+            "ok": True,
+            "attempts": 1,
+            "removed": 1,
+            "killed": 0,
+            "pending": 0,
+            "errors": [],
+        }
+        with (
+            patch("molrelay.operator_ui.Client", return_value=op),
+            patch("molrelay.operator_ui._windows_cleanup", return_value=cleanup) as helper,
+        ):
+            reply = handle(
+                {"action": "cancel", "id": body.id, "passphrase": "x" * 24}, self.root
+            )
+        helper.assert_called_once_with(body.id)
+        self.assertEqual(reply["state"], "cancelled")
+        self.assertEqual(reply["cleanup"], cleanup)
+        self.assertEqual(op.request("/jobs/" + body.id)["state"], "cancelled")

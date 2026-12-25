@@ -282,6 +282,184 @@ def recover_all(api: Client, labels: dict | None = None) -> dict:
     return {"count": len(recovered), "recovered": recovered, "worker": worker}
 
 
+_CLEAN_WINDOWS_ATTEMPT = """
+import json, os, shutil, time
+from pathlib import Path
+
+JOB = None
+root = Path(os.environ["LOCALAPPDATA"]) / "MolRelay" / "worker"
+import psutil
+
+
+def processes_in(folder):
+    target = os.path.normcase(os.path.abspath(str(folder)))
+    found = []
+    for proc in psutil.process_iter(["pid", "name"]):
+        try:
+            cwd = proc.cwd()
+        except Exception:
+            continue
+        if os.path.normcase(os.path.abspath(cwd)) == target:
+            found.append(proc)
+    return found
+
+
+def kill_tree(proc):
+    try:
+        children = proc.children(recursive=True)
+        procs = [proc] + children
+        for item in procs:
+            try:
+                item.terminate()
+            except Exception:
+                pass
+        gone, alive = psutil.wait_procs(procs, timeout=1.0)
+        for item in alive:
+            try:
+                item.kill()
+            except Exception:
+                pass
+        return proc.pid
+    except Exception:
+        return None
+
+
+def main():
+    attempts = []
+    for ticket in root.glob("*/*/ticket.json"):
+        try:
+            if json.loads(ticket.read_text(encoding="utf-8")).get("id") == JOB:
+                attempts.append(ticket.parent)
+        except Exception:
+            pass
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        if not any(processes_in(a / "run") for a in attempts):
+            break
+        time.sleep(0.5)
+    killed = []
+    for attempt in attempts:
+        for proc in processes_in(attempt / "run"):
+            pid = kill_tree(proc)
+            if pid is not None:
+                killed.append(pid)
+    if attempts:
+        time.sleep(0.5)
+        for attempt in attempts:
+            for proc in processes_in(attempt / "run"):
+                pid = kill_tree(proc)
+                if pid is not None:
+                    killed.append(pid)
+    errors = []
+    removed = 0
+    for attempt in attempts:
+        last = ""
+        for _ in range(10):
+            try:
+                shutil.rmtree(attempt)
+                removed += 1
+                break
+            except Exception as exc:
+                last = str(exc)
+                time.sleep(0.2)
+        else:
+            errors.append(last)
+    pending = 0
+    if attempts:
+        names = {a.name for a in attempts}
+        p = root / "pending.json"
+        if p.is_file():
+            try:
+                if json.loads(p.read_text(encoding="utf-8")).get("attempt") in names:
+                    p.unlink()
+                    pending = 1
+            except Exception as exc:
+                errors.append(str(exc))
+    print(json.dumps({"attempts": len(attempts), "removed": removed,
+                      "killed": killed, "pending": pending, "errors": errors}))
+
+
+try:
+    main()
+except Exception as exc:
+    print(json.dumps({"attempts": 0, "removed": 0, "killed": [], "pending": 0,
+                      "errors": [str(exc)]}))
+"""
+
+
+def _windows_cleanup(job_id: str) -> dict:
+    """Remove matching win01 attempts/processes after controller cancellation."""
+    source = _CLEAN_WINDOWS_ATTEMPT.replace("JOB = None", "JOB = " + json.dumps(job_id))
+    program = r"D:\MolRelay\.venv\Scripts\python.exe -IB -"
+    try:
+        done = subprocess.run(
+            [
+                "/usr/bin/ssh",
+                "-T",
+                "-oBatchMode=yes",
+                "-oStrictHostKeyChecking=yes",
+                "-oClearAllForwardings=yes",
+                "-oConnectTimeout=8",
+                "win",
+                program,
+            ],
+            input=source.encode("ascii"),
+            capture_output=True,
+            check=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {
+            "ok": False,
+            "attempts": 0,
+            "removed": 0,
+            "killed": 0,
+            "pending": 0,
+            "errors": [str(exc)[:200]],
+        }
+    try:
+        record = json.loads(done.stdout.decode().strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {
+            "ok": False,
+            "attempts": 0,
+            "removed": 0,
+            "killed": 0,
+            "pending": 0,
+            "errors": [done.stderr.decode("utf-8", "replace")[-200:]],
+        }
+    errors = [str(item) for item in (record.get("errors") or [])][:4]
+    return {
+        "ok": not errors,
+        "attempts": int(record.get("attempts", 0)),
+        "removed": int(record.get("removed", 0)),
+        "killed": len(record.get("killed") or []),
+        "pending": int(record.get("pending", 0)),
+        "errors": errors,
+    }
+
+
+def cancel_job(api: Client, job_id: str) -> dict:
+    """Cancel an unfinished job and remove its win01 attempt files/processes."""
+    job_id = TypeAdapter(Id).validate_python(job_id)
+    info = api.request(f"/jobs/{job_id}")
+    state = info.get("state") if isinstance(info, dict) else None
+    if state == "succeeded":
+        raise PlanError("已完成的任务不能取消。")
+    if state == "failed":
+        raise PlanError("失败的任务不能取消。")
+    reply = api.request(f"/jobs/{job_id}/cancel", Strict())
+    cleanup = {"ok": True, "attempts": 0, "removed": 0, "killed": 0, "pending": 0, "errors": []}
+    if isinstance(info, dict) and info.get("worker") == _WIN01:
+        cleanup = _windows_cleanup(job_id)
+    receipt = Path.home() / "Library/Application Support/MolRelay/previews" / (job_id + ".json")
+    try:
+        receipt.unlink()
+    except OSError:
+        pass
+    return {"id": job_id, "state": reply.get("state"), "cleanup": cleanup}
+
+
 def record_preview(body: Submission, receipt: dict, path: Path):
     if (
         not isinstance(body.job, Quantum)
@@ -463,6 +641,8 @@ def handle(
             return recover(api, request["id"], request.get("label", ""))
         if action == "recoverAll":
             return recover_all(api, request.get("labels"))
+        if action == "cancel":
+            return cancel_job(api, request["id"])
         if action == "download":
             return download(
                 api,
@@ -490,6 +670,8 @@ def handle(
             return {"error": "未收到可靠回执。原样重试会沿用同一个恢复结果。"}
         if action == "recoverAll":
             return {"error": "一键恢复未完成。请刷新队列后重试。"}
+        if action == "cancel":
+            return {"error": "取消任务未确认，请刷新队列核对。"}
         return {"error": "无法生成预览，请检查输入和本机结构库。"}
 
 

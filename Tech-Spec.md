@@ -23,7 +23,7 @@ All routes require a role-specific bearer value. Only a trusted HTTPS proxy may 
 | Operator | POST /jobs | Idempotent Submission with a 32-hex ID and versioned Job. Conflicting reuse returns 409. |
 | Operator | GET /jobs, /nodes | Up to 50 recent records or workers. Times are Unix seconds. |
 | Operator | GET /jobs/{id}, /jobs/{id}/result | Job state and verified Result respectively. |
-| Operator | POST /jobs/{id}/cancel | Fence queued or running work. |
+| Operator | POST /jobs/{id}/cancel | Fence queued or running work; clears result/error and uploaded chunks. |
 | Operator | POST /jobs/{id}/recover | Fail an unfinished job and atomically queue identical work under a new ID (strict Recovery{label}). |
 | Worker | POST /claim | Claim with worker name and attempt ID. Repeat to recover a lost assignment. |
 | Worker | POST /jobs/{id}/heartbeat | Return current state, refresh the timestamp for running jobs. |
@@ -115,7 +115,26 @@ No listener, remote installation, credentials or raw logs in the UI.
   command and no worker contract change.
 - It does not auto-recover blocked dependency branches, cancelled or succeeded
   jobs, or fresh running jobs; there is no automatic retry.
-## ChemDraw preview and template review (panel 1.2)
+
+## Panel task cancellation (build 24)
+
+- Task details show 「取消任务」 for snapshot states `queued`, `waiting`, `blocked`,
+  `claimed`, `running`, `stale` and `returning` (controller states other than
+  succeeded/failed/cancelled). The native dialog warns that the related process
+  is stopped and the task files are deleted; it asks for the Operator passphrase.
+- Operator action `cancel` calls `GET /jobs/{id}` to read state/worker, then the
+  existing `POST /jobs/{id}/cancel`. That route now also deletes all `chunks`
+  rows for the job and clears `result`/`error`; state remains `cancelled` in the
+  ledger and `resolve_batch` runs as before (waiting dependants become blocked).
+- If the job was on win01, a fixed SSH Python script scans
+  `%LOCALAPPDATA%\MolRelay\worker\*\*/ticket.json` for matching job ids, gives the
+  worker up to ~10 s to notice the cancel via heartbeat, then terminates any
+  remaining process whose cwd is a matching `run` directory (psutil tree,
+  including helpers), removes those attempt directories and clears
+  `pending.json` only when it names one of those attempts. It also deletes the
+  local preview receipt. The reply carries cleanup counts and `ok`.
+- Completed and failed jobs cannot be cancelled. No automatic retry; downloaded
+  result directories (only possible for succeeded jobs) are never touched.## ChemDraw preview and template review (panel 1.2)
 
 The Mac owns structure-v1 (source digest, parser, ordered graph, 2D layout,
 one 3D conformer and mapping) and template-v1 (one recipe per gaussian-v1 task).

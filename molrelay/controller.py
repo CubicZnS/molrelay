@@ -331,8 +331,11 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
             if row["state"] in ("succeeded", "failed"):
                 raise HTTPException(409, "Already finished")
             db.execute(
-                "UPDATE jobs SET state='cancelled',updated=? WHERE id=?", (time.time(), id)
+                "UPDATE jobs SET state='cancelled', result=NULL, error=NULL, updated=? "
+                "WHERE id=?",
+                (time.time(), id),
             )
+            db.execute("DELETE FROM chunks WHERE job=?", (id,))
             if row["batch"] is not None:
                 resolve_batch(db, row["batch"])
             return info(lookup(db, id))

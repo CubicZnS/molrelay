@@ -127,6 +127,10 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 
 工具栏的「一键恢复」用在断电之后：输入 Operator 口令后，控制端只挑两类中断任务——心跳超过 60 秒的 `running`，以及 `error=interrupted` 的 `failed`（跳过已有 replacement 的旧任务）——逐个按「恢复任务」的同一原子规则处理：旧任务 failed、同名同输入的新任务入队（批次步骤继承当前项目名字）。返回计数并刷新。随后若 win01 的 `last_seen` 超过 60 秒，面板会用固定的 SSH 命令启动 Windows 登录任务 `MolRelay Gaussian Worker`（凭据管理器模式，无需输入 Worker 口令），最多等 20 秒看心跳，并报告 worker 状态（online/started/timeout/error）。不会动 blocked 依赖分支、正常排队/已完成任务或仍新鲜的 running 任务；没有自动重试。
 
+### 取消任务（panel 2.0 build 24）
+
+未完成的任务（queued / waiting / blocked / claimed / running / stale / returning 等）在任务详情底部有「取消任务」。输入 Operator 口令后会：① 控制端把任务记为 `cancelled`，同时删除该任务的 chunks、result/error（等待依赖按原规则 block）；② 若任务在 win01 上，通过固定 SSH 脚本（scan ticket.id）等待 worker 心跳取消（最多约 10 秒）→ 剩余相关进程按 run 目录 cwd 用 psutil 杀进程树 → 删除该 attempt 目录 → 若 `pending.json` 指向该 attempt 也删除；③ 本机 preview receipt 也删除。失败或已完成的任务不能取消。取消后状态保留为「已取消」，不会自动重试。
+
 离线索引来自 [chemicals 1.5.2](https://pypi.org/project/chemicals/1.5.2/) 的六张标识符表，排除校验位无效、缺失结构或结构标识冲突的记录。它不是完整的 [CAS REGISTRY](https://www.cas.org/cas-data/cas-registry)。名称快捷表覆盖 20 种常见物质，其他条目按 CAS 号检索。多组分、结构不明、立体化学未指定或元素不受支持时，请核实计算对象后再提供结构。
 
 ### 状态说明

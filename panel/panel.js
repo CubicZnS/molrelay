@@ -120,6 +120,7 @@ function details() {
   const detail = $("#detail");
   $("#download").hidden = job?.state !== "succeeded";
   $("#recover").hidden = !job || job.state === "succeeded";
+  $("#canceljob").hidden = !job || ["succeeded","failed","cancelled"].includes(job.state);
   if (!job) {
     detail.textContent = available ? t("该任务已不在当前列表中。") : t("队列暂不可用。");
     return;
@@ -185,6 +186,8 @@ function row(job) {
     $("#download p").className = "";
     $("#recover-hint").textContent = t("旧任务将标记为失败，并用相同输入新建一个任务重新排队。");
     $("#recover-hint").className = "";
+    $("#cancel-hint").textContent = t("取消任务会终止相关进程，并删除本次计算的文件。");
+    $("#cancel-hint").className = "";
     clearDownloadProgress();
     details();
     dialog.showModal();

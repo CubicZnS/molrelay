@@ -36,6 +36,7 @@ function readOptions() {
 }
 function hint(message, error=false) {
   const target = operation === "recover" ? $("#recover-hint")
+    : operation === "cancel" ? $("#cancel-hint")
     : ["download","note"].includes(operation) ? $("#download p") : $("#hint");
   target.className = error ? "error" : "";
   target.textContent = message;
@@ -127,6 +128,7 @@ function busy(value) {
   $("#download button").disabled = $("#close").disabled = value;
   $("#recover-button").disabled = value;
   $("#recoverAll").disabled = value;
+  $("#cancel-button").disabled = value;
 }
 function send(action, payload={}) {
   if (operation) return;
@@ -136,7 +138,7 @@ function send(action, payload={}) {
   operation = action;
   busy(true);
   if (action === "download") beginDownloadProgress();
-  hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",recover:"正在恢复任务…",recoverAll:"正在一键恢复…",import:"请选择 XYZ 文件…"}[action]));
+  hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",recover:"正在恢复任务…",recoverAll:"正在一键恢复…",cancel:"正在取消并清理…",import:"请选择 XYZ 文件…"}[action]));
   window.webkit.messageHandlers.operator.postMessage({action,...payload});
 }
 function recoverAllText() {
@@ -257,6 +259,20 @@ function operatorResult(reply) {
     filter = 0;
     $("input[type=search]").value = "";
     refresh();
+  } else if (action==="cancel") {
+    const receipt = $("#receipt");
+    receipt.hidden = false;
+    receipt.className = "";
+    delete receipt.dataset.recoverCount;
+    delete receipt.dataset.workerState;
+    const done = reply.cleanup && reply.cleanup.ok;
+    receipt.dataset.receiptKind = done ? "cancel" : "cancelPartial";
+    receipt.dataset.receiptId = reply.id;
+    receipt.textContent = t(done ? "已取消任务并清理相关文件。" : "已取消任务，但相关文件/进程清理未确认，请检查 Windows。");
+    dialog.close();
+    filter = 0;
+    $("input[type=search]").value = "";
+    refresh();
   }
   operation = null;
   if (action==="drop" && !templates.length && reply.structure) send("catalog");
@@ -329,6 +345,7 @@ $("#recover-button").onclick = () => {
   if (!job) return;
   send("recover", {id:selected, label:job.batch ? groupName(job.batch) : ""});
 };
+$("#cancel-button").onclick = () => send("cancel", {id:selected});
 $("#recoverAll").onclick = () => {
   if (operation) return;
   const labels = {};
@@ -343,6 +360,8 @@ $("#recoverAll").onclick = () => {
 window.relocalizeActions = function () {
   const receipt = $("#receipt");
   if (receipt.dataset.receiptKind === "recoverAll") receipt.textContent = recoverAllText();
+  else if (receipt.dataset.receiptKind === "cancel") receipt.textContent = t("已取消任务并清理相关文件。");
+  else if (receipt.dataset.receiptKind === "cancelPartial") receipt.textContent = t("已取消任务，但相关文件/进程清理未确认，请检查 Windows。");
   else if (receipt.dataset.receiptId) {
     receipt.textContent = receipt.dataset.receiptKind === "batch"
       ? t("Mac mini 已接收批次 · {id}", {id:receipt.dataset.receiptId})

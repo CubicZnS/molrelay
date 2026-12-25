@@ -395,6 +395,15 @@ const EN = {
   "win01 worker 启动后尚未收到心跳，请检查 Windows 登录状态。": "win01 worker has not reported a heartbeat after being started; check the Windows logon state.",
   "win01 worker 启动失败，请检查 Windows 登录任务。": "Could not start the win01 worker; check its Windows logon task.",
   "一键恢复未完成。请刷新队列后重试。": "One-click recovery did not finish. Refresh the queue and try again.",
+  "取消任务": "Cancel task",
+  "取消任务会终止相关进程，并删除本次计算的文件。": "Cancelling stops the related process and deletes this task's files.",
+  "任务记录保留为「已取消」，此操作不可恢复。": "The task record remains as cancelled; this cannot be undone.",
+  "正在取消并清理…": "Cancelling and cleaning up…",
+  "已取消任务并清理相关文件。": "Task cancelled and its related files were cleaned up.",
+  "已取消任务，但相关文件/进程清理未确认，请检查 Windows。": "Task cancelled, but cleanup of its files/processes was not confirmed; check Windows.",
+  "已完成的任务不能取消。": "A completed task cannot be cancelled.",
+  "失败的任务不能取消。": "A failed task cannot be cancelled.",
+  "取消任务未确认，请刷新队列核对。": "Cancellation was not confirmed; refresh the queue and check.",
 };
 
 let panelLanguage = (() => {

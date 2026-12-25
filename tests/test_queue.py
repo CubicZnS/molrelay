@@ -248,3 +248,16 @@ class TestQueue(unittest.TestCase):
         self.assertEqual(reply["count"], 1)
         self.assertEqual(self.op.request(self.url)["state"], "failed")
         self.assertEqual(self.op.request("/recover-all", RecoveryAll())["count"], 0)
+
+    def test_cancel_removes_uploaded_chunks_and_result(self):
+        claim = Claim(worker="win", attempt=uid())
+        self.node.request("/claim", claim)
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute(
+                "INSERT INTO chunks VALUES(?,?,?,?,?,?)",
+                (self.body.id, "job.log", 0, 4, "0" * 64, b"data"),
+            )
+        reply = self.op.request(self.url + "/cancel", Strict())
+        self.assertEqual(reply["state"], "cancelled")
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM chunks").fetchone()[0], 0)
