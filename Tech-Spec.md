@@ -209,4 +209,5 @@ the last announced terminal state. Its first run records existing terminal outco
 without sending; a delivery failure leaves the event pending for the next interval. Push uses
 Bark `POST https://api.day.app/push` with `group=MolRelay`, `level=timeSensitive` and a stable
 notification `id`. The device key is read from the macOS login Keychain
-(`local.molrelay.bark.v1`, account `bark`) and is not stored in the repo, plist or logs.
+(`local.molrelay.bark.v1`, account `bark`) from the logged-in GUI session (SSH sessions cannot
+read that Keychain) and is not stored in the repo, plist or logs.

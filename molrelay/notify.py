@@ -259,7 +259,10 @@ def load_bark_key() -> str:
         raise RuntimeError("macOS Keychain is unavailable") from None
     key = done.stdout.strip()
     if done.returncode or not key:
-        raise RuntimeError("No Bark key in the login Keychain. Run notify set-key first.")
+        raise RuntimeError(
+            "Cannot read the Bark key from the login Keychain. Run in the logged-in "
+            "Mac Terminal (not SSH); run notify set-key if the item is missing."
+        )
     return key
 
 

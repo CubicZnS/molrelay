@@ -23,6 +23,9 @@
 ./scripts/molrelay notify watch --once  # 首次运行：只写入基线
 ```
 
+以上命令要在 Mac mini 已登录的图形会话里的终端运行。通过 SSH 会话访问登录钥匙串会得到
+`User interaction is not allowed`；LaunchAgent 在 GUI 会话内运行，不受此限制。
+
 key 只保存在登录钥匙串的 `local.molrelay.bark.v1`（account `bark`）条目，不写入仓库、
 LaunchAgent plist 或日志。通知进程通过 `/usr/bin/security` 读取它。
 `notify set-key` 可重复执行以更换 key；`notify watch` 不加 `--once` 时每 30 秒检查一次。
