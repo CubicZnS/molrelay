@@ -53,6 +53,9 @@
 `delta_g_kj_mol` 在 `steps` 上按全部已成功且报告 G 的 optfreq 候选计算；仅用于阅读，
 不构成合格判定。`conformer_v1.ranking` 的判定仍完全由 `conformers.py` 决定。
 
+`batch.state=open` 才表示仍有等待、排队或运行中的步骤；`incomplete` 表示批次已结束但
+存在 review、failed 或缺项，**不是仍在计算**。提示词和 `reading_guide` 明确要求模型区分二者。
+
 ### 为什么不完整的批次仍能看到一点排序
 
 `conformer-v1` 的契约不变：只有全部被选候选 succeeded + scientific_status=normal + 有 G

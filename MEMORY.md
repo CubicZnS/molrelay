@@ -169,3 +169,4 @@
 - 部署：`scripts/build-panel.sh` 构建 2.0 build 26，备份 `/tmp/MolRelay-build25-backup-1798211934.app`，替换 `~/Applications/MolRelay.app` 并重启（pid 53112；因修复 config-required 自动重试又重构建一次，build 仍 26）；bundle bridge `llmSettings` 回 endpoint/model/key_present=true。真实批次最终解读保存 `~/Library/Application Support/MolRelay/analyses/81ea…/20261225-231955/`（copy 到 `runs/v07-ethylene-glycol-2026-12-25-llm/`），deepseek-flash 3234 chars；结果见对话。
 - 真实解读要点：16 normal 的 eligible_subset 最低区 5 组 0–0.4385 kJ/mol，其余 7.86–12.02 kJ/mol；对称性诊断显示 c003/c014/c017 同构、c018 对映（各 ~19.7% 表观权重不可直接当布居），c007/c016/c020、c010/c011、c001/c009/c012 也同构；c002/c006/c008 的 density cube 34.72 e vs 34 e 被 review；c013 interrupted。下一步由人工复核，不自动重算。
 - 未做：单任务解读、追问会话、流式、计费；未新开 controller route。
+- 初次点击后观察到模型把 batch.state=incomplete 误说成“尚未结束/只是快照”。已在 SYSTEM_PROMPT 第 9 条、READING_GUIDE 和 EN 翻译明确：open 才表示仍有步骤，incomplete 表示已结束但有缺项。已热替换已安装 bundle 的 explain.py/i18n.js 并 ad-hoc re-sign（build 仍 26，进程未重启以不关闭用户弹窗）。

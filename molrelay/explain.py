@@ -44,6 +44,7 @@ READING_GUIDE = [
     "eligible_subset 仅对通过检查的 normal 子集做条件性的 conformer-v1 汇总，不是整批结论。",
     "权重使用默认简并度 g=1；不得把采样数当简并度，也不得称最低者为全局最低点。",
     "symmetry_diagnostics 只是独立于 conformer-v1 的启发式去重提示，不改变其排名。",
+    "batch.state=open 才表示仍有步骤未结束；incomplete 表示已结束但仍有不合格或缺失的步骤，不是仍在计算。",
 ]
 
 SYSTEM_PROMPT = "\n".join(  # noqa: FLY002 - one rule per line keeps the prompt reviewable
@@ -59,7 +60,7 @@ SYSTEM_PROMPT = "\n".join(  # noqa: FLY002 - one rule per line keeps the prompt 
         "6. 如果 symmetry_diagnostics 指出疑似同一结构或有对映关系，说明它没有进入 conformer-v1 的正式去重，提醒用户核对，但不要自行合并。",
         "7. 引用数值时逐字使用 evidence 中的值（可少保留几位有效数字，不能改值）；每个发现尽量带 step key（如 c014）。",
         "8. 不提出自动重算或自动提交；下一步建议只限人工可复核的动作。",
-        "9. batch.state=open 时明确说批次尚未结束，当前只是快照。",
+        "9. batch.state=open 才表示仍有步骤未结束；batch.state=incomplete 表示已结束但存在不合格或缺失步骤，不得说成仍在运行或只是快照。",
         "使用简体中文 Markdown 输出，标题必须是以下五个：",
         "## 一句话结论",
         "## 怎么看这批结果",

@@ -461,6 +461,7 @@ const EN = {
   "eligible_subset 仅对通过检查的 normal 子集做条件性的 conformer-v1 汇总，不是整批结论。": "eligible_subset is a conditional conformer-v1 summary of the checked normal subset only; it is not a conclusion for the whole batch.",
   "权重使用默认简并度 g=1；不得把采样数当简并度，也不得称最低者为全局最低点。": "Weights use the default degeneracy g=1; never treat sampling counts as degeneracy or call the lowest one the global minimum.",
   "symmetry_diagnostics 只是独立于 conformer-v1 的启发式去重提示，不改变其排名。": "symmetry_diagnostics is an independent, heuristic deduplication hint; it does not change the conformer-v1 ranking.",
+  "batch.state=open 才表示仍有步骤未结束；incomplete 表示已结束但仍有不合格或缺失的步骤，不是仍在计算。": "batch.state=open means steps are still unfinished; incomplete means the batch has ended but still has failed or missing steps — it is not still running.",
 };
 
 let panelLanguage = (() => {
