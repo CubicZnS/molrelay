@@ -76,6 +76,12 @@ class Recovery(Strict):
     label: str = Field(default="", max_length=120)
 
 
+class RecoveryAll(Strict):
+    """One-click outage recovery: optional display labels per batch."""
+
+    labels: dict[Id, str] = Field(default_factory=dict)
+
+
 class Claim(Strict):
     engine: Literal["screen-v1", "gaussian-v1"] = "screen-v1"
     worker: WorkerName

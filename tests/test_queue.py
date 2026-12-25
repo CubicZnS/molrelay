@@ -9,7 +9,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 from molrelay.client import Client, Rejected, export
-from molrelay.contracts import Claim, Delivery, Recovery, Result, Strict, Submission, plan, uid
+from molrelay.contracts import (
+    Claim,
+    Delivery,
+    Recovery,
+    RecoveryAll,
+    Result,
+    Strict,
+    Submission,
+    plan,
+    uid,
+)
 from molrelay.local import local_queue
 from molrelay.worker import cycle
 
@@ -211,3 +221,30 @@ class TestQueue(unittest.TestCase):
         with self.assertRaises(Rejected) as caught:
             self.op.request(self.url + "/recover", Recovery())
         self.assertEqual(caught.exception.status, 409)
+
+    def test_recover_all_selects_stale_running_and_interrupted_only(self):
+        self.assertEqual(
+            self.op.request("/recover-all", RecoveryAll()), {"count": 0, "recovered": []}
+        )
+        claim = Claim(worker="win", attempt=uid())
+        self.node.request("/claim", claim)
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("UPDATE jobs SET updated=0 WHERE id=?", (self.body.id,))
+        reply = self.op.request("/recover-all", RecoveryAll())
+        self.assertEqual(reply["count"], 1)
+        self.assertEqual(reply["recovered"][0]["old"], self.body.id)
+        self.assertEqual(self.op.request(self.url)["state"], "failed")
+        self.assertEqual(self.op.request("/recover-all", RecoveryAll())["count"], 0)
+
+    def test_recover_all_recovers_interrupted_failure(self):
+        claim = Claim(worker="win", attempt=uid())
+        self.node.request("/claim", claim)
+        self.node.request(
+            self.url + "/finish",
+            Delivery(**claim.model_dump(), result=Result(error="interrupted")),
+        )
+        self.assertEqual(self.op.request(self.url)["error"], "interrupted")
+        reply = self.op.request("/recover-all", RecoveryAll())
+        self.assertEqual(reply["count"], 1)
+        self.assertEqual(self.op.request(self.url)["state"], "failed")
+        self.assertEqual(self.op.request("/recover-all", RecoveryAll())["count"], 0)

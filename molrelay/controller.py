@@ -21,6 +21,7 @@ from .contracts import (
     Delivery,
     Id,
     Recovery,
+    RecoveryAll,
     Result,
     Submission,
     Ticket,
@@ -336,72 +337,93 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                 resolve_batch(db, row["batch"])
             return info(lookup(db, id))
 
+    def recover_one(db, row, label: str) -> dict:
+        """Fail an unfinished row and atomically queue byte-identical work."""
+        id = row["id"]
+        previous = db.execute(
+            "SELECT * FROM jobs WHERE recovered_from=? ORDER BY rowid LIMIT 1", (id,)
+        ).fetchone()
+        if previous is not None:
+            return {
+                "id": previous["id"],
+                "old": id,
+                "state": previous["state"],
+                "batch": previous["batch"],
+            }
+        if row["state"] == "succeeded":
+            raise HTTPException(409, "Completed job cannot be recovered")
+        now = time.time()
+        new_id = digest("molrelay-recover-v1/" + id)[:32]
+        if db.execute("SELECT 1 FROM jobs WHERE id=?", (new_id,)).fetchone():
+            raise HTTPException(409, "Recovery ID already used")
+        job = task_model.validate_json(row["job"])
+        db.execute(
+            "UPDATE jobs SET state='failed', error=COALESCE(error,'recovered'), "
+            "updated=? WHERE id=?",
+            (now, id),
+        )
+        batch_id = None
+        if row["batch"] is not None:
+            if not isinstance(job, Quantum):
+                raise HTTPException(409, "Batch step is not a Gaussian job")
+            parent = db.execute("SELECT * FROM batches WHERE id=?", (row["batch"],)).fetchone()
+            if parent is None:
+                raise HTTPException(409, "Missing source batch")
+            source = BatchSpec.model_validate_json(parent["body"])
+            label = label.strip()[:120] or source.label
+            step_key = row["step"] or "c001"
+            lifted = BatchSpec(
+                id=new_id,
+                label=label,
+                budget=Budget(max_jobs=1, max_parallel=1),
+                steps=[BatchStep(key=step_key, job=job)],
+            )
+            db.execute(
+                "INSERT INTO batches(id,body,created,updated,cancelled) VALUES(?,?,?,?,0)",
+                (lifted.id, lifted.model_dump_json(), now, now),
+            )
+            batch_id = lifted.id
+            new_job_id = step_id(lifted.id, step_key)
+            db.execute(
+                "INSERT INTO jobs(id,job,state,created,updated,batch,step,deps,"
+                "recovered_from) VALUES(?,?,'queued',?,?,?,?,?,?)",
+                (new_job_id, row["job"], now, now, lifted.id, step_key, "[]", id),
+            )
+        else:
+            new_job_id = new_id
+            db.execute(
+                "INSERT INTO jobs(id,job,state,created,updated,recovered_from) "
+                "VALUES(?,?,'queued',?,?,?)",
+                (new_job_id, row["job"], now, now, id),
+            )
+        if row["batch"] is not None:
+            resolve_batch(db, row["batch"])
+        return {"id": new_job_id, "old": id, "state": "queued", "batch": batch_id}
+
     @app.post("/jobs/{id}/recover", dependencies=op)
     def recover(id: Id, body: Recovery):
         """Fail the unfinished job, then atomically queue the same work again."""
         with transaction() as db:
-            row = lookup(db, id)
-            previous = db.execute(
-                "SELECT * FROM jobs WHERE recovered_from=? ORDER BY rowid LIMIT 1", (id,)
-            ).fetchone()
-            if previous is not None:
-                return {
-                    "id": previous["id"],
-                    "old": id,
-                    "state": previous["state"],
-                    "batch": previous["batch"],
-                }
-            if row["state"] == "succeeded":
-                raise HTTPException(409, "Completed job cannot be recovered")
-            now = time.time()
-            new_id = digest("molrelay-recover-v1/" + id)[:32]
-            if db.execute("SELECT 1 FROM jobs WHERE id=?", (new_id,)).fetchone():
-                raise HTTPException(409, "Recovery ID already used")
-            job = task_model.validate_json(row["job"])
-            db.execute(
-                "UPDATE jobs SET state='failed', error=COALESCE(error,'recovered'), "
-                "updated=? WHERE id=?",
-                (now, id),
-            )
-            batch_id = None
-            if row["batch"] is not None:
-                if not isinstance(job, Quantum):
-                    raise HTTPException(409, "Batch step is not a Gaussian job")
-                parent = db.execute(
-                    "SELECT * FROM batches WHERE id=?", (row["batch"],)
-                ).fetchone()
-                if parent is None:
-                    raise HTTPException(409, "Missing source batch")
-                source = BatchSpec.model_validate_json(parent["body"])
-                label = body.label.strip() or source.label
-                step_key = row["step"] or "c001"
-                lifted = BatchSpec(
-                    id=new_id,
-                    label=label,
-                    budget=Budget(max_jobs=1, max_parallel=1),
-                    steps=[BatchStep(key=step_key, job=job)],
-                )
-                db.execute(
-                    "INSERT INTO batches(id,body,created,updated,cancelled) VALUES(?,?,?,?,0)",
-                    (lifted.id, lifted.model_dump_json(), now, now),
-                )
-                batch_id = lifted.id
-                new_job_id = step_id(lifted.id, step_key)
-                db.execute(
-                    "INSERT INTO jobs(id,job,state,created,updated,batch,step,deps,"
-                    "recovered_from) VALUES(?,?,'queued',?,?,?,?,?,?)",
-                    (new_job_id, row["job"], now, now, lifted.id, step_key, "[]", id),
-                )
-            else:
-                new_job_id = new_id
-                db.execute(
-                    "INSERT INTO jobs(id,job,state,created,updated,recovered_from) "
-                    "VALUES(?,?,'queued',?,?,?)",
-                    (new_job_id, row["job"], now, now, id),
-                )
-            if row["batch"] is not None:
-                resolve_batch(db, row["batch"])
-            return {"id": new_job_id, "old": id, "state": "queued", "batch": batch_id}
+            return recover_one(db, lookup(db, id), body.label)
+
+    @app.post("/recover-all", dependencies=op)
+    def recover_all(body: RecoveryAll):
+        """Recover every outage-interrupted job: stale running and interrupted."""
+        with transaction() as db:
+            rows = db.execute(
+                "SELECT * FROM jobs j WHERE ("
+                "(j.state='running' AND j.updated < ?) OR "
+                "(j.state='failed' AND j.error='interrupted')"
+                ") AND NOT EXISTS ("
+                "SELECT 1 FROM jobs n WHERE n.recovered_from = j.id"
+                ") ORDER BY j.rowid",
+                (time.time() - 60,),
+            ).fetchall()
+            recovered = []
+            for row in rows:
+                label = body.labels.get(row["batch"], "") if row["batch"] else ""
+                recovered.append(recover_one(db, row, label))
+            return {"count": len(recovered), "recovered": recovered}
 
     @app.post("/batches", dependencies=op)
     def submit_batch(body: BatchSpec):

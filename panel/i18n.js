@@ -386,6 +386,15 @@ const EN = {
   "恢复自": "Recovered from",
   "该任务已完成或无法恢复。": "The task is complete or cannot be recovered.",
   "未收到可靠回执。原样重试会沿用同一个恢复结果。": "No reliable receipt. An exact retry reuses the same recovery result.",
+  "一键恢复": "One-click recovery",
+  "正在一键恢复…": "Running one-click recovery…",
+  "一键恢复：已把 {n} 个中断任务标为失败，并以同名新任务重新排队。": "One-click recovery: {n} interrupted task(s) were marked failed and requeued as new tasks with the same name.",
+  "一键恢复：没有需要恢复的中断任务。": "One-click recovery: no interrupted tasks need recovery.",
+  "win01 worker 心跳正常。": "win01 worker heartbeat is healthy.",
+  "win01 worker 已启动。": "win01 worker was started.",
+  "win01 worker 启动后尚未收到心跳，请检查 Windows 登录状态。": "win01 worker has not reported a heartbeat after being started; check the Windows logon state.",
+  "win01 worker 启动失败，请检查 Windows 登录任务。": "Could not start the win01 worker; check its Windows logon task.",
+  "一键恢复未完成。请刷新队列后重试。": "One-click recovery did not finish. Refresh the queue and try again.",
 };
 
 let panelLanguage = (() => {

@@ -346,6 +346,26 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
             }
             body["passphrase"] = secret
+        case "recoverAll":
+            if let raw = request["labels"] as? [String: Any] {
+                var labels: [String: String] = [:]
+                for (key, value) in raw {
+                    guard key.count == 32, key.allSatisfy({ $0.isASCII && $0.isHexDigit }),
+                          let text = value as? String else { continue }
+                    labels[key] = String(text.prefix(120))
+                }
+                body["labels"] = labels
+            }
+            guard let secret = authorize(L("一键恢复", "One-click recovery"),
+                id: L("恢复断电中断的任务（旧任务失败、同名新任务重排），并在 win01 无心跳时启动登录任务。",
+                      "Recover outage-interrupted tasks (old tasks failed, same-name replacements queued) and start the win01 logon task if its heartbeat is stale.")) else {
+                return finish(cancel)
+            }
+            guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
+                  secret.first != " ", secret.last != " " else {
+                return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
+            }
+            body["passphrase"] = secret
         case "note":
             guard let download = lastDownload, let id = request["id"] as? String, download.id == id,
                   let note = request["note"] as? String, !note.isEmpty, note.utf8.count <= 4096 else {

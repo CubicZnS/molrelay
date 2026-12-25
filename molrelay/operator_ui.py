@@ -3,8 +3,10 @@
 import json
 import re
 import sqlite3
+import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
@@ -12,7 +14,7 @@ from typing import Literal
 from pydantic import Field, TypeAdapter, ValidationError
 
 from .client import Client, Rejected, download_result
-from .contracts import Id, Recovery, Strict, Submission, digest
+from .contracts import Id, Recovery, RecoveryAll, Strict, Submission, digest
 from .deck import Quantum, deck
 from .planner import PlanError, interpret, lookup
 from .structure import from_xyz_text
@@ -199,6 +201,87 @@ def recover(api: Client, job_id: str, label: str = "") -> dict:
     }
 
 
+_WIN01 = "win01"
+_WORKER_TASK = "MolRelay Gaussian Worker"
+_WINDOWS_START_TASK = 'import json, subprocess\ntry:\n    done = subprocess.run(\n        ["powershell.exe", "-NoProfile", "-Command",\n         "Start-ScheduledTask -TaskName \'MolRelay Gaussian Worker\' -ErrorAction Stop"],\n        capture_output=True, timeout=30)\n    print(json.dumps({"returncode": done.returncode, "stderr": done.stderr.decode("utf-8", "replace")[-300:]}))\nexcept Exception as exc:\n    print(json.dumps({"returncode": -1, "stderr": str(exc)}))'
+
+
+def _start_windows_worker() -> tuple[bool, str]:
+    """Run the fixed MolRelay logon task through the existing win SSH alias."""
+    program = r"D:\MolRelay\.venv\Scripts\python.exe -IB -"
+    try:
+        done = subprocess.run(
+            [
+                "/usr/bin/ssh",
+                "-T",
+                "-oBatchMode=yes",
+                "-oStrictHostKeyChecking=yes",
+                "-oClearAllForwardings=yes",
+                "-oConnectTimeout=8",
+                "win",
+                program,
+            ],
+            input=_WINDOWS_START_TASK.encode("ascii"),
+            capture_output=True,
+            check=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc)[:200]
+    try:
+        record = json.loads(done.stdout.decode().strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return False, done.stderr.decode("utf-8", "replace")[-200:]
+    return record.get("returncode") == 0, str(record.get("stderr") or "")[:200]
+
+
+def _worker_state(api: Client) -> str:
+    """Check win01 heartbeat, starting the logon task only if it has gone stale."""
+    nodes = api.request("/nodes")
+    node = next(
+        (item for item in nodes if isinstance(item, dict) and item.get("name") == _WIN01),
+        None,
+    )
+    if node is not None and time.time() - node.get("last_seen", 0) <= 60:
+        return "online"
+    started, _detail = _start_windows_worker()
+    if not started:
+        return "error"
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        time.sleep(1)
+        nodes = api.request("/nodes")
+        node = next(
+            (item for item in nodes if isinstance(item, dict) and item.get("name") == _WIN01),
+            None,
+        )
+        if node is not None and time.time() - node.get("last_seen", 0) <= 60:
+            return "started"
+    return "timeout"
+
+
+def recover_all(api: Client, labels: dict | None = None) -> dict:
+    """One-click outage recovery: recover interrupted jobs, ensure win01 runs."""
+    clean = {}
+    for key, value in (labels or {}).items():
+        if (
+            isinstance(key, str)
+            and len(key) == 32
+            and all(c in "0123456789abcdef" for c in key)
+            and isinstance(value, str)
+        ):
+            clean[key] = value[:120]
+    reply = api.request("/recover-all", RecoveryAll(labels=clean))
+    if not isinstance(reply, dict) or not isinstance(reply.get("recovered"), list):
+        raise TypeError("Unexpected recovery response")
+    recovered = reply["recovered"]
+    try:
+        worker = _worker_state(api)
+    except OSError:
+        worker = "error"
+    return {"count": len(recovered), "recovered": recovered, "worker": worker}
+
+
 def record_preview(body: Submission, receipt: dict, path: Path):
     if (
         not isinstance(body.job, Quantum)
@@ -378,6 +461,8 @@ def handle(
             return submit(api, submission)
         if action == "recover":
             return recover(api, request["id"], request.get("label", ""))
+        if action == "recoverAll":
+            return recover_all(api, request.get("labels"))
         if action == "download":
             return download(
                 api,
@@ -403,6 +488,8 @@ def handle(
             return {"error": "下载或文件校验失败。请检查网络、保存权限和可用空间后重试。"}
         if action == "recover":
             return {"error": "未收到可靠回执。原样重试会沿用同一个恢复结果。"}
+        if action == "recoverAll":
+            return {"error": "一键恢复未完成。请刷新队列后重试。"}
         return {"error": "无法生成预览，请检查输入和本机结构库。"}
 
 

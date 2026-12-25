@@ -259,3 +259,48 @@ class OperatorTest(unittest.TestCase):
         self.assertEqual(reply["state"], "queued")
         self.assertEqual(op.request("/jobs/" + reply["id"])["recovered_from"], body.id)
         self.assertEqual(op.request("/jobs/" + body.id)["state"], "failed")
+
+    def test_recover_all_action_recovers_stale_and_reports_online_worker(self):
+        (self.root / "controller.txt").write_text("https://mini.placeholder.ts.net:8443")
+        op, node = self.enterContext(local_queue(self.root / "recoverall.sqlite"))
+        from molrelay.contracts import Claim, Submission, uid
+        from molrelay.deck import Quantum
+
+        body = Submission(
+            job=Quantum.model_validate_json(Path("examples/quantum/water.json").read_bytes())
+        )
+        op.request("/jobs", body)
+        claim = Claim(worker="win01", engine="gaussian-v1", attempt=uid())
+        self.assertIsNotNone(node.request("/claim", claim))
+        with closing(sqlite3.connect(self.root / "recoverall.sqlite")) as db, db:
+            db.execute("UPDATE jobs SET updated=0 WHERE id=?", (body.id,))
+        request = {"action": "recoverAll", "labels": {}, "passphrase": "x" * 24}
+        with patch("molrelay.operator_ui.Client", return_value=op):
+            reply = handle(request, self.root)
+            again = handle(request, self.root)
+        self.assertEqual(reply["count"], 1)
+        self.assertEqual(reply["worker"], "online")
+        self.assertEqual(op.request("/jobs/" + body.id)["state"], "failed")
+        self.assertEqual(again["count"], 0)
+        self.assertEqual(again["worker"], "online")
+
+    def test_worker_state_can_restart_stale_logon_task(self):
+        import time as clock
+
+        class Fake:
+            calls = 0
+
+            def request(self, path):
+                assert path == "/nodes"
+                self.calls += 1
+                return [{"name": "win01", "last_seen": 0 if self.calls == 1 else clock.time()}]
+
+        fake = Fake()
+        with (
+            patch.object(
+                operator_ui, "_start_windows_worker", return_value=(True, "")
+            ) as start,
+            patch.object(operator_ui.time, "sleep"),
+        ):
+            self.assertEqual(operator_ui._worker_state(fake), "started")
+        start.assert_called_once()

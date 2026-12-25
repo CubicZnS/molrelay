@@ -1,9 +1,10 @@
 """Batch-v1 contract, dependency gating and recovery tests. Synthetic only."""
 
 import json
+import sqlite3
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import closing, redirect_stdout
 from io import StringIO
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from molrelay.batchcli import (
 )
 from molrelay.batches import Batch, BatchStep, Budget, step_id
 from molrelay.client import Rejected
-from molrelay.contracts import Claim, Delivery, Recovery, Result, Strict, uid
+from molrelay.contracts import Claim, Delivery, Recovery, RecoveryAll, Result, Strict, uid
 from molrelay.deck import ELEMENTS, Quantum
 from molrelay.gworker import cycle
 from molrelay.local import local_queue
@@ -457,6 +458,18 @@ class BatchQueueTests(unittest.TestCase):
         reply = self.op.request(f"/jobs/{step_id(batch.id, 'opt')}/recover", Recovery())
         lifted = self.op.request(f"/batches/{reply['batch']}")
         self.assertEqual(lifted["label"], "test")
+
+    def test_recover_all_applies_batch_project_label(self):
+        batch, _ = self.make()
+        claim = Claim(engine="gaussian-v1", worker="win", attempt=uid())
+        self.assertEqual(self.node.request("/claim", claim)["id"], step_id(batch.id, "opt"))
+        with closing(sqlite3.connect(self.root / "queue.sqlite")) as db, db:
+            db.execute("UPDATE jobs SET updated=0")
+        reply = self.op.request("/recover-all", RecoveryAll(labels={batch.id: "自定义项目"}))
+        self.assertEqual(reply["count"], 1)
+        self.assertEqual(reply["recovered"][0]["old"], step_id(batch.id, "opt"))
+        lifted = self.op.request(f"/batches/{reply['recovered'][0]['batch']}")
+        self.assertEqual(lifted["label"], "自定义项目")
 
 
 if __name__ == "__main__":

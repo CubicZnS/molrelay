@@ -126,6 +126,7 @@ function busy(value) {
   $("fieldset").disabled = proceed.disabled = $("#dismiss").disabled = value;
   $("#download button").disabled = $("#close").disabled = value;
   $("#recover-button").disabled = value;
+  $("#recoverAll").disabled = value;
 }
 function send(action, payload={}) {
   if (operation) return;
@@ -135,8 +136,22 @@ function send(action, payload={}) {
   operation = action;
   busy(true);
   if (action === "download") beginDownloadProgress();
-  hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",recover:"正在恢复任务…",import:"请选择 XYZ 文件…"}[action]));
+  hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",recover:"正在恢复任务…",recoverAll:"正在一键恢复…",import:"请选择 XYZ 文件…"}[action]));
   window.webkit.messageHandlers.operator.postMessage({action,...payload});
+}
+function recoverAllText() {
+  const receipt = $("#receipt");
+  const count = Number(receipt.dataset.recoverCount || 0);
+  const first = count
+    ? t("一键恢复：已把 {n} 个中断任务标为失败，并以同名新任务重新排队。", {n: count})
+    : t("一键恢复：没有需要恢复的中断任务。");
+  const state = receipt.dataset.workerState;
+  let worker = "";
+  if (state === "online") worker = t("win01 worker 心跳正常。");
+  else if (state === "started") worker = t("win01 worker 已启动。");
+  else if (state === "timeout") worker = t("win01 worker 启动后尚未收到心跳，请检查 Windows 登录状态。");
+  else if (state === "error") worker = t("win01 worker 启动失败，请检查 Windows 登录任务。");
+  return [first, worker].filter(Boolean).join(" ");
 }
 function operatorResult(reply) {
   const action = operation;
@@ -146,6 +161,27 @@ function operatorResult(reply) {
     return;
   }
   busy(false);
+  if (action === "recoverAll") {
+    const receipt = $("#receipt");
+    receipt.hidden = false;
+    delete receipt.dataset.receiptId;
+    if (reply.error) {
+      receipt.className = "error";
+      receipt.textContent = translateDiagnostic(reply.error);
+      receipt.dataset.receiptKind = "recoverAllError";
+    } else {
+      receipt.className = "";
+      receipt.dataset.receiptKind = "recoverAll";
+      receipt.dataset.recoverCount = String(reply.count ?? 0);
+      receipt.dataset.workerState = String(reply.worker ?? "");
+      receipt.textContent = recoverAllText();
+      filter = 0;
+      $("input[type=search]").value = "";
+      refresh();
+    }
+    operation = null;
+    return;
+  }
   if (action==="catalog" && reply.templates) {
     templates=reply.templates;
     $("#task").replaceChildren(...templates.map(tmpl=>new Option(t(tmpl.name),tmpl.id)));
@@ -293,10 +329,21 @@ $("#recover-button").onclick = () => {
   if (!job) return;
   send("recover", {id:selected, label:job.batch ? groupName(job.batch) : ""});
 };
+$("#recoverAll").onclick = () => {
+  if (operation) return;
+  const labels = {};
+  for (const job of jobs) if (job.batch && !labels[job.batch]) labels[job.batch] = groupName(job.batch);
+  const receipt = $("#receipt");
+  receipt.hidden = false;
+  receipt.className = "";
+  receipt.textContent = t("正在一键恢复…");
+  send("recoverAll", {labels});
+};
 
 window.relocalizeActions = function () {
   const receipt = $("#receipt");
-  if (receipt.dataset.receiptId) {
+  if (receipt.dataset.receiptKind === "recoverAll") receipt.textContent = recoverAllText();
+  else if (receipt.dataset.receiptId) {
     receipt.textContent = receipt.dataset.receiptKind === "batch"
       ? t("Mac mini 已接收批次 · {id}", {id:receipt.dataset.receiptId})
       : receipt.dataset.receiptKind === "recover"

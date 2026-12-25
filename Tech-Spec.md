@@ -96,6 +96,25 @@ No listener, remote installation, credentials or raw logs in the UI.
   manual only: no automatic retry, no reopen of a batch step, and the worker's
   interrupted semantics are unchanged.
 
+## Panel one-click outage recovery (build 22)
+
+- The ledger toolbar has 「一键恢复」. After the Operator passphrase it calls
+  `POST /recover-all` with `RecoveryAll{labels}` (batch id → current displayed
+  project name).
+- The controller selects only outage candidates: `running` with a heartbeat older
+  than 60 s, or `failed` with `error=interrupted`, and never a row that already
+  has a `recovered_from` child. It applies the same atomic recovery as
+  `/jobs/{id}/recover` to each (deterministic new id, old failed, same job/name,
+  batch label from `labels` or the source label) and returns
+  `{count, recovered:[...]}`. Repeated clicks find no candidates.
+- After the API call the panel checks `/nodes`; if win01's `last_seen` is older
+  than 60 s it runs the fixed SSH command to
+  `Start-ScheduledTask -TaskName 'MolRelay Gaussian Worker'` (the Windows
+  Credential Manager launcher), then polls `/nodes` for up to 20 s and reports
+  worker `online|started|timeout|error`. The SSH probe is fixed: no arbitrary
+  command and no worker contract change.
+- It does not auto-recover blocked dependency branches, cancelled or succeeded
+  jobs, or fresh running jobs; there is no automatic retry.
 ## ChemDraw preview and template review (panel 1.2)
 
 The Mac owns structure-v1 (source digest, parser, ordered graph, 2D layout,
