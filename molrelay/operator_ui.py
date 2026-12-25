@@ -12,7 +12,7 @@ from typing import Literal
 from pydantic import Field, TypeAdapter, ValidationError
 
 from .client import Client, Rejected, download_result
-from .contracts import Id, Strict, Submission, digest
+from .contracts import Id, Recovery, Strict, Submission, digest
 from .deck import Quantum, deck
 from .planner import PlanError, interpret, lookup
 from .structure import from_xyz_text
@@ -169,6 +169,34 @@ def submit(api: Client, body: Submission) -> dict:
     ):
         raise ValueError("Unexpected submission response")
     return {"id": body.id, "state": reply["state"]}
+
+
+def recover(api: Client, job_id: str, label: str = "") -> dict:
+    """Fail an unfinished job and atomically queue the same work again.
+
+    A batch step is replaced by a one-step batch with the same project label;
+    standalone jobs stay standalone.  The controller derives deterministic new
+    ids, so retrying an ambiguous recovery request returns the same task.
+    """
+    job_id = TypeAdapter(Id).validate_python(job_id)
+    try:
+        reply = api.request(f"/jobs/{job_id}/recover", Recovery(label=label.strip()[:120]))
+    except Rejected as exc:
+        if exc.status == 409:
+            raise PlanError("该任务已完成或无法恢复。") from exc
+        raise
+    if (
+        not isinstance(reply, dict)
+        or not isinstance(reply.get("id"), str)
+        or TypeAdapter(Id).validate_python(reply["id"]) != reply["id"]
+    ):
+        raise ValueError("Unexpected recovery response")
+    return {
+        "id": reply["id"],
+        "old": job_id,
+        "state": reply.get("state"),
+        "batch": reply.get("batch"),
+    }
 
 
 def record_preview(body: Submission, receipt: dict, path: Path):
@@ -348,6 +376,8 @@ def handle(
             if "receipt" in request:
                 record_preview(submission, json.loads(request["receipt"]), receipts)
             return submit(api, submission)
+        if action == "recover":
+            return recover(api, request["id"], request.get("label", ""))
         if action == "download":
             return download(
                 api,
@@ -371,6 +401,8 @@ def handle(
             return {"error": "未收到可靠回执。请核对队列，原样重试将沿用同一任务 ID。"}
         if action == "download":
             return {"error": "下载或文件校验失败。请检查网络、保存权限和可用空间后重试。"}
+        if action == "recover":
+            return {"error": "未收到可靠回执。原样重试会沿用同一个恢复结果。"}
         return {"error": "无法生成预览，请检查输入和本机结构库。"}
 
 

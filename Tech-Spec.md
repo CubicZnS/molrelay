@@ -24,6 +24,7 @@ All routes require a role-specific bearer value. Only a trusted HTTPS proxy may 
 | Operator | GET /jobs, /nodes | Up to 50 recent records or workers. Times are Unix seconds. |
 | Operator | GET /jobs/{id}, /jobs/{id}/result | Job state and verified Result respectively. |
 | Operator | POST /jobs/{id}/cancel | Fence queued or running work. |
+| Operator | POST /jobs/{id}/recover | Fail an unfinished job and atomically queue identical work under a new ID (strict Recovery{label}). |
 | Worker | POST /claim | Claim with worker name and attempt ID. Repeat to recover a lost assignment. |
 | Worker | POST /jobs/{id}/heartbeat | Return current state, refresh the timestamp for running jobs. |
 | Worker | POST /jobs/{id}/finish | Accept a matching Delivery or replay the response for an identical completed delivery. |
@@ -70,6 +71,30 @@ No listener, remote installation, credentials or raw logs in the UI.
 - Pin the mini HTTPS origin at build time. Native dialogs own file selection and
   secure passphrase entry. Pass the latter only through a private stdin pipe.
   The webview cannot supply an endpoint, command or filesystem path.
+
+## Operator task recovery (panel 2.0 build 21)
+
+- The task detail dialog offers 「恢复任务」 for every job whose state is not
+  `succeeded`. It warns that the old task becomes failed and a new identical task
+  queues; the native dialog asks for the Operator passphrase.
+- `POST /jobs/{id}/recover` takes a strict `Recovery{label}` (operator only). In
+  one transaction it sets the old row to `state=failed` (existing error kept;
+  otherwise `recovered`), then inserts a queued job with byte-identical `job` and
+  `recovered_from=id`. No old attempt is relaunched or reused. Its heartbeat now
+  returns `failed` and a late `/finish` is rejected (409).
+- If the old job is a batch step, the same transaction creates a new one-step
+  `batch-v1` whose `label` is the panel's current project name (`Recovery.label`,
+  falling back to the source batch label), budget `max_jobs=1/max_parallel=1` and
+  the original step key. `after`/`geometry_from` are not copied: the old step's
+  job payload already holds its exact atoms. The old batch's waiting dependants
+  become blocked by the failed state as usual. Standalone jobs stay standalone.
+- New IDs are deterministic: `sha256("molrelay-recover-v1/" + id)[:32]` (for a
+  batch step the job ID is the usual `step_id(new_batch, step)`). A repeated
+  request returns the job already linked by `recovered_from`; a colliding unused
+  ID is 409, as is any attempt to recover a `succeeded` job. `recovered_from` is
+  part of job info and the panel snapshot (details show 「恢复自」). Recovery is
+  manual only: no automatic retry, no reopen of a batch step, and the worker's
+  interrupted semantics are unchanged.
 
 ## ChemDraw preview and template review (panel 1.2)
 

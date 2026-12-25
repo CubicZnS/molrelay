@@ -48,6 +48,8 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 
 **Build 20** shows the 0% progress bar immediately when the download starts (with a waiting-for-data label), instead of waiting for the first chunk; a stalled or sleeping link is now visible instead of looking like an idle “Preparing” screen.
 
+**Build 21** adds 「恢复任务」 to the task detail dialog for tasks that did not succeed. After the Operator passphrase, the old task is marked failed and an identical gaussian-v1 request is queued as a new task ID; a batch step's replacement goes into a new one-step batch under the same project name. Recovery is idempotent and never reruns the old attempt.
+
 ![MolRelay panel 2.0](docs/panel-2.0.webp)
 
 ```sh

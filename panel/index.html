@@ -107,6 +107,13 @@
     </div>
     <button class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-i18n="下载结果">下载结果</span></button>
   </footer>
+  <footer id="recover" hidden>
+    <div class="download-copy">
+      <p id="recover-hint" role="status" data-i18n="旧任务将标记为失败，并用相同输入新建一个任务重新排队。">旧任务将标记为失败，并用相同输入新建一个任务重新排队。</p>
+      <span data-i18n="旧任务不会重算；新任务将获得新的任务 ID。">旧任务不会重算；新任务将获得新的任务 ID。</span>
+    </div>
+    <button type="button" id="recover-button" class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3v6h-6M3 21v-6h6M3.6 9a9 9 0 0 1 17-1L21 9M3 15l.4 1a9 9 0 0 0 17-1"/></svg><span data-i18n="恢复任务">恢复任务</span></button>
+  </footer>
 </dialog>
 
 <dialog id="create" aria-labelledby="newTitle">

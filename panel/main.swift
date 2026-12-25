@@ -330,6 +330,22 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
             }
             body["passphrase"] = secret
+        case "recover":
+            guard let id = request["id"] as? String, id.count == 32,
+                  id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
+                return finish(["error": L("任务 ID 无效。", "Invalid task ID.")])
+            }
+            body["id"] = id
+            body["label"] = String((request["label"] as? String ?? "").prefix(120))
+            guard let secret = authorize(L("恢复任务", "Recover task"),
+                id: id + "\n" + L("旧任务将标记为失败，并用相同输入新建一个任务。", "The old task will be marked failed; a new task with the same input will be queued.")) else {
+                return finish(cancel)
+            }
+            guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
+                  secret.first != " ", secret.last != " " else {
+                return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
+            }
+            body["passphrase"] = secret
         case "note":
             guard let download = lastDownload, let id = request["id"] as? String, download.id == id,
                   let note = request["note"] as? String, !note.isEmpty, note.utf8.count <= 4096 else {

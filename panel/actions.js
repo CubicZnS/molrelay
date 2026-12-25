@@ -35,7 +35,8 @@ function readOptions() {
   return options;
 }
 function hint(message, error=false) {
-  const target = ["download","note"].includes(operation) ? $("#download p") : $("#hint");
+  const target = operation === "recover" ? $("#recover-hint")
+    : ["download","note"].includes(operation) ? $("#download p") : $("#hint");
   target.className = error ? "error" : "";
   target.textContent = message;
 }
@@ -124,6 +125,7 @@ function busy(value) {
   if ($("#saveNote")) $("#saveNote").disabled=$("#review textarea").disabled=value;
   $("fieldset").disabled = proceed.disabled = $("#dismiss").disabled = value;
   $("#download button").disabled = $("#close").disabled = value;
+  $("#recover-button").disabled = value;
 }
 function send(action, payload={}) {
   if (operation) return;
@@ -133,7 +135,7 @@ function send(action, payload={}) {
   operation = action;
   busy(true);
   if (action === "download") beginDownloadProgress();
-  hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",import:"请选择 XYZ 文件…"}[action]));
+  hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",recover:"正在恢复任务…",import:"请选择 XYZ 文件…"}[action]));
   window.webkit.messageHandlers.operator.postMessage({action,...payload});
 }
 function operatorResult(reply) {
@@ -210,6 +212,15 @@ function operatorResult(reply) {
   } else if (action==="download") {
     hint(t("已校验并保存，已在访达中显示。"));
     showReview(reply);
+  } else if (action==="recover") {
+    $("#receipt").hidden = false;
+    $("#receipt").textContent = t("已恢复 · 新任务 ID {id}", {id:reply.id});
+    $("#receipt").dataset.receiptKind = "recover";
+    $("#receipt").dataset.receiptId = reply.id;
+    dialog.close();
+    filter = 0;
+    $("input[type=search]").value = "";
+    refresh();
   }
   operation = null;
   if (action==="drop" && !templates.length && reply.structure) send("catalog");
@@ -277,12 +288,19 @@ function beginDrop() {
   hint(t("正在本机检查分子…"));
 }
 $("#download button").onclick = () => send("download",{id:selected});
+$("#recover-button").onclick = () => {
+  const job = jobs.find(item => item.id === selected);
+  if (!job) return;
+  send("recover", {id:selected, label:job.batch ? groupName(job.batch) : ""});
+};
 
 window.relocalizeActions = function () {
   const receipt = $("#receipt");
   if (receipt.dataset.receiptId) {
     receipt.textContent = receipt.dataset.receiptKind === "batch"
       ? t("Mac mini 已接收批次 · {id}", {id:receipt.dataset.receiptId})
+      : receipt.dataset.receiptKind === "recover"
+      ? t("已恢复 · 新任务 ID {id}", {id:receipt.dataset.receiptId})
       : t("Mac mini 已接收 · {id}", {id:receipt.dataset.receiptId});
   }
   templateInfo();

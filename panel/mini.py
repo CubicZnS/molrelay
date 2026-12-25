@@ -23,6 +23,8 @@ def summarize(row: sqlite3.Row, now: float) -> dict:
     job = json.loads(row["job"])
     item = {k: row[k] for k in ("id", "state", "worker", "created", "updated", "error")}
     item.update(batch=row["batch"], step=row["step"])
+    if "recovered_from" in row.keys():
+        item["recovered_from"] = row["recovered_from"]
     item["age"] = max(0, int(now - row["updated"]))
     if item["state"] == "running":
         item["attempt"] = row["attempt"]

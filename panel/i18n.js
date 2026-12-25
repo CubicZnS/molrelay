@@ -378,6 +378,14 @@ const EN = {
   "预览不匹配，请重新预览。": "Preview does not match; preview again.",
   "请核对电荷和多重度，确认三维结构后生成预览。": "Check the charge and multiplicity, confirm the 3D structure, then generate a preview.",
   "无法写入原结果目录，请检查权限。": "Cannot write to the original result folder; check permissions.",
+  "恢复任务": "Recover task",
+  "旧任务将标记为失败，并用相同输入新建一个任务重新排队。": "The old task will be marked failed and a new task with the same input will queue again.",
+  "旧任务不会重算；新任务将获得新的任务 ID。": "The old task will not be recalculated; the new task gets a new task ID.",
+  "正在恢复任务…": "Recovering the task…",
+  "已恢复 · 新任务 ID {id}": "Recovered · new task ID {id}",
+  "恢复自": "Recovered from",
+  "该任务已完成或无法恢复。": "The task is complete or cannot be recovered.",
+  "未收到可靠回执。原样重试会沿用同一个恢复结果。": "No reliable receipt. An exact retry reuses the same recovery result.",
 };
 
 let panelLanguage = (() => {

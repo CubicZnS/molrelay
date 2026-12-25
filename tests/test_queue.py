@@ -4,11 +4,12 @@ import sqlite3
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
 from molrelay.client import Client, Rejected, export
-from molrelay.contracts import Claim, Delivery, Result, Strict, Submission, plan, uid
+from molrelay.contracts import Claim, Delivery, Recovery, Result, Strict, Submission, plan, uid
 from molrelay.local import local_queue
 from molrelay.worker import cycle
 
@@ -177,3 +178,36 @@ class TestQueue(unittest.TestCase):
         )
         save(self.root / "ticket.json", ticket)
         self.assertEqual(execute(self.node, ticket, self.root, 0).error, "timeout")
+
+    def test_recover_fails_unfinished_job_and_requeues_identical_work(self):
+        claim = Claim(worker="win", attempt=uid())
+        self.assertEqual(self.node.request("/claim", claim)["id"], self.body.id)
+        reply = self.op.request(self.url + "/recover", Recovery())
+        self.assertEqual(reply["old"], self.body.id)
+        self.assertEqual(reply["state"], "queued")
+        self.assertIsNone(reply["batch"])
+        new_id = reply["id"]
+        self.assertEqual(len(new_id), 32)
+        self.assertNotEqual(new_id, self.body.id)
+        old = self.op.request(self.url)
+        self.assertEqual(old["state"], "failed")
+        self.assertEqual(old["error"], "recovered")
+        self.assertIsNone(old["recovered_from"])
+        new = self.op.request("/jobs/" + new_id)
+        self.assertEqual(new["state"], "queued")
+        self.assertEqual(new["recovered_from"], self.body.id)
+        self.assertIsNone(new["batch"])
+        self.assertEqual(new["job"], old["job"])
+        self.assertEqual(self.node.request(self.url + "/heartbeat", claim)["state"], "failed")
+        self.assertEqual(self.op.request(self.url + "/recover", Recovery()), reply)
+        self.assertEqual(len(self.op.request("/jobs")), 2)
+        ticket = self.node.request("/claim", Claim(worker="win", attempt=uid()))
+        self.assertEqual(ticket["id"], new_id)
+        self.assertEqual(ticket["job"], new["job"])
+
+    def test_completed_job_cannot_be_recovered(self):
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("UPDATE jobs SET state='succeeded' WHERE id=?", (self.body.id,))
+        with self.assertRaises(Rejected) as caught:
+            self.op.request(self.url + "/recover", Recovery())
+        self.assertEqual(caught.exception.status, 409)

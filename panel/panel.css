@@ -213,6 +213,11 @@ dialog fieldset { min-width: 0; margin: 0; padding: 24px 40px 28px; border: 0; }
 #download .download-progress-label { display: block; margin-top: 4px; font: .68rem/1.4 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
 #download .download-copy span { font-size: .68rem; color: var(--muted); }
 #download button { flex: none; display: inline-flex; align-items: center; gap: 7px; }
+#recover { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 40px 24px; border-top: 1px solid var(--line); }
+#recover .download-copy { flex: 1; min-width: 0; }
+#recover p { margin: 0; font-size: .8rem; font-weight: 600; }
+#recover .download-copy span { font-size: .68rem; color: var(--muted); }
+#recover button { flex: none; display: inline-flex; align-items: center; gap: 7px; }
 
 /* New calculation dialog */
 .modes { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }

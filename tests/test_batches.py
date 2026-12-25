@@ -21,7 +21,7 @@ from molrelay.batchcli import (
 )
 from molrelay.batches import Batch, BatchStep, Budget, step_id
 from molrelay.client import Rejected
-from molrelay.contracts import Claim, Delivery, Result, Strict, uid
+from molrelay.contracts import Claim, Delivery, Recovery, Result, Strict, uid
 from molrelay.deck import ELEMENTS, Quantum
 from molrelay.gworker import cycle
 from molrelay.local import local_queue
@@ -424,6 +424,39 @@ class BatchQueueTests(unittest.TestCase):
                 ),
                 None,
             )
+
+    def test_recover_step_creates_same_name_one_step_batch(self):
+        batch, _ = self.make()
+        old_id = step_id(batch.id, "opt")
+        reply = self.op.request(f"/jobs/{old_id}/recover", Recovery(label="多构象批次"))
+        self.assertEqual(reply["old"], old_id)
+        self.assertEqual(reply["state"], "queued")
+        self.assertNotEqual(reply["batch"], batch.id)
+        self.assertNotEqual(reply["id"], old_id)
+        old = self.op.request(f"/jobs/{old_id}")
+        self.assertEqual((old["state"], old["error"]), ("failed", "recovered"))
+        lifted = self.op.request(f"/batches/{reply['batch']}")
+        self.assertEqual(lifted["label"], "多构象批次")
+        self.assertEqual(lifted["budget"], {"max_jobs": 1, "max_parallel": 1})
+        self.assertEqual(lifted["counts"], {"queued": 1})
+        self.assertEqual(lifted["steps"][0]["key"], "opt")
+        new = self.op.request(f"/jobs/{reply['id']}")
+        self.assertEqual(new["job"], old["job"])
+        self.assertEqual(new["batch"], reply["batch"])
+        self.assertEqual(new["step"], "opt")
+        self.assertEqual(new["recovered_from"], old_id)
+        self.assertEqual(self.op.request("/batches")[0]["id"], reply["batch"])
+        self.assertEqual(len(self.op.request("/batches")), 2)
+        again = self.op.request(f"/jobs/{old_id}/recover", Recovery(label="另一个名字"))
+        self.assertEqual(again, reply)
+        self.assertEqual(len(self.op.request("/batches")), 2)
+        self.assertEqual(self.op.request(f"/batches/{batch.id}")["state"], "incomplete")
+
+    def test_recover_step_keeps_original_label_by_default(self):
+        batch, _ = self.make()
+        reply = self.op.request(f"/jobs/{step_id(batch.id, 'opt')}/recover", Recovery())
+        lifted = self.op.request(f"/batches/{reply['batch']}")
+        self.assertEqual(lifted["label"], "test")
 
 
 if __name__ == "__main__":

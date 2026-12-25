@@ -118,6 +118,11 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 5. 下载时页脚会显示进度条：已下载字节 / 总字节、当前文件和百分比；到 100% 后改为“正在校验并分析”。进度按分块完成更新，失败后的重试仍从头下载。
    build 20 起刚点“下载结果”就会先显示 0% 进度条与“正在连接 Mac mini，等待下载数据…”，不会等到第一个分块到达才出现。
 
+
+### 恢复任务（panel 2.0 build 21）
+
+未成功结束的任务（状态不是 `succeeded`）在任务详情底部有「恢复任务」。点击后在原生对话框输入 Operator 口令：旧任务记为 `failed`（原错误保留；没有错误则记 `recovered`），不再重算旧 attempt；相同 gaussian-v1 请求以新的任务 ID 重新排队。若旧任务是批次步骤，会新建一个沿用当前「项目名字」作 label 的一步批次（预算 max_jobs=1 / max_parallel=1，step key 沿用原值，如 c013）；旧批次其他等待依赖会因旧步骤失败而 blocked。新任务详情会显示「恢复自」旧 ID。重复请求幂等（同一旧 ID 返回同一个新任务）。`succeeded` 任务不提供此按钮；此操作为手动，不做自动重试。
+
 离线索引来自 [chemicals 1.5.2](https://pypi.org/project/chemicals/1.5.2/) 的六张标识符表，排除校验位无效、缺失结构或结构标识冲突的记录。它不是完整的 [CAS REGISTRY](https://www.cas.org/cas-data/cas-registry)。名称快捷表覆盖 20 种常见物质，其他条目按 CAS 号检索。多组分、结构不明、立体化学未指定或元素不受支持时，请核实计算对象后再提供结构。
 
 ### 状态说明

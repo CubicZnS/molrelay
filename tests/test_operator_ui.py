@@ -234,3 +234,28 @@ class OperatorTest(unittest.TestCase):
         )
         self.assertEqual(json.loads(lines[-1]), {"saved": "/tmp/example"})
         self.assertEqual(seen, [True])
+
+    def test_recover_action_operator_path_is_idempotent(self):
+        (self.root / "controller.txt").write_text("https://mini.placeholder.ts.net:8443")
+        op, _node = self.enterContext(local_queue(self.root / "recover.sqlite"))
+        from molrelay.contracts import Submission
+        from molrelay.deck import Quantum
+
+        body = Submission(
+            job=Quantum.model_validate_json(Path("examples/quantum/water.json").read_bytes())
+        )
+        op.request("/jobs", body)
+        request = {
+            "action": "recover",
+            "id": body.id,
+            "label": "多构象批次",
+            "passphrase": "x" * 24,
+        }
+        with patch("molrelay.operator_ui.Client", return_value=op):
+            reply = handle(request, self.root)
+            again = handle(request, self.root)
+        self.assertEqual(reply, again)
+        self.assertEqual(reply["old"], body.id)
+        self.assertEqual(reply["state"], "queued")
+        self.assertEqual(op.request("/jobs/" + reply["id"])["recovered_from"], body.id)
+        self.assertEqual(op.request("/jobs/" + body.id)["state"], "failed")

@@ -70,6 +70,12 @@ class Submission(Strict):
     job: Task
 
 
+class Recovery(Strict):
+    """Operator recovery: fail an unfinished job and queue the same work again."""
+
+    label: str = Field(default="", max_length=120)
+
+
 class Claim(Strict):
     engine: Literal["screen-v1", "gaussian-v1"] = "screen-v1"
     worker: WorkerName

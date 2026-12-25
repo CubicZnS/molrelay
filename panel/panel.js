@@ -119,6 +119,7 @@ function details() {
   setFormulaTitle($("#title"), job?.name ?? t("任务详情"));
   const detail = $("#detail");
   $("#download").hidden = job?.state !== "succeeded";
+  $("#recover").hidden = !job || job.state === "succeeded";
   if (!job) {
     detail.textContent = available ? t("该任务已不在当前列表中。") : t("队列暂不可用。");
     return;
@@ -147,6 +148,7 @@ function details() {
   add(t("虚频数"),job.imaginary);
   add(t("执行端检查"),job.science ? t(science[job.science] ?? job.science) : null);
   add(t("错误代码"),job.error);
+  add(t("恢复自"),job.recovered_from);
   detail.replaceChildren(list);
   const notes = {
     claimed:"控制端已分配任务，尚未确认对应的计算进程。",
@@ -181,6 +183,8 @@ function row(job) {
     selected = job.id;
     $("#download p").textContent = t("校验文件后保存到所选文件夹");
     $("#download p").className = "";
+    $("#recover-hint").textContent = t("旧任务将标记为失败，并用相同输入新建一个任务重新排队。");
+    $("#recover-hint").className = "";
     clearDownloadProgress();
     details();
     dialog.showModal();
