@@ -1,6 +1,7 @@
 """Synthetic telemetry and a temporary, real MolRelay controller."""
 
 import json
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
+from molrelay.batches import Batch, BatchStep, Budget
 from molrelay.contracts import Claim, Submission, uid
 from molrelay.deck import Quantum
 from molrelay.local import local_queue
@@ -49,6 +51,31 @@ class PanelTest(unittest.TestCase):
         with self.assertRaises(sqlite3.OperationalError):
             queue(self.root / "missing.sqlite")
         self.assertFalse((self.root / "missing.sqlite").exists())
+
+    def test_snapshot_groups_batch_metadata(self):
+        batch = Batch(
+            label="构象筛选",
+            budget=Budget(max_jobs=2, max_parallel=1),
+            steps=[
+                BatchStep(key="c001", job=self.body.job),
+                BatchStep(
+                    key="c001-sp",
+                    job=self.body.job.model_copy(update={"task": "sp"}),
+                    after=["c001"],
+                    geometry_from="c001",
+                ),
+            ],
+        )
+        self.op.request("/batches", batch)
+        raw = queue(self.db)
+        mini = Mini.model_validate({"api": True, **raw})
+        self.assertEqual(len(mini.batches or []), 1)
+        summary = mini.batches[0]
+        self.assertEqual(summary.id, batch.id)
+        self.assertEqual(summary.label, "构象筛选")
+        self.assertEqual((summary.total, summary.max_parallel), (2, 1))
+        self.assertEqual(summary.counts, {"queued": 1, "waiting": 1})
+        self.assertEqual(raw["batches"][0]["id"], batch.id)
 
     def test_verified_process_and_delivery(self):
         ticket = self.worker.request("/claim", self.claim)
@@ -93,3 +120,18 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(snapshot["truncated"])
         self.assertEqual(len(snapshot["jobs"]), 51)
         self.assertEqual(snapshot["jobs"][0]["id"], self.body.id)
+
+    def test_panel_language_and_math_assets(self):
+        root = Path("panel")
+        html = (root / "index.html").read_text(encoding="utf-8")
+        i18n = (root / "i18n.js").read_text(encoding="utf-8")
+        block = i18n.split("const EN = {", 1)[1].split("\n};", 1)[0]
+        english = set(re.findall(r'^\s*"((?:[^"\\]|\\.)+)"\s*:', block, re.MULTILINE))
+        labels = set(re.findall(r'data-i18n(?:-placeholder|-aria|-title)?="([^"]+)"', html))
+        self.assertGreater(len(labels), 80)
+        self.assertLessEqual(labels, english)
+        self.assertIn("优化 + 频率", english)
+        self.assertIn('id="language"', html)
+        self.assertIn('src="vendor/katex/katex.min.js"', html)
+        for name in ("i18n.js", "vendor/katex/katex.min.js", "vendor/katex/katex.min.css"):
+            self.assertGreater((root / name).stat().st_size, 0)

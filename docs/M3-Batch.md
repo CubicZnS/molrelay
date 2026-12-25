@@ -82,3 +82,9 @@ CLI（Mac 本地，不经过模型，不持有远程口令；`--url` 的默认�
 这轮实际发现：Tailscale 当时走 DERP(sfo/hkg)，512 KiB 的 chunk 偶发 30 s、甚至中途停滞。原 `Client.request` 的 8 s socket timeout 过紧；已把它改为可配置 `timeout`，默认 `REQUEST_TIMEOUT=120`（并加测试）。最后使用 60 s 硬超时加逐块重试的脚本完成下载。标准 `fetch_batch` 在慢链路上仍可能等待过长，且没有自动重试，这是仍未处理的传输层改进。
 
 仍未做：批次级面板列表/等待/下载/取消页（面板 2.0 只有构建预览和提交）、注销/重启恢复（Windows 登录任务仍未注册）。失败依赖、review、取消、并发上限、幂等、重启恢复与几何阻断分支由合成日志和 loopback 测试覆盖，未在真实 Gaussian 上逐项重演。
+
+### 面板 build 14（2026-12-25）
+
+「新建研究批次」改为与「新建计算任务」一致的双栏面板（ChemDraw / SMILES / SDF），共享 2D/3D 结构查看器、参数、模板、首步 Gaussian 输入预览和确认流程。ChemDraw 经相同原生文件选择、粘贴与拖放入口接受 CDXML 或 MOL，再用 ETKDGv3 生成多个候选构象；`batch_preview` 额外返回 structure、deck 和 template。修复了勾选确认复选框被通用 input 监听当成编辑、立刻清空预览并隐藏确认区的 bug。校验：129 tests、Ruff、mypy、compileall 和无头 Chrome 流程；未改控制端路由或 worker 契约。
+
+build 15 把主记录中同一批次的步骤折叠成一条可展开的栏（标签、总步数、状态计数、并行上限）；快照从只读 SQLite 增加 batches 摘要，未改控制端契约。

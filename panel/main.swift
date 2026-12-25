@@ -30,31 +30,28 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     private var lastDownload: (id: String, folder: URL)?
     private var attempts: [String:String] = [:]
     private let resources = Bundle.main.resourceURL!
+    private var language: String {
+        UserDefaults.standard.string(forKey: "panelLanguage") == "en" ? "en" : "zh"
+    }
+    private func L(_ zh: String, _ en: String) -> String { language == "en" ? en : zh }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let menu = NSMenu()
-        NSApp.mainMenu = menu
-        for (name, items) in [
-            ("MolRelay", [("退出 MolRelay", "terminate:", "q")]),
-            ("编辑", [("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")]),
-            ("窗口", [("最小化", "performMiniaturize:", "m"), ("关闭", "performClose:", "w")])
-        ] {
-            let group = NSMenu(title: name)
-            menu.addItem(withTitle: name, action: nil, keyEquivalent: "").submenu = group
-            for (label, action, key) in items {
-                if action == "paste:" {
-                    let paste = group.addItem(withTitle: label, action: #selector(pasteSelection), keyEquivalent: key)
-                    paste.target = self
-                } else {
-                    group.addItem(withTitle: label, action: Selector(action), keyEquivalent: key)
-                }
-            }
-        }
+        installMenu()
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(self, name: "refresh")
         config.userContentController.add(self, name: "operator")
+        config.userContentController.add(self, name: "language")
+        config.userContentController.add(self, name: "names")
+        let initialLanguage = UserDefaults.standard.string(forKey: "panelLanguage") == "en" ? "en" : "zh"
+        let storedNames = UserDefaults.standard.dictionary(forKey: "panelProjectNames") as? [String: String] ?? [:]
+        let namesData = (try? JSONSerialization.data(withJSONObject: storedNames)) ?? Data("{}".utf8)
+        let namesJSON = String(data: namesData, encoding: .utf8) ?? "{}"
+        config.userContentController.addUserScript(WKUserScript(source:
+            "window.__panelLanguage = \"" + initialLanguage
+                + "\"; window.__panelProjectNames = " + namesJSON + ";",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         view = DrawingView(frame: .zero, configuration: config)
         view.registerForDraggedTypes([.fileURL])
         view.dropped = { [weak self] board in
@@ -78,6 +75,27 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         NSApp.activate(ignoringOtherApps: true)
         let ui = resources.appendingPathComponent("ui")
         view.loadFileURL(ui.appendingPathComponent("index.html"), allowingReadAccessTo: ui)
+    }
+
+    private func installMenu() {
+        let menu = NSMenu()
+        NSApp.mainMenu = menu
+        for (name, items) in [
+            ("MolRelay", [(L("退出 MolRelay", "Quit MolRelay"), "terminate:", "q")]),
+            (L("编辑", "Edit"), [(L("复制", "Copy"), "copy:", "c"), (L("粘贴", "Paste"), "paste:", "v"), (L("全选", "Select All"), "selectAll:", "a")]),
+            (L("窗口", "Window"), [(L("最小化", "Minimize"), "performMiniaturize:", "m"), (L("关闭", "Close Window"), "performClose:", "w")])
+        ] {
+            let group = NSMenu(title: name)
+            menu.addItem(withTitle: name, action: nil, keyEquivalent: "").submenu = group
+            for (label, action, key) in items {
+                if action == "paste:" {
+                    let paste = group.addItem(withTitle: label, action: #selector(pasteSelection), keyEquivalent: key)
+                    paste.target = self
+                } else {
+                    group.addItem(withTitle: label, action: Selector(action), keyEquivalent: key)
+                }
+            }
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -104,6 +122,18 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 }
                 self.reply("receive", data)
             }
+        } else if message.name == "language", let lang = message.body as? String,
+                  lang == "en" || lang == "zh" {
+            UserDefaults.standard.set(lang, forKey: "panelLanguage")
+            installMenu()
+        } else if message.name == "names", let update = message.body as? [String: Any],
+                  let id = update["id"] as? String, let name = update["name"] as? String,
+                  id == "__other__" || (id.count == 32 && id.allSatisfy { $0.isHexDigit }) {
+            var names = UserDefaults.standard.dictionary(forKey: "panelProjectNames") as? [String: String] ?? [:]
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty { names.removeValue(forKey: id) }
+            else { names[id] = String(trimmed.prefix(120)) }
+            UserDefaults.standard.set(names, forKey: "panelProjectNames")
         } else if message.name == "operator", !operating,
                   let request = message.body as? [String: Any] {
             operating = true
@@ -156,13 +186,13 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     private func authorize(_ title: String, id: String) -> String? {
         let prompt = NSAlert()
         prompt.messageText = title
-        prompt.informativeText = "Mac mini · " + id + "\n请输入 Operator 口令。仅用于本次操作。"
+        prompt.informativeText = "Mac mini · " + id + "\n" + L("请输入 Operator 口令。仅用于本次操作。", "Enter the Operator passphrase. It is used for this operation only.")
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 26))
-        field.placeholderString = "Operator 口令"
+        field.placeholderString = L("Operator 口令", "Operator passphrase")
         prompt.accessoryView = field
         prompt.window.initialFirstResponder = field
         prompt.addButton(withTitle: title)
-        prompt.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
+        prompt.addButton(withTitle: L("取消", "Cancel")).keyEquivalent = "\u{1b}"
         guard prompt.runModal() == .alertFirstButtonReturn else { return nil }
         return field.stringValue
     }
@@ -182,21 +212,22 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         preview = nil
         drawing = nil
         guard let source else {
-            return finish(["error":"请选择一个 256 KiB 以内的 MOL 或 CDXML，或复制为 SMILES。图片和 CDX 无法导入。"])
+            return finish(["error":L("请选择一个 256 KiB 以内的 MOL 或 CDXML，或复制为 SMILES。图片和 CDX 无法导入。", "Choose a MOL or CDXML up to 256 KiB, or copy as SMILES. Images and CDX cannot be imported.")])
         }
         var draft: [String:Any] = source
         draft["use_3d"] = use3D
         let body: [String:Any] = ["action":"structure","draft":draft]
         guard let data = try? JSONSerialization.data(withJSONObject: body) else {
-            return finish(["error":"结构编码错误。"])
+            return finish(["error":L("结构编码错误。", "Structure encoding error.")])
         }
         run("bridge.py", input: data, limited: true) { result in
             guard var result, let model = result["structure"] as? [String:Any],
                   let ref = model["conformer"] as? String else {
-                return self.finish(result ?? ["error":"结构解析失败或超时，请改用较小的单分子 MOL。"])
+                return self.finish(result ?? ["error":self.L("结构解析失败或超时，请改用较小的单分子 MOL。", "Structure parsing failed or timed out. Try a smaller single-molecule MOL.")])
             }
             self.drawing = (ref, draft)
             result["ref"] = ref
+            result["source"] = source
             self.finish(result)
         }
     }
@@ -235,14 +266,14 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                   let attrs = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
                   attrs.isRegularFile == true, (attrs.fileSize ?? .max) <= 65536,
                   let text = try? String(contentsOf: file, encoding: .utf8) else {
-                return finish(["error": "请选择不超过 64 KB 的 UTF-8 XYZ 文件。"])
+                return finish(["error": L("请选择不超过 64 KB 的 UTF-8 XYZ 文件。", "Choose a UTF-8 XYZ file no larger than 64 KB.")])
             }
             return finish(["xyz": text])
         case "preview":
             preview = nil
             if request["mode"] as? String == "drawing" {
                 guard let drawing, drawing.ref == request["ref"] as? String else {
-                    return finish(["error":"结构已更改，请重新导入。"])
+                    return finish(["error":L("结构已更改，请重新导入。", "The structure changed; import it again.")])
                 }
                 var draft = drawing.draft
                 draft["options"] = request["options"]
@@ -250,32 +281,32 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 body["draft"] = draft
             } else {
                 guard let mode = request["mode"] as? String, ["text","cas","xyz","smiles"].contains(mode) else {
-                    return finish(["error":"请使用原生结构导入。"])
+                    return finish(["error":L("请使用原生结构导入。", "Use the native structure import.")])
                 }
                 body["draft"] = request.filter { $0.key != "action" }
             }
         case "batchPreview":
             guard let draft = request["draft"] as? [String:Any] else {
-                return finish(["error":"批次预览参数无效。"])
+                return finish(["error":L("批次预览参数无效。", "Invalid batch preview parameters.")])
             }
             body["draft"] = draft
         case "batchSubmit":
             guard let pending = batchPreview, let id = request["id"] as? String,
                   id == pending.id else {
-                return finish(["error":"批次预览已失效，请重新生成。"])
+                return finish(["error":L("批次预览已失效，请重新生成。", "The batch preview has expired; generate it again.")])
             }
             body["id"] = id
             body["batch"] = pending.json
-            guard let secret = authorize("提交批次", id: id) else { return finish(cancel) }
+            guard let secret = authorize(L("提交批次", "Submit batch"), id: id) else { return finish(cancel) }
             guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
                   secret.first != " ", secret.last != " " else {
-                return finish(["error": "请检查口令长度、字符和首尾空格。"])
+                return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
             }
             body["passphrase"] = secret
         case "note":
             guard let download = lastDownload, let id = request["id"] as? String, download.id == id,
                   let note = request["note"] as? String, !note.isEmpty, note.utf8.count <= 4096 else {
-                return finish(["error":"请先下载结果，再填写复核意见。"])
+                return finish(["error":L("请先下载结果，再填写复核意见。", "Download the result before adding a review note.")])
             }
             let entry = ["id":id, "time":ISO8601DateFormatter().string(from: Date()), "note":note]
             let url = download.folder.appendingPathComponent("review-" + UUID().uuidString + ".json")
@@ -284,16 +315,16 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 try data.write(to:url, options:.withoutOverwriting)
                 return finish(["recorded":true])
             } catch {
-                return finish(["error":"无法写入原结果目录，请检查权限。"])
+                return finish(["error":L("无法写入原结果目录，请检查权限。", "Cannot write to the original result folder; check permissions.")])
             }
         case "submit", "download":
             guard let id = request["id"] as? String, id.count == 32,
                   id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
-                return finish(["error": "任务 ID 无效。"])
+                return finish(["error": L("任务 ID 无效。", "Invalid task ID.")])
             }
             if action == "submit" {
                 guard let preview, id == preview.id else {
-                    return finish(["error": "预览已失效，请重新生成。"])
+                    return finish(["error": L("预览已失效，请重新生成。", "The preview has expired; generate it again.")])
                 }
                 body["submission"] = preview.submission
                 body["receipt"] = preview.receipt
@@ -302,31 +333,31 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 picker.canChooseDirectories = true
                 picker.canChooseFiles = false
                 picker.canCreateDirectories = true
-                picker.prompt = "保存到这里"
-                picker.message = "将在选定位置新建独立的结果文件夹。"
+                picker.prompt = L("保存到这里", "Save here")
+                picker.message = L("将在选定位置新建独立的结果文件夹。", "A new result folder will be created at the chosen location.")
                 picker.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
                 guard picker.runModal() == .OK, let folder = picker.url else { return finish(cancel) }
                 body["folder"] = folder.path
                 body["id"] = id
                 body["attempt"] = attempts[id]
             }
-            guard let secret = authorize(action == "submit" ? "提交计算" : "下载结果", id: action == "submit" ? id + "\n" + (preview?.summary ?? "") : id) else {
+            guard let secret = authorize(action == "submit" ? L("提交计算", "Submit calculation") : L("下载结果", "Download result"), id: action == "submit" ? id + "\n" + (preview?.summary ?? "") : id) else {
                 return finish(cancel)
             }
             guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
                   secret.first != " ", secret.last != " " else {
-                return finish(["error": "请检查口令长度、字符和首尾空格。"])
+                return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
             }
             body["passphrase"] = secret
         default:
-            return finish(["error": "不支持该操作。"])
+            return finish(["error": L("不支持该操作。", "This operation is not supported.")])
         }
         guard let data = try? JSONSerialization.data(withJSONObject: body) else {
-            return finish(["error": "输入格式错误，请检查参数。"])
+            return finish(["error": L("输入格式错误，请检查参数。", "Invalid input format; check the parameters.")])
         }
         run("bridge.py", input: data, limited: action == "preview") { result in
             guard var result else {
-                return self.finish(["error": "操作未确认，请核对队列或本机环境。"])
+                return self.finish(["error": self.L("操作未确认，请核对队列或本机环境。", "Operation not confirmed; check the queue or local environment.")])
             }
             if action == "preview", let id = result["id"] as? String,
                let json = result.removeValue(forKey: "submission") as? String,

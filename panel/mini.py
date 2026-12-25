@@ -88,8 +88,39 @@ def queue(path: Path) -> dict:
             if row is None:
                 break
             jobs.append(summarize(row, now))
+        batches = []
+        for batch_id in sorted({job["batch"] for job in jobs if job.get("batch")}):
+            row = db.execute(
+                "SELECT body, cancelled FROM batches WHERE id=?", (batch_id,)
+            ).fetchone()
+            if row is None:
+                continue
+            try:
+                body = json.loads(row["body"])
+                budget = body.get("budget") or {}
+                label = str(body.get("label") or "")
+                parallel = int(budget.get("max_parallel") or 0)
+            except (ValueError, TypeError, AttributeError):
+                continue
+            counts = {
+                entry[0]: entry[1]
+                for entry in db.execute(
+                    "SELECT state, count(*) FROM jobs WHERE batch=? GROUP BY state", (batch_id,)
+                )
+            }
+            batches.append(
+                {
+                    "id": batch_id,
+                    "label": label,
+                    "total": sum(counts.values()),
+                    "counts": counts,
+                    "max_parallel": parallel,
+                    "cancelled": bool(row["cancelled"]),
+                }
+            )
         return {
             "jobs": jobs,
+            "batches": batches,
             "seen": max(0, int(now - node[0])) if node else None,
             "truncated": closed.fetchone() is not None,
         }

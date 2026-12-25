@@ -18,7 +18,13 @@ const phases = {starting:"启动", link1:"Link 1", scf:"自洽场", optimization
 const science = {normal:"正常", review:"需复核", error:"异常"};
 let jobs = [], selected, filter = 0, pending = false, available = false;
 let lastMini = null, lastMiniAt = 0;
+let lastSnapshot = null;
+let batchSummaries = new Map();
+const expandedBatches = new Set();
+const otherGroup = "__other__";
+let projectNames = Object.assign({}, window.__panelProjectNames || {});
 const dialog = $("dialog");
+const stateOrder = ["running","claimed","stale","returning","queued","waiting","blocked","succeeded","failed","cancelled"];
 
 function element(tag, text, cls) {
   const node = document.createElement(tag);
@@ -43,49 +49,104 @@ function timestamp(seconds) {
 }
 function ago(age) {
   for (const [n, unit] of [[86400,"天"],[3600,"小时"],[60,"分钟"],[1,"秒"]])
-    if (age >= n) return Math.floor(age/n) + " " + unit + "前";
-  return "刚刚";
+    if (age >= n) return t("{n} " + unit + "前", {n:Math.floor(age/n)});
+  return t("刚刚");
 }
 function badge(state) {
   const [name, , path] = badges[state];
-  const tag = element("span",name,"badge " + state);
+  const tag = element("span",t(name),"badge " + state);
   tag.prepend(icon(path, !["claimed","running"].includes(state)));
   return tag;
 }
 
+
+function mathNode(latex, label) {
+  const node = document.createElement("span");
+  node.className = "math";
+  if (window.katex && window.katex.renderToString) {
+    try {
+      node.innerHTML = window.katex.renderToString(latex, {throwOnError: false, strict: "ignore"});
+      node.setAttribute("aria-label", label || latex);
+      return node;
+    } catch (_) {}
+  }
+  node.textContent = label || latex;
+  return node;
+}
+
+// Formula strings from RDKit (C10H12N5O7P-2) or the analyzer (C10H12N5O7P(2-)).
+function formulaLatex(text) {
+  const m = /^((?:[A-Z][a-z]?\d*)+)(.*)$/.exec(text || "");
+  if (!m) return null;
+  const pieces = m[1].match(/[A-Z][a-z]?\d*/g);
+  if (!pieces || pieces.join("") !== m[1]) return null;
+  const body = pieces.map(part => {
+    const atom = /^([A-Z][a-z]?)(\d*)$/.exec(part);
+    return "\\mathrm{" + atom[1] + "}" + (atom[2] ? "_{" + atom[2] + "}" : "");
+  }).join("");
+  let rest = m[2].trim(), sign = null, digits = "";
+  if (rest) {
+    let q = /^\(?([+-])(\d*)\)?$/.exec(rest);
+    if (q) { sign = q[1]; digits = q[2]; }
+    else { q = /^\(?(\d*)([+-])\)?$/.exec(rest); if (!q) return null; digits = q[1]; sign = q[2]; }
+  }
+  return body + (sign ? "^{" + digits + sign + "}" : "");
+}
+
+function setFormulaTitle(node, text) {
+  node.replaceChildren();
+  const cut = text.lastIndexOf(" · ");
+  const head = cut >= 0 ? text.slice(0, cut) : text;
+  const latex = formulaLatex(head);
+  if (!latex) { node.textContent = text; return; }
+  node.append(mathNode(latex, text));
+  if (cut >= 0) node.append(document.createTextNode(text.slice(cut)));
+}
+
+function formulaNode(text) {
+  const latex = formulaLatex(text);
+  return latex ? mathNode(latex, text) : document.createTextNode(text);
+}
+
+function jobName(text) {
+  const node = element("b");
+  setFormulaTitle(node, text);
+  return node;
+}
+
 function details() {
   const job = jobs.find(item => item.id === selected);
-  $("#title").textContent = job?.name ?? "任务详情";
+  setFormulaTitle($("#title"), job?.name ?? t("任务详情"));
   const detail = $("#detail");
   $("#download").hidden = job?.state !== "succeeded";
   if (!job) {
-    detail.textContent = available ? "该任务已不在当前列表中。" : "队列暂不可用。";
+    detail.textContent = available ? t("该任务已不在当前列表中。") : t("队列暂不可用。");
     return;
   }
   const list = element("dl");
   const add = (label, value) => {
     if (value != null) list.append(element("dt",label),element("dd",value));
   };
-  add("任务 ID",job.id);
-  add("批次",job.batch);
-  add("步骤",job.step);
-  add("队列状态", badges[job.state][0]);
-  add("领取节点",job.worker ?? "未领取");
-  add("提交时间",timestamp(job.created));
-  if (job.started) add("开始计算", timestamp(Date.parse(job.started)/1000));
-  if (job.finished) add("结束计算", timestamp(Date.parse(job.finished)/1000));
-  add(job.state === "succeeded" ? "结果回传" : "最近更新",timestamp(job.updated));
-  add("计算设置",job.model);
-  add("资源",job.resources);
-  add("计算阶段", phases[job.phase]);
-  add("优化步数",job.step);
-  add("SCF 循环",job.cycle);
-  add("SCF 完成次数",job.events);
-  add("计算用时",job.seconds != null ? job.seconds + " 秒" : null);
-  add("SCF 能量",job.energy != null ? job.energy + " Eh" : null);
-  add("虚频数",job.imaginary);
-  add("执行端检查",science[job.science]);
-  add("错误代码",job.error);
+  add(t("任务 ID"),job.id);
+  add(t("批次"),job.batch);
+  add(t("步骤"),job.step);
+  add(t("队列状态"), t(badges[job.state][0]));
+  add(t("领取节点"),job.worker ?? t("未领取"));
+  add(t("提交时间"),timestamp(job.created));
+  if (job.started) add(t("开始计算"), timestamp(Date.parse(job.started)/1000));
+  if (job.finished) add(t("结束计算"), timestamp(Date.parse(job.finished)/1000));
+  add(job.state === "succeeded" ? t("结果回传") : t("最近更新"),timestamp(job.updated));
+  add(t("计算设置"),job.model);
+  add(t("资源"),job.resources);
+  add(t("计算阶段"), job.phase ? t(phases[job.phase] ?? job.phase) : null);
+  add(t("优化步数"),job.step);
+  add(t("SCF 循环"),job.cycle);
+  add(t("SCF 完成次数"),job.events);
+  add(t("计算用时"),job.seconds != null ? t("{n} 秒", {n:job.seconds}) : null);
+  add(t("SCF 能量"),job.energy != null ? job.energy + " Eh" : null);
+  add(t("虚频数"),job.imaginary);
+  add(t("执行端检查"),job.science ? t(science[job.science] ?? job.science) : null);
+  add(t("错误代码"),job.error);
   detail.replaceChildren(list);
   const notes = {
     claimed:"控制端已分配任务，尚未确认对应的计算进程。",
@@ -97,30 +158,118 @@ function details() {
     running: job.age > 60 ? "已确认 Gaussian 进程仍在运行，但任务心跳已过期。" : null,
     succeeded: job.science ? "已回传仅表示文件交付完成，请结合科学检查和原始日志判断结果。" : null
   };
-  if (notes[job.state]) detail.append(element("p",notes[job.state]));
+  if (notes[job.state]) detail.append(element("p",t(notes[job.state])));
 }
 
 function row(job) {
   const button = element("button",null,"grid");
   const label = element("span");
-  label.append(element("b",job.name),element("code",job.id.slice(0,8)));
+  if (job.batch) {
+    const line = element("span",null,"batch-step-line");
+    line.append(element("span",job.step || "?", "batch-step-key"),jobName(job.name));
+    label.append(line,element("code",job.id.slice(0,8)));
+  } else {
+    label.append(jobName(job.name),element("code",job.id.slice(0,8)));
+  }
   const worker = element("span",job.worker || "—");
-  if (job.state === "running") worker.append(element("code", phases[job.phase] || "Gaussian"));
+  if (job.state === "running") worker.append(element("code", job.phase ? t(phases[job.phase] ?? job.phase) : "Gaussian"));
   button.append(label,badge(job.state),worker,
     element("span",timestamp(job.created)),element("span",ago(job.age)),icon("m9 5 7 7-7 7"));
   button.dataset.id = job.id;
   button.onclick = () => {
     if (job.id !== selected) $("#review").hidden = true;
     selected = job.id;
-    $("#download p").textContent = "校验文件后保存到所选文件夹";
+    $("#download p").textContent = t("校验文件后保存到所选文件夹");
     $("#download p").className = "";
     details();
     dialog.showModal();
   };
   return button;
 }
+
+function stateCounts(list) {
+  return list.reduce((all,job) => {
+    all[job.state] = (all[job.state] || 0) + 1;
+    return all;
+  },{});
+}
+
+function groupName(id) {
+  if (projectNames[id]) return projectNames[id];
+  if (id === otherGroup) return t("单批次任务");
+  return batchSummaries.get(id)?.label || t("研究批次");
+}
+
+function openProjectDialog(id) {
+  $("#projectDialog").dataset.group = id;
+  const input = $("#projectName");
+  input.value = projectNames[id] || "";
+  input.placeholder = groupName(id);
+  $("#projectDialog").showModal();
+  input.focus();
+  input.select();
+}
+
+$("#projectClose").onclick = () => $("#projectDialog").close();
+$("#projectCancel").onclick = () => $("#projectDialog").close();
+$("#projectName").onkeydown = event => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  $("#projectSave").click();
+};
+$("#projectSave").onclick = () => {
+  const id = $("#projectDialog").dataset.group;
+  if (!id) return;
+  const name = $("#projectName").value.trim().slice(0,120);
+  if (name) projectNames[id] = name;
+  else delete projectNames[id];
+  if (window.webkit?.messageHandlers?.names) {
+    window.webkit.messageHandlers.names.postMessage({id,name});
+  }
+  $("#projectDialog").close();
+  render();
+};
+
+function batchNode(id, members, info = batchSummaries.get(id)) {
+  const detail = document.createElement("details");
+  detail.className = "batch-group";
+  detail.dataset.batch = id;
+  detail.open = expandedBatches.has(id);
+  const summary = document.createElement("summary");
+  summary.className = "batch-head";
+  summary.dataset.batch = id;
+  summary.title = id;
+  const title = element("span",null,"batch-title");
+  title.append(element("b",groupName(id)));
+  if (id !== otherGroup) title.append(element("code",id.slice(0,8)));
+  const counts = info?.counts || stateCounts(members);
+  const bits = [t("{n} 步", {n:info?.total ?? members.length})];
+  for (const state of stateOrder) {
+    if (counts[state]) bits.push(t((badges[state] || [state])[0]) + " " + counts[state]);
+  }
+  if (info?.max_parallel) bits.push(t("并行 {n}", {n:info.max_parallel}));
+  const rename = element("button",null,"batch-rename");
+  rename.type = "button";
+  rename.title = t("重命名项目");
+  rename.setAttribute("aria-label",t("重命名项目"));
+  rename.append(icon("M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"));
+  rename.onclick = event => {
+    event.preventDefault();
+    event.stopPropagation();
+    openProjectDialog(id);
+  };
+  summary.append(icon("m9 5 7 7-7 7"),title,element("span",bits.join(" · "),"batch-meta"),rename);
+  const steps = element("div",null,"batch-steps");
+  steps.append(...members.map(row));
+  detail.append(summary,steps);
+  detail.addEventListener("toggle",() => {
+    if (detail.open) expandedBatches.add(id);
+    else expandedBatches.delete(id);
+  });
+  return detail;
+}
 tabs.forEach((name,index) => {
-  const tab = element("button",name);
+  const tab = element("button",t(name));
   tab.append(element("span"));
   tab.onclick = () => { filter = index; render(); };
   $("nav").append(tab);
@@ -128,19 +277,42 @@ tabs.forEach((name,index) => {
 
 function render() {
   const search = $("input").value.trim().toLowerCase();
-  const matches = jobs.filter(j => [j.id,j.name,j.worker,j.model].join(" ").toLowerCase().includes(search));
+  const batchName = j => groupName(j.batch || otherGroup);
+  const matches = jobs.filter(j => [j.id,j.name,j.worker,j.model,j.batch || "",j.step || "",batchName(j)]
+    .join(" ").toLowerCase().includes(search));
   const inTab = (j,i) => !i || badges[j.state][1] === i;
   Array.from($("nav").children).forEach((tab,i) => {
+    tab.firstChild.nodeValue = t(tabs[i]);
     tab.setAttribute("aria-pressed",String(i === filter));
     tab.lastChild.textContent = available ? matches.filter(j => inTab(j,i)).length : "–";
   });
-  const rows = matches.filter(j => inTab(j,filter)).map(row);
+  const visible = matches.filter(j => inTab(j,filter));
+  const groups = new Map(), entries = [];
+  for (const job of visible) {
+    if (!job.batch) {
+      if (!groups.has(otherGroup)) { groups.set(otherGroup,[]); entries.push(otherGroup); }
+      groups.get(otherGroup).push(job);
+      continue;
+    }
+    if (!groups.has(job.batch)) { groups.set(job.batch,[]); entries.push(job.batch); }
+    groups.get(job.batch).push(job);
+  }
+  const rows = entries.map(entry => {
+    if (entry === otherGroup) {
+      const all = jobs.filter(j => !j.batch);
+      return batchNode(otherGroup,groups.get(entry),
+        {total:all.length,counts:stateCounts(all)});
+    }
+    return batchNode(entry,groups.get(entry));
+  });
   const focus = document.activeElement?.dataset.id;
+  const focusBatch = document.activeElement?.dataset.batch;
   $("#rows").replaceChildren(...rows);
   if (focus) rows.find(b => b.dataset.id === focus)?.focus({preventScroll:true});
+  else if (focusBatch) rows.find(b => b.dataset.batch === focusBatch)?.querySelector("summary")?.focus({preventScroll:true});
   if (!rows.length) {
-    const empty = !available ? (pending ? "正在读取队列…" : "未能读取队列，请检查 Mac mini 的连接。") :
-      !jobs.length ? "队列中还没有任务" : search ? "没有匹配的任务" : "暂无" + tabs[filter] + "任务";
+    const empty = !available ? (pending ? t("正在读取队列…") : t("未能读取队列，请检查 Mac mini 的连接。")) :
+      !jobs.length ? t("队列中还没有任务") : search ? t("没有匹配的任务") : t("暂无{tab}任务", {tab:t(tabs[filter])});
     $("#rows").append(element("div",empty,"empty"));
   }
   if (dialog.open) details();
@@ -155,6 +327,7 @@ function deviceStatus(selector, label, cls, text) {
 function receive(snapshot) {
   pending = false;
   $("#refresh").disabled = false;
+  lastSnapshot = snapshot;
   const incoming = snapshot ?? {};
   const mini = incoming.mini ?? null;
   const win = incoming.win ?? null;
@@ -163,32 +336,45 @@ function receive(snapshot) {
   const shown = mini ?? lastMini;
   available = Boolean(shown?.jobs);
   jobs = shown?.jobs ?? [];
+  batchSummaries = new Map((shown?.batches ?? []).map(b => [b.id,b]));
+  for (const summary of batchSummaries.values()) {
+    const members = jobs.filter(j => j.batch === summary.id);
+    if (members.length === summary.total) summary.counts = stateCounts(members);
+  }
   const queued = jobs.filter(j => j.state === "queued").length;
   const active = jobs.filter(j => j.state === "running").length;
   const seen = shown?.seen;
   const lastAge = Math.max(0, Math.floor((Date.now() - lastMiniAt) / 1000));
-  if (!shown) deviceStatus("#queue","未连接","bad","SSH 连接不可用");
-  else if (!shown.api) deviceStatus("#queue","异常","warn","队列服务未响应");
-  else if (cached) deviceStatus("#queue","延迟","warn","本次读取超时，显示 " + ago(lastAge) + "的数据");
-  else deviceStatus("#queue","在线","online",available ? queued + " 个任务待领取" : "队列读取失败");
+  if (!shown) deviceStatus("#queue",t("未连接"),"bad",t("SSH 连接不可用"));
+  else if (!shown.api) deviceStatus("#queue",t("异常"),"warn",t("队列服务未响应"));
+  else if (cached) deviceStatus("#queue",t("延迟"),"warn",t("本次读取超时，显示 {age} 的数据", {age:ago(lastAge)}));
+  else deviceStatus("#queue",t("在线"),"online",available ? t("{n} 个任务待领取", {n:queued}) : t("队列读取失败"));
   const fresh = seen != null && seen <= 60;
   const live = win?.active ?? active;
-  const info = live ? live + " 个任务计算中" :
-    seen == null ? "暂无节点心跳" : !fresh ? "节点心跳过期" :
-    (shown.busy ? "已领取" : "空闲") + " · " + ago(seen) + "通信";
-  deviceStatus("#worker",win ? "在线" : fresh ? "近期在线" : "未确认",
+  const info = live ? t("{n} 个任务计算中", {n:live}) :
+    seen == null ? t("暂无节点心跳") : !fresh ? t("节点心跳过期") :
+    (shown.busy ? t("已领取") : t("空闲")) + t(" · {when}通信", {when:ago(seen)});
+  deviceStatus("#worker",win ? t("在线") : fresh ? t("近期在线") : t("未确认"),
     win || fresh ? "online" : "warn", info);
   $("#worker").className = live ? "blue" : "";
-  $("#updated").textContent = "更新于 " + new Date().toTimeString().slice(0,8);
+  $("#updated").textContent = t("更新于 {time}", {time:new Date().toTimeString().slice(0,8)});
   const messages = [];
-  if (cached) messages.push("Mac mini 本次读取超时，保留 " + ago(lastAge) + "成功读取的数据");
-  if (!win) messages.push("Windows 进程不可用，无法确认计算阶段");
-  if (seen > 60) messages.push("win01 上次通信在 " + ago(seen) + "，无法仅凭心跳确定进程状态");
-  if (shown && !shown.api && available) messages.push("仅显示已保存的队列");
-  if (shown?.truncated) messages.push("仅显示最近 50 条已结束任务");
+  if (cached) messages.push(t("Mac mini 本次读取超时，保留 {age} 成功读取的数据", {age:ago(lastAge)}));
+  if (!win) messages.push(t("Windows 进程不可用，无法确认计算阶段"));
+  if (seen > 60) messages.push(t("win01 上次通信在 {age}，无法仅凭心跳确定进程状态", {age:ago(seen)}));
+  if (shown && !shown.api && available) messages.push(t("仅显示已保存的队列"));
+  if (shown?.truncated) messages.push(t("仅显示最近 50 条已结束任务"));
   $("#note").textContent = messages.join(" · ");
   render();
 }
+window.relocalizePanel = function () {
+  if (lastSnapshot !== null) receive(lastSnapshot);
+  else render();
+  if (dialog.open) details();
+  if (typeof window.relocalizeActions === "function") window.relocalizeActions();
+  if (typeof window.relocalizeBatch === "function") window.relocalizeBatch();
+};
+
 function refresh() {
   if (pending || document.hidden) return;
   pending = true;

@@ -54,9 +54,19 @@ class Attempt(Identity):
     attempt: str = Field(pattern="^[0-9a-f]{32}$")
 
 
+class BatchSummary(Strict):
+    id: str = Field(pattern="^[0-9a-f]{32}$")
+    label: str = ""
+    total: int = Field(ge=1)
+    counts: dict[str, int] = Field(default_factory=dict)
+    max_parallel: int = Field(ge=1, le=8)
+    cancelled: bool = False
+
+
 class Mini(Strict):
     api: bool
     jobs: list[Job] | None = None
+    batches: list[BatchSummary] | None = None
     seen: int | None = None
     truncated: bool = False
 

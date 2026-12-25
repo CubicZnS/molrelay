@@ -15,7 +15,7 @@ from .contracts import Id, Strict, Submission, digest
 from .deck import Quantum, deck
 from .planner import PlanError, interpret, lookup
 from .structure import from_xyz_text
-from .templates import catalog, preflight
+from .templates import catalog, preflight, qualified_recipe
 
 
 class Draft(Strict):
@@ -27,7 +27,7 @@ class Draft(Strict):
 
 
 class BatchDraft(Strict):
-    kind: Literal["sdf", "smiles"]
+    kind: Literal["sdf", "smiles", "cdxml", "mol"]
     text: str = Field(min_length=1, max_length=4_194_304)
     records: str | None = Field(default=None, max_length=200)
     conformers: int = Field(default=4, ge=1, le=24)
@@ -44,19 +44,24 @@ def batch_preview(draft: BatchDraft) -> dict:
         BATCH_JSON_LIMIT,
         batch_summary,
         build_batch,
-        from_conformers,
+        conformers_from_model,
         from_sdf_text,
     )
 
     if draft.options.keys() - (Quantum.model_fields.keys() - {"atoms", "version"}):
         raise PlanError("计算参数不受支持。")
     options = dict(draft.options)
+    structure = None
     if draft.kind == "sdf":
         candidates = from_sdf_text(draft.text, draft.records, draft.embed, options)
         label = draft.label or "SDF 批次"
     else:
-        candidates = from_conformers(draft.text.strip(), draft.conformers, 1729, options)
-        label = draft.label or "多构象批次"
+        from .drawing import drawing
+
+        text = draft.text.strip() if draft.kind == "smiles" else draft.text
+        structure = drawing(draft.kind, text)
+        candidates = conformers_from_model(structure, draft.conformers, 1729, options)
+        label = draft.label or ("CDXML 多构象批次" if draft.kind != "smiles" else "多构象批次")
     batch = build_batch(
         candidates,
         label=label,
@@ -84,6 +89,9 @@ def batch_preview(draft: BatchDraft) -> dict:
         "id": batch.id,
         "batch": body,
         "summary": {**batch_summary(batch), "preview": preview},
+        "structure": structure,
+        "deck": deck(batch.steps[0].job),
+        "template": qualified_recipe(batch.steps[0].job),
     }
 
 

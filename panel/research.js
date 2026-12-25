@@ -13,7 +13,7 @@ function displayModel(model,keepSelection=false) {
   molecule = model;
   if (!keepSelection) {
     selection = [];
-    $("#picked").textContent = "点选原子或键";
+    $("#picked").textContent = t("点选原子或键");
   }
   $("#inspector").hidden = !model;
   if (!model) return;
@@ -21,13 +21,20 @@ function displayModel(model,keepSelection=false) {
     ...model.atoms.filter(a=>a.stereo).map(a=>a.id + a.stereo),
     ...model.bonds.filter(b=>b.stereo).map(b=>b.a + "–" + b.b + " " + b.stereo)
   ];
-  $("#graphInfo").textContent = [model.formula, "电荷 " + model.charge, model.fragments + " 个片段",
-    model.origin, ...stereo, model.smiles, ...model.warnings].join(" · ");
+  const info = $("#graphInfo");
+  info.replaceChildren();
+  const bits = [formulaNode(model.formula), t("电荷") + " " + model.charge,
+    t("{n} 个片段", {n:model.fragments}), model.origin, ...stereo, model.smiles,
+    ...model.warnings.map(w => t(w))];
+  bits.forEach((bit,i) => {
+    if (i) info.append(document.createTextNode(" · "));
+    info.append(typeof bit === "string" ? document.createTextNode(bit) : bit);
+  });
   resetView();
 }
 
 function drawViews() {
-  if (!molecule || !$("#create").open) return;
+  if (!molecule || !($("#create").open || $("#batchEditor").open)) return;
   for (const canvas of [plane, space]) {
     const three = canvas === space;
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -99,13 +106,14 @@ function drawViews() {
   }
 }
 function pick(canvas,x,y) {
-  if (mode==="drawing" && previewID) invalidate(false);
+  if ($("#create").open && mode==="drawing" && previewID) invalidate(false);
   selection=hits.get(canvas)?.find(t=>t.distance(x,y)<7)?.ids || [];
   const [a,b]=selection.map(id=>molecule.atoms[id-1]);
   const name = a=>a.element+a.id;
-  $("#picked").textContent=!a?"点选原子或键":b?name(a)+"–"+name(b)+" · "+
+  $("#picked").textContent=!a?t("点选原子或键"):b?name(a)+"–"+name(b)+" · "+
     Math.hypot(...a.xyz.map((v,i)=>v-b.xyz[i])).toFixed(3)+" Å":name(a)+" "+a.stereo+
-    (a.parent?" · 补氢，母原子 "+a.parent:" · 源编号 "+a.source)+(a.map?" · 映射 "+a.map:"");
+    (a.parent?t(" · 补氢，母原子 {parent}", {parent:a.parent}):t(" · 源编号 {source}", {source:a.source}))+
+    (a.map?t(" · 映射 {map}", {map:a.map}):"");
   drawViews();
 }
 for (const canvas of [plane,space]) {
@@ -134,34 +142,38 @@ function showReview({review:r,attempt,structure}) {
   const root=$("#review");
   root.hidden=!r;
   if (!r) return;
-  root.replaceChildren(element("h3","分段结果 · "+r.template.name));
   const status={...science,incomplete:"未完成"};
-  root.append(element("p",[r.revision||"版本未打印",r.parser,r.template.version].join(" · ")),
-    element("p","尝试 "+(attempt||"未知")+" · 人工意见单独保存"),
-    element("p","本机科学检查 · "+status[r.status],r.status==="normal"?"":"error"),
-    element("p",structure?structure.formula+" · "+structure.smiles+" · "+structure.origin:"无本机源图记录"),
-    element("p",r.template.scope));
-  for (const issue of r.issues) root.append(element("p",issue,"error"));
+  root.replaceChildren(element("h3", t("分段结果 · {name}", {name:t(r.template.name)})));
+  root.append(element("p",[r.revision||t("版本未打印"),r.parser,r.template.version].join(" · ")),
+    element("p",t("尝试 {attempt} · 人工意见单独保存", {attempt:attempt||t("未知")})),
+    element("p",t("本机科学检查 · {status}", {status:t(status[r.status])}),r.status==="normal"?"":"error"));
+  const sourceLine=element("p");
+  if (structure) sourceLine.append(formulaNode(structure.formula),
+    document.createTextNode(" · "+structure.smiles+" · "+structure.origin));
+  else sourceLine.textContent=t("无本机源图记录");
+  root.append(sourceLine,element("p",t(r.template.scope)));
+  for (const issue of r.issues) root.append(element("p",translateDiagnostic(issue),"error"));
   r.sections.forEach((s,i)=>{
     const block=element("details"),list=element("dl");
     block.open=true;
-    block.append(element("summary","第 "+(i+1)+" 段 · "+s.step+" · "+s.termination),element("p",s.route),list);
-    const field=(k,v)=>list.append(element("dt",k),element("dd",v??"本段未打印"));
-    field("电荷 / 多重度",(s.charge??"未知")+" / "+(s.multiplicity??"未知"));
-    field("计算水平",[s.scf_method,s.basis].filter(Boolean).join(" / ")||null);
+    block.append(element("summary",t("第 {n} 段 · {step} · {termination}", {n:i+1,step:s.step,termination:s.termination})),
+      element("p",s.route),list);
+    const field=(k,v)=>list.append(element("dt",k),element("dd",v??t("本段未打印")));
+    field(t("电荷 / 多重度"),(s.charge??t("未知"))+" / "+(s.multiplicity??t("未知")));
+    field(t("计算水平"),[s.scf_method,s.basis].filter(Boolean).join(" / ")||null);
     field("SCF / Eh",s.scf_hartree);
-    if (/Opt|TS/.test(s.step)) field("优化收敛",s.optimization_completed?"已确认":"未确认");
+    if (/Opt|TS/.test(s.step)) field(t("优化收敛"),t(s.optimization_completed?"已确认":"未确认"));
     if (s.step.includes("Freq")||s.frequencies_cm_inverse.length) {
-      field("虚频数",s.imaginary_modes);
+      field(t("虚频数"),s.imaginary_modes);
       field("ZPE / Eh",s.zpe_hartree);field("H / Eh",s.enthalpy_hartree);field("G / Eh",s.gibbs_hartree);
-      field("温度 / K",s.temperature_K);field("压力 / atm",s.pressure_atm);
+      field(t("温度 / K"),s.temperature_K);field(t("压力 / atm"),s.pressure_atm);
     }
-    if (s.dipole_debye!=null) field("偶极矩 / D",s.dipole_debye);
-    if (s.polarizability_bohr3!=null) field("极化率 / a₀³",s.polarizability_bohr3);
+    if (s.dipole_debye!=null) field(t("偶极矩 / D"),s.dipole_debye);
+    if (s.polarizability_bohr3!=null) field(t("极化率 / a₀³"),s.polarizability_bohr3);
     for (const spin of ["alpha","beta"]) {
       const f=s[spin+"_frontier"];
       if (f) field(spin+" / Eh","HOMO "+f.homo_hartree+" · LUMO "+f.lumo_hartree+
-        (f.homo_orbital!=null?" · 轨道 "+f.homo_orbital+" / "+f.lumo_orbital:""));
+        (f.homo_orbital!=null?t(" · 轨道 {a} / {b}", {a:f.homo_orbital,b:f.lumo_orbital}):""));
     }
     const table=(title,rows)=>{
       if (!rows.length) return;
@@ -169,32 +181,39 @@ function showReview({review:r,attempt,structure}) {
       fold.append(element("summary",title),element("pre",rows.join("\n")));
       block.append(fold);
     };
-    table("原子序号 · 原子序数 · 坐标 / Å",s.geometry_atomic_number_angstrom.map((a,i)=>[i+1,...a].join("   ")));
-    for (const key of ["mulliken_e","npa_e"]) table(key+" · 原子序号 / e",s[key].map((v,i)=>(i+1)+"   "+v));
-    table("频率 / cm⁻¹ · IR / km mol⁻¹",s.frequencies_cm_inverse.map((v,j)=>v+"    "+(s.ir_km_mol.length===s.frequencies_cm_inverse.length?s.ir_km_mol[j]:"未配对")));
-    table("TD 态 · eV · nm · f",s.excitations.map(x=>[x.state,x.eV,x.nm,x.f].join("   ")));
+    table(t("原子序号 · 原子序数 · 坐标 / Å"),s.geometry_atomic_number_angstrom.map((a,i)=>[i+1,...a].join("   ")));
+    for (const key of ["mulliken_e","npa_e"]) table(key+t(" · 原子序号 / e"),s[key].map((v,i)=>(i+1)+"   "+v));
+    table(t("频率 / cm⁻¹ · IR / km mol⁻¹"),s.frequencies_cm_inverse.map((v,j)=>v+"    "+(s.ir_km_mol.length===s.frequencies_cm_inverse.length?s.ir_km_mol[j]:t("未配对"))));
+    table(t("TD 态 · eV · nm · f"),s.excitations.map(x=>[x.state,x.eV,x.nm,x.f].join("   ")));
     root.append(block);
   });
   if (r.electronic) {
     const e=r.electronic;
-    root.append(element("h3","电子结构文件"));
+    root.append(element("h3",t("电子结构文件")));
     for (const f of e.files||[]) {
-      const measure=f.role==="density"
-        ? "积分 "+Number(f.integral_electrons).toFixed(3)+" e / "+f.expected_electrons+" e"
-        : "∫|φ|² dV = "+Number(f.integral_squared).toFixed(4)+" · 轨道 "+(f.orbital_number??"?");
-      root.append(element("p",f.name+" · "+f.kind+" · "+(f.grid||[]).join("×")+" · "+measure+" · "+
-        (f.ok?"校验通过":"需复核")+" · "+f.value_unit,f.ok?"":"error"));
+      const p=element("p");
+      p.append(document.createTextNode(f.name+" · "+f.kind+" · "+(f.grid||[]).join("×")+" · "));
+      if (f.role==="density") {
+        p.append(mathNode("\\int \\rho\\,dV = "+Number(f.integral_electrons).toFixed(3)+"\\,\\mathrm{e}"));
+        p.append(document.createTextNode(" / "+f.expected_electrons+" e"));
+      } else {
+        p.append(mathNode("\\int |\\varphi|^2\\,dV = "+Number(f.integral_squared).toFixed(4)));
+        p.append(document.createTextNode(t(" · 轨道 {n}", {n:f.orbital_number??"?"})));
+      }
+      p.append(document.createTextNode(" · "+t(f.ok?"校验通过":"需复核")+" · "+(f.value_unit??"")));
+      if (!f.ok) p.className="error";
+      root.append(p);
     }
-    for (const issue of e.issues||[]) root.append(element("p",issue,"error"));
-    root.append(element("p","cube 为 Gaussian cubegen 原生文本文件，只回传文件与积分检查，不渲染等值面。"));
+    for (const issue of e.issues||[]) root.append(element("p",translateDiagnostic(issue),"error"));
+    root.append(element("p",t("cube 为 Gaussian cubegen 原生文本文件，只回传文件与积分检查，不渲染等值面。")));
   }
-  const note=element("textarea"), save=element("button","追加复核意见");
-  note.setAttribute("aria-label","人工复核意见");
-  note.placeholder="人工复核意见 · 保存在本次下载目录，不更改原判定";
+  const note=element("textarea"), save=element("button",t("追加复核意见"));
+  note.setAttribute("aria-label",t("人工复核意见"));
+  note.placeholder=t("人工复核意见 · 保存在本次下载目录，不更改原判定");
   note.maxLength=1000;
   save.id="saveNote";
   save.onclick=()=>{if (note.value.trim()) send("note",{id:selected,note:note.value.trim()});};
   root.append(note,save);
-  root.append(element("p","数据来自 job.log。完整记录与带单位的 CSV、结构和图谱见 analysis 文件夹。"));
+  root.append(element("p",t("数据来自 job.log。完整记录与带单位的 CSV、结构和图谱见 analysis 文件夹。")));
   root.scrollIntoView({block:"start"});
 }

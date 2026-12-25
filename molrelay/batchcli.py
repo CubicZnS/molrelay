@@ -99,12 +99,19 @@ def from_conformers(
     smiles: str, count: int, seed: int, options: dict
 ) -> list[tuple[str, Quantum]]:
     """Embed several ETKDGv3 candidate geometries; no MMFF or energy ranking."""
+    base = drawing("smiles", smiles)
+    return conformers_from_model(base, count, seed, options)
+
+
+def conformers_from_model(
+    base: dict, count: int, seed: int, options: dict
+) -> list[tuple[str, Quantum]]:
+    """Embed candidate conformers from one validated structure-v1 model."""
     from rdkit import Chem, rdBase
     from rdkit.Chem import rdDistGeom
 
     if not 1 <= count <= MAX_CONFORMERS:
         raise ValueError(f"Choose 1-{MAX_CONFORMERS} candidate conformers")
-    base = drawing("smiles", smiles)
     if options.get("charge", base["charge"]) != base["charge"]:
         raise PlanError("设置电荷与源图形式电荷不一致。")
     options = {**options, "charge": base["charge"]}

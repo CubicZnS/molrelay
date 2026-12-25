@@ -12,9 +12,9 @@ $("#final_basis").replaceChildren(...Array.from($("#basis").options,o=>o.cloneNo
 const defaults = Object.fromEntries(fields.map(f=>[f.id, f.type==="checkbox"? false : f.value]));
 defaults.final_basis = "Def2TZVP";
 let mode, previewID, operation, parsed, ref, templates=[];
-function templateInfo(t=templates.find(t=>t.id===$("#task").value)) {
-  $("#template").textContent = !t || $("#settings").hidden ? "" :
-    [t.version, t.level, "1 个任务", t.steps.join(" → "), t.scope].join(" · ");
+function templateInfo(tmpl=templates.find(item=>item.id===$("#task").value)) {
+  $("#template").textContent = !tmpl || $("#settings").hidden ? "" :
+    [tmpl.version, t(tmpl.level), t("1 个任务"), tmpl.steps.join(" → "), t(tmpl.scope)].join(" · ");
 }
 const sources = {};
 function applyOptions(values) {
@@ -53,20 +53,20 @@ function invalidate(inputChanged, discard=inputChanged) {
   $("#deck").hidden = true;
   if (inputChanged) {
     parsed = false;
-    $("#identity").textContent = modes[mode][1];
+    $("#identity").textContent = t(modes[mode][1]);
     if (mode==="text") applyOptions(defaults);
   }
   $("#settings").hidden = mode==="text" && !parsed;
   $("#final_basis").parentElement.hidden = $("#task").value !== "refine";
   templateInfo();
-  proceed.textContent = "生成预览";
-  hint(mode==="text" && !parsed ? "未指定的参数会在预览中显示默认值。" : "修改后请重新预览。");
+  proceed.textContent = t("生成预览");
+  hint(t(mode==="text" && !parsed ? "未指定的参数会在预览中显示默认值。" : "修改后请重新预览。"));
 }
 function choose(next) {
   if (mode) sources[mode] = source.value;
   mode = next;
   source.value = sources[mode] || "";
-  source.placeholder = modes[mode][0];
+  source.placeholder = t(modes[mode][0]);
   source.maxLength = mode==="xyz" ? 65536 : 500;
   $("#import").hidden = mode!=="xyz";
   for (const b of document.querySelectorAll(".modes button")) b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
@@ -87,7 +87,7 @@ function send(action, payload={}) {
   }
   operation = action;
   busy(true);
-  hint({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",import:"请选择 XYZ 文件…"}[action]);
+  hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",import:"请选择 XYZ 文件…"}[action]));
   window.webkit.messageHandlers.operator.postMessage({action,...payload});
 }
 function operatorResult(reply) {
@@ -99,16 +99,16 @@ function operatorResult(reply) {
   busy(false);
   if (action==="catalog" && reply.templates) {
     templates=reply.templates;
-    $("#task").replaceChildren(...templates.map(t=>new Option(t.name,t.id)));
+    $("#task").replaceChildren(...templates.map(tmpl=>new Option(t(tmpl.name),tmpl.id)));
     defaults.task="optfreq";
     applyOptions(defaults);
     if (molecule) $("#charge").value=molecule.charge;
     templateInfo();
-    hint("选择来源后核对结构和计算条件。");
+    hint(t("选择来源后核对结构和计算条件。"));
   } else if (reply.error) {
-    hint(reply.error, true);
+    hint(translateDiagnostic(reply.error), true);
   } else if (reply.cancelled) {
-    hint("操作已取消。");
+    hint(t("操作已取消。"));
   } else if (reply.ref && reply.structure) {
     ref=reply.ref;
     displayModel(reply.structure);
@@ -116,50 +116,52 @@ function operatorResult(reply) {
     $("#original").checked=reply.structure.origin==="MOL 3D";
     $("#charge").value=reply.structure.charge;
     $("#identity").textContent=reply.structure.format+" · "+reply.structure.source_sha256.slice(0,12);
-    hint("请核对电荷和多重度，确认三维结构后生成预览。");
+    hint(t("请核对电荷和多重度，确认三维结构后生成预览。"));
   } else if (action==="import") {
     source.value = reply.xyz;
     invalidate(true);
   } else if (action==="preview") {
     if (mode==="drawing" && ref!==reply.structure?.conformer) {
       invalidate(true);
-      hint("三维构象已更改，请重新导入。",true);
+      hint(t("三维构象已更改，请重新导入。"),true);
       operation=null;
       return;
     }
     displayModel(reply.structure,mode==="drawing");
     parsed = true;
     previewID = reply.id;
-    $("#identity").textContent = "本机解析 · " + reply.identity;
+    $("#identity").textContent = t("本机解析 · {identity}", {identity:reply.identity});
     $("#settings").hidden = false;
     applyOptions(reply.options);
     templateInfo(reply.template);
     $("#verified").parentElement.hidden=false;
     $("#deck").hidden = false;
     $("#deck").open = true;
-    $("#deck summary").textContent = "Gaussian 输入预览 · " + reply.atoms + " 个原子";
+    $("#deck summary").textContent = t("Gaussian 输入预览 · {n} 个原子", {n:reply.atoms});
     $("#deck pre").textContent = reply.deck;
-    proceed.textContent = "确认提交";
+    proceed.textContent = t("确认提交");
     $("#verified").scrollIntoView({block:"center"});
     const task = reply.options.task;
-    if (task.startsWith("irc") || task==="ts") hint("请确认已提供合适的过渡态结构和自旋。");
-    else if (task==="freq" && mode!=="xyz") hint("当前初始构型未经优化。判断极小点建议选择“优化 + 频率”。");
-    else hint("核对结构、电荷和自旋后提交。");
+    if (task.startsWith("irc") || task==="ts") hint(t("请确认已提供合适的过渡态结构和自旋。"));
+    else if (task==="freq" && mode!=="xyz") hint(t("当前初始构型未经优化。判断极小点建议选择“优化 + 频率”。"));
+    else hint(t("核对结构、电荷和自旋后提交。"));
   } else if (action==="submit") {
     previewID=null;
     editor.close();
     $("#receipt").hidden = false;
-    $("#receipt").textContent = "Mac mini 已接收 · " + reply.id;
+    $("#receipt").textContent = t("Mac mini 已接收 · {id}", {id:reply.id});
+    $("#receipt").dataset.receiptKind = "job";
+    $("#receipt").dataset.receiptId = reply.id;
     filter = 0;
     $("input[type=search]").value = "";
     refresh();
   } else if (action==="note") {
     const input=$("#review textarea");
-    input.before(element("p","已追加 · "+input.value.trim()));
+    input.before(element("p",t("已追加 · {note}", {note:input.value.trim()})));
     input.value="";
-    hint("复核意见已单独保存，原判定未修改。");
+    hint(t("复核意见已单独保存，原判定未修改。"));
   } else if (action==="download") {
-    hint("已校验并保存，已在访达中显示。");
+    hint(t("已校验并保存，已在访达中显示。"));
     showReview(reply);
   }
   operation = null;
@@ -169,6 +171,7 @@ $("#new").onclick = () => {
   for (const key of Object.keys(sources)) delete sources[key];
   mode = null;
   $("#deck").open = false;
+  $("#createViews").append($("#inspector"));
   applyOptions(defaults);
   choose("drawing");
   editor.showModal();
@@ -185,17 +188,17 @@ $("#dismiss").onclick = () => editor.close();
 for (const modal of [editor,dialog]) modal.oncancel = event => { if (operation) event.preventDefault(); };
 proceed.onclick = () => {
   if (previewID) {
-    if (!$("#verified").checked) return hint("请先核对输入并勾选确认。",true);
+    if (!$("#verified").checked) return hint(t("请先核对输入并勾选确认。"),true);
     return send("submit",{id:previewID});
   }
   if (!templates.length) return send("catalog");
   if (mode==="drawing") {
-    if (!ref) return hint("请先导入单个分子。",true);
+    if (!ref) return hint(t("请先导入单个分子。"),true);
     const options=readOptions();
     if (options) send("preview",{mode,ref,options,selection});
     return;
   }
-  if (!source.value.trim()) return hint("请先输入分子或计算需求。",true);
+  if (!source.value.trim()) return hint(t("请先输入分子或计算需求。"),true);
   const options = readOptions();
   if (options) send("preview",{mode,text:source.value.trim(), options:mode==="text" && !parsed ? null : options});
 };
@@ -209,6 +212,12 @@ function pasteSelection() {
   return true;
 }
 function beginDrop() {
+  if ($("#batchEditor").open) {
+    operation = "batchDrop";
+    batchSetBusy(true);
+    batchHint(t("正在本机检查分子…"));
+    return;
+  }
   if (!editor.open) mode=null;
   if (dialog.open) dialog.close();
   if (!editor.open) {
@@ -218,6 +227,16 @@ function beginDrop() {
   choose("drawing");
   operation="drop";
   busy(true);
-  hint("正在本机检查分子…");
+  hint(t("正在本机检查分子…"));
 }
 $("#download button").onclick = () => send("download",{id:selected});
+
+window.relocalizeActions = function () {
+  const receipt = $("#receipt");
+  if (receipt.dataset.receiptId) {
+    receipt.textContent = receipt.dataset.receiptKind === "batch"
+      ? t("Mac mini 已接收批次 · {id}", {id:receipt.dataset.receiptId})
+      : t("Mac mini 已接收 · {id}", {id:receipt.dataset.receiptId});
+  }
+  templateInfo();
+};

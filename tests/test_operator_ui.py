@@ -179,3 +179,31 @@ class OperatorTest(unittest.TestCase):
                     options={"command": "shell"},
                 )
             )
+
+    def test_batch_preview_from_cdxml_makes_conformers(self):
+        text = Path("examples/chemdraw/ethanol.cdxml").read_text(encoding="utf-8")
+        reply = batch_preview(
+            BatchDraft(kind="cdxml", text=text, conformers=2, options={"task": "sp"})
+        )
+        self.assertEqual(reply["structure"]["format"], "CDXML")
+        self.assertEqual(reply["structure"]["formula"], "C2H6O")
+        self.assertEqual(reply["summary"]["steps"], 2)
+        self.assertEqual(reply["summary"]["dependencies"], 0)
+        self.assertTrue(reply["deck"].startswith("%chk=job.chk"))
+        self.assertEqual(reply["template"]["steps"], ["SP"])
+        batch = Batch.model_validate_json(reply["batch"])
+        self.assertEqual([step.key for step in batch.steps], ["c001", "c002"])
+        self.assertEqual(
+            [[atom[0] for atom in step.job.atoms] for step in batch.steps],
+            [["C"] * 2 + ["O"] + ["H"] * 6] * 2,
+        )
+        self.assertNotEqual(batch.steps[0].job.atoms, batch.steps[1].job.atoms)
+        again = batch_preview(
+            BatchDraft(kind="cdxml", text=text, conformers=2, options={"task": "sp"})
+        )
+        self.assertEqual(
+            Batch.model_validate_json(again["batch"]).steps[0].job.atoms,
+            batch.steps[0].job.atoms,
+        )
+        with self.assertRaises(PlanError):
+            batch_preview(BatchDraft(kind="cdxml", text="<CDXML/>", conformers=1))

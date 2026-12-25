@@ -36,6 +36,12 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 
 **Panel 2.0** is a complete visual rewrite: a warm-paper, editorial run ledger with a large serif masthead, three device instruments, a single keyboard-searchable ledger and a rebuilt dialog system. It keeps the same local-only preview, structure viewer, batch preview, Operator authorization, download and review behaviour.
 
+**Panel 2.0 build 13** adds a 中文 / EN switch in the masthead (saved in the app's UserDefaults and applied to WebKit plus native prompts) and bundles KaTeX 0.19.1 locally to typeset chemical formulas, charge superscripts and the density/orbital integral checks. The local CSP allows the bundled stylesheet/fonts only; no network or new endpoint is added. See [Deployment](docs/Deployment.md#本机运行面板).
+
+**Panel 2.0 build 14** rebuilds 新建研究批次 with the same two-column tabs, structure viewer, settings, deck and confirmation flow as 新建计算任务. ChemDraw CDXML/MOL (file chooser, paste or drop) joins SMILES and multi-record SDF; SMILES/CDXML conformer batches use the shared ETKDGv3 builder. Ticking the confirmation checkbox no longer invalidates the preview.
+
+**Panel 2.0 build 15** collapses a batch's ledger steps into one expandable bar showing its label, total steps, per-state counts and parallel limit; expanding restores the step rows with their step keys. Batch metadata in the snapshot is read from the local read-only queue; no controller route is added. Build 17 reverts the brief dark-submenu styling and also puts all non-batch single tasks into one identical 单批次任务 (Single-batch tasks) collapsible bar. Build 18 adds a rename control to every ledger group: the name is a local display alias saved in UserDefaults, and leaving it blank restores the default. The batch dialog's label field is now 项目名字.
+
 ![MolRelay panel 2.0](docs/panel-2.0.webp)
 
 ```sh

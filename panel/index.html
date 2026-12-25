@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
-<title>MolRelay · 运行台</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'">
+<title data-i18n="MolRelay · 运行台">MolRelay · 运行台</title>
 <link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 </head>
 <body>
 <header class="masthead">
@@ -13,42 +14,45 @@
     <span class="seal" aria-hidden="true">Mr</span>
     <div>
       <p class="eyebrow">PRIVATE MOLECULAR COMPUTING · RUN LEDGER</p>
-      <h1>MolRelay<span>运行台</span></h1>
+      <h1>MolRelay<span data-i18n="运行台">运行台</span></h1>
     </div>
   </div>
   <div class="mast-actions">
-    <p class="clock"><span aria-hidden="true"></span><time id="updated">正在连接</time></p>
-    <button id="refresh" class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3v6h-6M3 21v-6h6M3.6 9a9 9 0 0 1 17-1L21 9M3 15l.4 1a9 9 0 0 0 17-1"/></svg>刷新</button>
+    <p class="clock"><span aria-hidden="true"></span><time id="updated" data-i18n="正在连接">正在连接</time></p>
+    <div class="mast-buttons">
+      <button id="language" class="quiet" type="button">EN</button>
+      <button id="refresh" class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3v6h-6M3 21v-6h6M3.6 9a9 9 0 0 1 17-1L21 9M3 15l.4 1a9 9 0 0 0 17-1"/></svg><span data-i18n="刷新">刷新</span></button>
+    </div>
   </div>
 </header>
 <main>
-  <section id="devices" class="devices" aria-label="设备状态">
+  <section id="devices" class="devices" aria-label="设备状态" data-i18n-aria="设备状态">
     <article class="device local">
       <span class="index">01</span>
       <div class="device-copy">
-        <p class="eyebrow">THIS MACHINE · 提交端</p>
+        <p class="eyebrow" data-i18n="THIS MACHINE · 提交端">THIS MACHINE · 提交端</p>
         <h2>MacBook Pro</h2>
-        <p>预览 · 授权 · 复核</p>
+        <p data-i18n="预览 · 授权 · 复核">预览 · 授权 · 复核</p>
       </div>
-      <small class="online">本机</small>
+      <small class="online" data-i18n="本机">本机</small>
     </article>
     <article class="device">
       <span class="index">02</span>
       <div class="device-copy">
         <p class="eyebrow">QUEUE · TAILSCALE HTTPS</p>
         <h2>Mac mini</h2>
-        <p id="queue">正在读取队列</p>
+        <p id="queue" data-i18n="正在读取队列">正在读取队列</p>
       </div>
-      <small class="warn">连接中</small>
+      <small class="warn" data-i18n="连接中">连接中</small>
     </article>
     <article class="device">
       <span class="index">03</span>
       <div class="device-copy">
         <p class="eyebrow">GAUSSIAN 16W · WIN01</p>
         <h2>Windows</h2>
-        <p id="worker">正在检查进程</p>
+        <p id="worker" data-i18n="正在检查进程">正在检查进程</p>
       </div>
-      <small class="warn">连接中</small>
+      <small class="warn" data-i18n="连接中">连接中</small>
     </article>
   </section>
 
@@ -56,21 +60,21 @@
     <div class="section-title">
       <div>
         <p class="eyebrow">Ledger · latest 50</p>
-        <h2>计算记录</h2>
+        <h2 data-i18n="计算记录">计算记录</h2>
       </div>
       <div class="toolbar">
         <label class="search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
-          <input type="search" placeholder="搜索分子、任务或节点" aria-label="搜索任务或节点">
+          <input type="search" placeholder="搜索分子、任务或节点" data-i18n-placeholder="搜索分子、任务或节点" aria-label="搜索任务或节点" data-i18n-aria="搜索任务或节点">
         </label>
-        <button id="newBatch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7M19 14v6M16 17h6"/></svg>新建研究批次</button>
-        <button class="primary" id="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>新建计算任务</button>
+        <button id="newBatch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7M19 14v6M16 17h6"/></svg><span data-i18n="新建研究批次">新建研究批次</span></button>
+        <button class="primary" id="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg><span data-i18n="新建计算任务">新建计算任务</span></button>
       </div>
     </div>
     <p id="receipt" role="status" hidden></p>
-    <section class="board" aria-label="任务队列">
-      <nav aria-label="筛选任务"></nav>
-      <div class="columns" aria-hidden="true"><span>任务 / ID</span><span>状态</span><span>节点</span><span>提交</span><span>更新</span><span></span></div>
+    <section class="board" aria-label="任务队列" data-i18n-aria="任务队列">
+      <nav aria-label="筛选任务" data-i18n-aria="筛选任务"></nav>
+      <div class="columns" aria-hidden="true"><span data-i18n="任务 / ID">任务 / ID</span><span data-i18n="状态">状态</span><span data-i18n="节点">节点</span><span data-i18n="提交">提交</span><span data-i18n="更新">更新</span><span></span></div>
       <div id="rows"></div>
     </section>
     <p id="note"></p>
@@ -81,10 +85,10 @@
 </main>
 
 <dialog aria-labelledby="title">
-  <button id="close" class="dialog-close" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <button id="close" class="dialog-close" aria-label="关闭" data-i18n-aria="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   <header class="dialog-header">
     <p class="eyebrow">Calculation record</p>
-    <h2 id="title">任务详情</h2>
+    <h2 id="title" data-i18n="任务详情">任务详情</h2>
   </header>
   <div class="detail-body">
     <div id="detail"></div>
@@ -92,136 +96,165 @@
   </div>
   <footer id="download" hidden>
     <div class="download-copy">
-      <p role="status">校验文件后保存到所选文件夹</p>
-      <span>原始日志 · 检查点 · 分段分析</span>
+      <p role="status" data-i18n="校验文件后保存到所选文件夹">校验文件后保存到所选文件夹</p>
+      <span data-i18n="原始日志 · 检查点 · 分段分析">原始日志 · 检查点 · 分段分析</span>
     </div>
-    <button class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>下载结果</button>
+    <button class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-i18n="下载结果">下载结果</span></button>
   </footer>
 </dialog>
 
 <dialog id="create" aria-labelledby="newTitle">
-  <button id="dismiss" class="dialog-close" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <button id="dismiss" class="dialog-close" aria-label="关闭" data-i18n-aria="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   <header class="dialog-header">
     <p class="eyebrow">New calculation · one reviewed molecule</p>
-    <h2 id="newTitle">新建计算任务</h2>
+    <h2 id="newTitle" data-i18n="新建计算任务">新建计算任务</h2>
   </header>
   <fieldset>
-    <div class="modes" aria-label="输入方式">
-      <button data-mode="drawing">ChemDraw</button><button data-mode="text">自然语言</button><button data-mode="cas">CAS</button>
-      <button data-mode="smiles">SMILES</button><button data-mode="xyz">XYZ 文件</button>
+    <div class="modes" aria-label="输入方式" data-i18n-aria="输入方式">
+      <button data-mode="drawing">ChemDraw</button><button data-mode="text" data-i18n="自然语言">自然语言</button><button data-mode="cas">CAS</button>
+      <button data-mode="smiles">SMILES</button><button data-mode="xyz" data-i18n="XYZ 文件">XYZ 文件</button>
     </div>
     <div class="compose-grid">
       <div class="compose-copy">
         <div id="reader" hidden>
           <div id="dropzone">
-            <span>拖入单个 MOL 或 CDXML</span>
-            <div class="drop-actions"><button id="pick">选择文件…</button><button id="paste">粘贴结构 ⌘V</button></div>
+            <span data-i18n="拖入单个 MOL 或 CDXML">拖入单个 MOL 或 CDXML</span>
+            <div class="drop-actions"><button id="pick" data-i18n="选择文件…">选择文件…</button><button id="paste" data-i18n="粘贴结构 ⌘V">粘贴结构 ⌘V</button></div>
           </div>
-          <label class="check" hidden><input id="original" type="checkbox">使用源文件 3D 坐标</label>
+          <label class="check" hidden><input id="original" type="checkbox"><span data-i18n="使用源文件 3D 坐标">使用源文件 3D 坐标</span></label>
         </div>
-        <button id="import" hidden>选择 XYZ 文件…</button>
-        <textarea id="source" rows="2" autofocus aria-label="分子或计算需求" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
+        <button id="import" hidden data-i18n="选择 XYZ 文件…">选择 XYZ 文件…</button>
+        <textarea id="source" rows="2" autofocus aria-label="分子或计算需求" data-i18n-aria="分子或计算需求" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
         <p id="identity"></p>
-        <div id="inspector" hidden>
+        <div id="createViews"><div id="inspector" hidden>
           <div class="views">
-            <figure><figcaption>二维结构</figcaption><canvas aria-label="二维结构" id="plane"></canvas></figure>
-            <figure><figcaption>三维构象 · 拖动旋转 · 滚轮缩放</figcaption><canvas aria-label="三维构象" id="space"></canvas></figure>
+            <figure><figcaption data-i18n="二维结构">二维结构</figcaption><canvas aria-label="二维结构" data-i18n-aria="二维结构" id="plane"></canvas></figure>
+            <figure><figcaption data-i18n="三维构象 · 拖动旋转 · 滚轮缩放">三维构象 · 拖动旋转 · 滚轮缩放</figcaption><canvas aria-label="三维构象" data-i18n-aria="三维构象" id="space"></canvas></figure>
           </div>
           <div class="switches">
-            <label class="check"><input type="checkbox" id="hydrogen" checked>显示氢</label>
-            <label class="check"><input type="checkbox" id="numbers">原子序号</label>
-            <button id="resetView">复位</button><span id="picked">点选原子或键</span>
+            <label class="check"><input type="checkbox" id="hydrogen" checked><span data-i18n="显示氢">显示氢</span></label>
+            <label class="check"><input type="checkbox" id="numbers"><span data-i18n="原子序号">原子序号</span></label>
+            <button id="resetView" data-i18n="复位">复位</button><span id="picked" data-i18n="点选原子或键">点选原子或键</span>
           </div>
           <p id="graphInfo"></p>
-        </div>
+        </div></div>
       </div>
       <div class="compose-side">
         <div id="settings" hidden>
-          <h3>计算参数</h3>
+          <h3 data-i18n="计算参数">计算参数</h3>
           <div class="fields">
-            <label>任务类型<select id="task"></select></label>
-            <label>方法<select id="method"><option>B3LYP</option><option>HF</option><option>PBE1PBE</option><option>M062X</option><option>wB97XD</option></select></label>
-            <label>基组<select id="basis"><option>6-31G(d)</option><option>6-31+G(d,p)</option><option>STO-3G</option><option>Def2SVP</option><option>Def2TZVP</option><option>cc-pVDZ</option></select></label>
-            <label hidden>精修单点基组<select id="final_basis"></select></label>
-            <label>溶剂<select id="solvent"><option value="">气相</option><option value="Water">水</option><option value="Ethanol">乙醇</option><option value="Acetonitrile">乙腈</option><option value="Toluene">甲苯</option><option value="Dichloromethane">二氯甲烷</option></select></label>
-            <label>电荷<input type="number" id="charge" min="-8" max="8" value="0" required></label>
-            <label>自旋多重度<input type="number" id="multiplicity" min="1" max="9" value="1" required></label>
-            <label>核数<input type="number" id="cores" min="1" max="16" value="2" required></label>
-            <label>内存 GB<input type="number" id="memory_gb" min="1" max="24" value="2" required></label>
-            <label>电子结构文件<select id="cubes">
-              <option value="none">不生成</option>
-              <option value="density">电子密度 cube</option>
+            <label><span data-i18n="任务类型">任务类型</span><select id="task"></select></label>
+            <label><span data-i18n="方法">方法</span><select id="method"><option>B3LYP</option><option>HF</option><option>PBE1PBE</option><option>M062X</option><option>wB97XD</option></select></label>
+            <label><span data-i18n="基组">基组</span><select id="basis"><option>6-31G(d)</option><option>6-31+G(d,p)</option><option>STO-3G</option><option>Def2SVP</option><option>Def2TZVP</option><option>cc-pVDZ</option></select></label>
+            <label hidden><span data-i18n="精修单点基组">精修单点基组</span><select id="final_basis"></select></label>
+            <label><span data-i18n="溶剂">溶剂</span><select id="solvent"><option value="" data-i18n="气相"><span data-i18n="气相">气相</span></option><option value="Water" data-i18n="水"><span data-i18n="水">水</span></option><option value="Ethanol" data-i18n="乙醇"><span data-i18n="乙醇">乙醇</span></option><option value="Acetonitrile" data-i18n="乙腈"><span data-i18n="乙腈">乙腈</span></option><option value="Toluene" data-i18n="甲苯"><span data-i18n="甲苯">甲苯</span></option><option value="Dichloromethane" data-i18n="二氯甲烷"><span data-i18n="二氯甲烷">二氯甲烷</span></option></select></label>
+            <label><span data-i18n="电荷">电荷</span><input type="number" id="charge" min="-8" max="8" value="0" required></label>
+            <label><span data-i18n="自旋多重度">自旋多重度</span><input type="number" id="multiplicity" min="1" max="9" value="1" required></label>
+            <label><span data-i18n="核数">核数</span><input type="number" id="cores" min="1" max="16" value="2" required></label>
+            <label><span data-i18n="内存 GB">内存 GB</span><input type="number" id="memory_gb" min="1" max="24" value="2" required></label>
+            <label><span data-i18n="电子结构文件">电子结构文件</span><select id="cubes">
+              <option value="none" data-i18n="不生成"><span data-i18n="不生成">不生成</span></option>
+              <option value="density" data-i18n="电子密度 cube"><span data-i18n="电子密度 cube">电子密度 cube</span></option>
               <option value="frontier">HOMO / LUMO cube</option>
-              <option value="density+frontier">电子密度 + HOMO / LUMO cube</option>
+              <option value="density+frontier" data-i18n="电子密度 + HOMO / LUMO cube"><span data-i18n="电子密度 + HOMO / LUMO cube">电子密度 + HOMO / LUMO cube</span></option>
             </select></label>
           </div>
-          <label class="check"><input id="npa" type="checkbox">NPA 布居分析</label>
+          <label class="check"><input id="npa" type="checkbox"><span data-i18n="NPA 布居分析">NPA 布居分析</span></label>
         </div>
         <p id="template"></p>
         <details id="deck" hidden><summary></summary><pre></pre></details>
-        <label class="check verified-row" hidden><input type="checkbox" id="verified">我已核对构象、立体化学、电荷、多重度和输入文件</label>
+        <label class="check verified-row" hidden><input type="checkbox" id="verified"><span data-i18n="我已核对构象、立体化学、电荷、多重度和输入文件">我已核对构象、立体化学、电荷、多重度和输入文件</span></label>
         <p id="hint" role="status"></p>
       </div>
     </div>
   </fieldset>
-  <footer class="dialog-actions"><span class="eyebrow">Preview first. Nothing queues until you confirm.</span><button class="primary" id="proceed">生成预览</button></footer>
+  <footer class="dialog-actions"><span class="eyebrow">Preview first. Nothing queues until you confirm.</span><button class="primary" id="proceed" data-i18n="生成预览">生成预览</button></footer>
 </dialog>
 
 <dialog id="batchEditor" aria-labelledby="batchTitle">
-  <button id="batchClose" class="dialog-close" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <button id="batchClose" class="dialog-close" aria-label="关闭" data-i18n-aria="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   <header class="dialog-header">
     <p class="eyebrow">Research batch · batch-v1</p>
-    <h2 id="batchTitle">新建研究批次</h2>
+    <h2 id="batchTitle" data-i18n="新建研究批次">新建研究批次</h2>
   </header>
   <fieldset>
-    <div class="batch-grid">
-      <div class="batch-source">
-        <div class="fields">
-          <label>来源<select id="batchKind"><option value="smiles">SMILES 多构象</option><option value="sdf">多记录 SDF</option></select></label>
-          <label>标签<input id="batchLabel" maxlength="120" placeholder="批次名称"></label>
+    <div class="modes" id="batchModes" aria-label="批次来源" data-i18n-aria="批次来源">
+      <button type="button" data-bmode="cdxml">ChemDraw</button><button type="button" data-bmode="smiles">SMILES</button><button type="button" data-bmode="sdf">SDF</button>
+    </div>
+    <div class="compose-grid">
+      <div class="compose-copy">
+        <div id="batchReader" hidden>
+          <div id="batchDropzone">
+            <span data-i18n="拖入单个 CDXML 或 MOL">拖入单个 CDXML 或 MOL</span>
+            <div class="drop-actions"><button type="button" id="batchPick" data-i18n="选择文件…">选择文件…</button><button type="button" id="batchPaste" data-i18n="粘贴结构 ⌘V">粘贴结构 ⌘V</button></div>
+          </div>
         </div>
-        <textarea id="batchText" rows="4" aria-label="SMILES 或 SDF 内容" placeholder="SMILES，例如 CCO；将生成多个初始候选构象。" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
-        <input type="file" id="batchFile" accept=".sdf" aria-label="选择 SDF 文件">
+        <textarea id="batchText" rows="3" aria-label="SMILES 或 SDF 内容" data-i18n-aria="SMILES 或 SDF 内容" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
+        <input type="file" id="batchFile" accept=".sdf" aria-label="选择 SDF 文件" data-i18n-aria="选择 SDF 文件">
+        <p id="batchIdentity"></p>
+        <div id="batchViews"></div>
         <div class="fields">
-          <label>记录选择<input id="batchRecords" maxlength="200" placeholder="默认全部；例 1,3-5"></label>
-          <label>构象数<input id="batchConformers" type="number" min="1" max="24" value="4" required></label>
-          <label>并行上限<input id="batchParallel" type="number" min="1" max="8" value="1" required></label>
+          <label><span data-i18n="项目名字">项目名字</span><input id="batchLabel" maxlength="120" placeholder="可留空" data-i18n-placeholder="可留空"></label>
+          <label id="batchConformersField"><span data-i18n="构象数">构象数</span><input id="batchConformers" type="number" min="1" max="24" value="4" required></label>
+          <label><span data-i18n="并行上限">并行上限</span><input id="batchParallel" type="number" min="1" max="8" value="1" required></label>
+          <label id="batchRecordsField"><span data-i18n="记录选择">记录选择</span><input id="batchRecords" maxlength="200" placeholder="默认全部；例 1,3-5" data-i18n-placeholder="默认全部；例 1,3-5"></label>
         </div>
-        <label class="check"><input id="batchEmbed" type="checkbox">SDF 二维记录：重新生成候选构象（--embed）</label>
+        <label class="check" id="batchEmbedField"><input id="batchEmbed" type="checkbox"><span data-i18n="SDF 二维记录：重新生成候选构象（--embed）">SDF 二维记录：重新生成候选构象（--embed）</span></label>
       </div>
-      <div class="batch-side">
-        <h3>统一计算参数</h3>
-        <div class="fields">
-          <label>任务类型<select id="batchTask"><option value="optfreq">优化 + 频率</option><option value="opt">结构优化</option><option value="freq">频率</option><option value="sp">单点能</option><option value="td">TD 激发态</option></select></label>
-          <label>方法<select id="batchMethod"><option>B3LYP</option><option>HF</option><option>PBE1PBE</option><option>M062X</option><option>wB97XD</option></select></label>
-          <label>基组<select id="batchBasis"><option>6-31G(d)</option><option>6-31+G(d,p)</option><option>STO-3G</option><option>Def2SVP</option><option>Def2TZVP</option><option>cc-pVDZ</option></select></label>
-          <label>追加 SP 基组<select id="batchFollow"><option value="">不追加</option><option>6-31G(d)</option><option>6-31+G(d,p)</option><option>Def2SVP</option><option>Def2TZVP</option><option>cc-pVDZ</option></select></label>
-          <label>溶剂<select id="batchSolvent"><option value="">气相</option><option value="Water">水</option><option value="Ethanol">乙醇</option><option value="Acetonitrile">乙腈</option><option value="Toluene">甲苯</option><option value="Dichloromethane">二氯甲烷</option></select></label>
-          <label>电荷<input id="batchCharge" type="number" min="-8" max="8" value="0" required></label>
-          <label>自旋多重度<input id="batchMultiplicity" type="number" min="1" max="9" value="1" required></label>
-          <label>核数<input id="batchCores" type="number" min="1" max="16" value="2" required></label>
-          <label>内存 GB<input id="batchMemory" type="number" min="1" max="24" value="2" required></label>
-          <label>电子结构文件<select id="batchCubes">
-            <option value="none">不生成</option>
-            <option value="density">电子密度 cube</option>
-            <option value="frontier">HOMO / LUMO cube</option>
-            <option value="density+frontier">电子密度 + HOMO / LUMO cube</option>
-          </select></label>
+      <div class="compose-side">
+        <div id="batchSettings">
+          <h3 data-i18n="统一计算参数">统一计算参数</h3>
+          <div class="fields">
+            <label><span data-i18n="任务类型">任务类型</span><select id="batchTask"><option value="optfreq" data-i18n="优化 + 频率"><span data-i18n="优化 + 频率">优化 + 频率</span></option><option value="opt" data-i18n="结构优化"><span data-i18n="结构优化">结构优化</span></option><option value="freq" data-i18n="频率"><span data-i18n="频率">频率</span></option><option value="sp" data-i18n="单点能"><span data-i18n="单点能">单点能</span></option><option value="td" data-i18n="TD 激发态"><span data-i18n="TD 激发态">TD 激发态</span></option></select></label>
+            <label><span data-i18n="方法">方法</span><select id="batchMethod"><option>B3LYP</option><option>HF</option><option>PBE1PBE</option><option>M062X</option><option>wB97XD</option></select></label>
+            <label><span data-i18n="基组">基组</span><select id="batchBasis"><option>6-31G(d)</option><option>6-31+G(d,p)</option><option>STO-3G</option><option>Def2SVP</option><option>Def2TZVP</option><option>cc-pVDZ</option></select></label>
+            <label><span data-i18n="追加 SP 基组">追加 SP 基组</span><select id="batchFollow"><option value="" data-i18n="不追加"><span data-i18n="不追加">不追加</span></option><option>6-31G(d)</option><option>6-31+G(d,p)</option><option>Def2SVP</option><option>Def2TZVP</option><option>cc-pVDZ</option></select></label>
+            <label><span data-i18n="溶剂">溶剂</span><select id="batchSolvent"><option value="" data-i18n="气相"><span data-i18n="气相">气相</span></option><option value="Water" data-i18n="水"><span data-i18n="水">水</span></option><option value="Ethanol" data-i18n="乙醇"><span data-i18n="乙醇">乙醇</span></option><option value="Acetonitrile" data-i18n="乙腈"><span data-i18n="乙腈">乙腈</span></option><option value="Toluene" data-i18n="甲苯"><span data-i18n="甲苯">甲苯</span></option><option value="Dichloromethane" data-i18n="二氯甲烷"><span data-i18n="二氯甲烷">二氯甲烷</span></option></select></label>
+            <label id="batchChargeField"><span data-i18n="电荷">电荷</span><input id="batchCharge" type="number" min="-8" max="8" value="0" required></label>
+            <label><span data-i18n="自旋多重度">自旋多重度</span><input id="batchMultiplicity" type="number" min="1" max="9" value="1" required></label>
+            <label><span data-i18n="核数">核数</span><input id="batchCores" type="number" min="1" max="16" value="2" required></label>
+            <label><span data-i18n="内存 GB">内存 GB</span><input id="batchMemory" type="number" min="1" max="24" value="2" required></label>
+            <label><span data-i18n="电子结构文件">电子结构文件</span><select id="batchCubes">
+              <option value="none" data-i18n="不生成"><span data-i18n="不生成">不生成</span></option>
+              <option value="density" data-i18n="电子密度 cube"><span data-i18n="电子密度 cube">电子密度 cube</span></option>
+              <option value="frontier">HOMO / LUMO cube</option>
+              <option value="density+frontier" data-i18n="电子密度 + HOMO / LUMO cube"><span data-i18n="电子密度 + HOMO / LUMO cube">电子密度 + HOMO / LUMO cube</span></option>
+            </select></label>
+          </div>
+          <label class="check"><input id="batchNpa" type="checkbox"><span data-i18n="NPA 布居分析">NPA 布居分析</span></label>
         </div>
-        <label class="check"><input id="batchNpa" type="checkbox">NPA 布居分析</label>
+        <p id="batchTemplate"></p>
+        <details id="batchDeck" hidden><summary></summary><pre></pre></details>
+        <pre id="batchPreview" hidden></pre>
+        <label class="check verified-row" id="batchConfirmed" hidden><input id="batchVerified" type="checkbox"><span data-i18n="我已核对批次步骤、依赖、电子状态和资源">我已核对批次步骤、依赖、电子状态和资源</span></label>
+        <p id="batchHint" role="status"></p>
       </div>
     </div>
-    <p id="batchHint" role="status"></p>
-    <pre id="batchPreview" hidden></pre>
-    <label class="check verified-row" id="batchConfirmed" hidden><input id="batchVerified" type="checkbox">我已核对批次步骤、依赖、电子状态和资源</label>
   </fieldset>
   <footer class="dialog-actions">
     <span class="eyebrow">Preview first. One batch, explicit budget.</span>
-    <button id="batchBuild" class="primary">生成批次预览</button>
-    <button id="batchSubmit" class="primary" hidden>确认提交批次</button>
+    <button id="batchBuild" class="primary" data-i18n="生成预览">生成预览</button>
   </footer>
 </dialog>
 
+<dialog id="projectDialog" aria-labelledby="projectDialogTitle">
+  <button id="projectClose" class="dialog-close" aria-label="关闭" data-i18n-aria="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <header class="dialog-header">
+    <p class="eyebrow">Project name · local display</p>
+    <h2 id="projectDialogTitle" data-i18n="项目名字">项目名字</h2>
+  </header>
+  <fieldset>
+    <label class="project-field"><span data-i18n="项目名字">项目名字</span><input id="projectName" maxlength="120" autocomplete="off" spellcheck="false"></label>
+    <p class="project-note" data-i18n="名字只在这个面板显示，不修改控制端上的批次标签；留空恢复默认。">名字只在这个面板显示，不修改控制端上的批次标签；留空恢复默认。</p>
+  </fieldset>
+  <footer class="dialog-actions">
+    <button id="projectCancel" class="quiet" data-i18n="取消">取消</button>
+    <button id="projectSave" class="primary" data-i18n="保存">保存</button>
+  </footer>
+</dialog>
+
+<script src="vendor/katex/katex.min.js"></script>
+<script src="i18n.js"></script>
 <script src="panel.js"></script>
 <script src="research.js"></script>
 <script src="actions.js"></script>

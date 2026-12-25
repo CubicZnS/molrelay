@@ -65,3 +65,39 @@
 - Fixed rerun `7f175262f666e4c28ca9a39a86bb022d`: succeeded/normal, issues []; 80³ grid; density 9.938826 e, homo norm .99998899 (orbital 5, -0.29293 Eh), lumo .99914570 (orbital 6, .07944 Eh), gap 10.13270 eV; job.log 21505/chk 659456/fchk 96413 B; cubegen returncode 0; chunk download sha-verified to runs/v05-cube-validation-2026-12-24.
 - Real conformer batch `ca3f6e3661d14b76a924e466bca3684d` (CCO, ETKDGv3 2 conformers, seed 1729, OptFreq B3LYP/6-31G(d)): both normal, complete. conformer-v1: candidates 2, eligible 2, 2 groups; c002 -154.979225, c001 -154.979221 Eh; ΔG 0.010502 kJ/mol; weights 50.106/49.894%; 0 imag; c001 G reproduces earlier ethanol reference. The pair is mirror-related OH torsion; our proper-rotation dedupe leaves them separate (signal for symmetry degeneracy review). Evidence runs/v06-conformer-validation-2026-12-24*.
 - Still limited: single water SP cube validation, single ethanol conformer batch; no benchmark; symmetry degeneracy unresolved; no BDE/NMR/UV-Vis; other tasks/spins untested.
+
+## 2026-12-25 · panel 2.0 build 13 · 中英文切换与 LaTeX
+
+- `panel/i18n.js` holds the English dictionary (Chinese text is the lookup key), `t()` placeholders, `translateDiagnostic()` for review issues/backend errors, and the `data-i18n` static translator. Master window top-right `中文` / `EN` button; `localStorage` plus Swift UserDefaults; WK message handler `language` and a document-start `window.__panelLanguage` prelude persist it. Native menus/prompts/errors use Swift `L(zh,en)`.
+- Bundled KaTeX 0.19.1 (`panel/vendor/katex`, 1.4 MB, MIT): chemical formulas from `job.name` and `structure.formula` become upright math with subscripts and charge (e.g. C₁₀H₁₂N₅O₇P²⁻); the electronic density and orbital normalization integrals use LaTeX; CSP adds `style-src 'unsafe-inline'` (KaTeX inline styles) and `font-src 'self'`; fonts are local. `build-panel.sh` copies `i18n.js` and `vendor/`; build 12→13. Do not call this a qualified physical validation.
+- Validation: real snapshot + Chromium render; toggle works and survives reload, no console errors, no Chinese visible in EN except the 中文 button; detail dialog, create/batch dialogs, template options (incl. TS/IRC/refine) and analysis review are translated; electronic integral KaTeX count 2. Python 128 tests pass; Ruff, mypy, compileall pass. Build 13 built and installed to `~/Applications/MolRelay.app` (build 12 backed up in /tmp); the live window shows the EN button and KaTeX formulas. Playwright covers the language switch; the installed WKWebView was visually checked but not clicked.
+
+
+## 2026-12-25 · panel 2.0 build 14 · 新建研究批次重建与 CDXML
+
+- Bug: the batch dialog's generic `input` listener also fired for `#batchVerified`; ticking the confirmation checkbox called `batchInvalidate()`, clearing the preview and hiding the confirmation (looked like returning to the previous step). The checkbox is now excluded; edits to real inputs still invalidate the preview.
+- 新建研究批次 now mirrors 新建计算任务: ChemDraw | SMILES | SDF tabs, shared 2D/3D structure inspector (moved into `#batchViews`, back to `#createViews`), ETKDGv3 conformer count, settings, template line, first-step Gaussian deck, confirmation and one 生成预览 → 确认提交批次 button. CDXML and MOL come from the existing native picker, paste or drop (`inspect` now returns the source `mode+text` in its reply); `BatchDraft.kind` accepts `cdxml`/`mol` and `batch_preview` returns `structure`, `deck` and `template`. SMILES and SDF remain.
+- Validation: 129 macOS tests, Ruff check/format, mypy, compileall. Headless Chrome/CDP exercised real `operator_ui` structure + batchPreview replies for ethanol CDXML: structure viewer populated, 2 conformer steps listed, ticking the checkbox kept the preview, submit sent `batchSubmit`; SMILES flow and dialog reuse also passed with no console exception. Swift app compiled (build 14), installed to `~/Applications/MolRelay.app` after backing up build 13 to `/tmp/MolRelay-build13-backup.app`. No Windows/physical validation; no new queue route.
+
+## 2026-12-25 · panel 2.0 build 15 · 可折叠批次栏
+
+- Ledger: jobs sharing job.batch now fold into one native details.batch-group bar (closed by default) with label, short batch id, step total, per-state counts and max_parallel; expanding shows the step rows with their step key. expandedBatches is an in-memory Set so open state survives 10 s snapshots. Search also matches batch label/id/step; state tabs still count steps. A running→claimed/stale/returning transition rederives counts from merged jobs when all members are present.
+- Snapshot: panel/mini.py queue() adds batches: [{id,label,total,counts,max_parallel,cancelled}] from read-only SQLite (body JSON label/budget + GROUP BY state); snapshot.BatchSummary joins the Mini strict model. Only batches whose jobs appear in the snapshot are included. No controller route or schema change.
+- Validation: 130 macOS tests, ruff, mypy, compileall; headless Chrome/CDP synthetic 21-step batch verified closed by default, toggling, expansion survives receive, step row opens detail, label search, 计算中 tab only shows 2 rows. Live snapshot confirmed 20-step batch 81ea… "多构象批次" (20 queued, max_parallel 2). Build 15 installed after backing up 14. No physical validation.
+
+## 2026-12-25 · panel 2.0 build 16 · 深色批次子菜单
+
+- Expanded batch step rows use an ink-dark submenu (light text, light step keys, dark border, stronger hover) so they are clearly distinguishable from the paper-coloured collapsed batch bar. State badges stay on their existing soft backgrounds. Only CSS changed; no snapshot/controller change.
+- Validation: headless Chrome screenshot of the synthetic 21-step batch confirms contrast; build 16 compiled and installed (build 15 backed up). No physical validation.
+
+## 2026-12-25 · panel 2.0 build 17 · 撤回深色，其他单任务同栏
+
+- Owner asked to revert the build 16 dark submenu and put all other (non-batch) single tasks into the same kind of collapsible submenu. Batch expanded rows return to the light tint; non-batch jobs now share one 「其他单任务」 (Other single tasks) details bar with total, state counts, same toggle, persisted open state and focus handling. The group uses a sentinel id; no snapshot or controller change.
+- Validation: headless Chrome synthetic ledger (one single + 21-step batch) shows exactly two closed bars, opening one leaves the other closed, label search, other-group search/one row, Running tab shows only the two running batch steps, no exceptions. 130 macOS tests, ruff, mypy, compileall. Build 17 installed (build 16 backed up). No physical validation.
+
+## 2026-12-25 · panel 2.0 build 18 · 自定义项目名字 / 单批次任务
+
+- Default non-batch group label renamed 其他单任务 → 单批次任务 (i18n Single-batch tasks).
+- Every ledger group header has a pencil rename button opening projectDialog. Names are local display aliases in projectNames (alias shown over batch label/default), stored through the WKScriptMessage handler names in UserDefaults panelProjectNames, and injected at document start as window.__panelProjectNames. Blank restores the default. The batch dialog label field is now 项目名字.
+- The rename button prevents the summary toggle, and the edit target is kept in the dialog dataset.group rather than a global to avoid an asynchronous close-event race observed in the headless test.
+- Validation: headless Chrome verified default labels, renaming both the single-batch and a batch group, group not toggling, names messages, alias search, simulated reload with persisted names and blank fallback; 130 tests, ruff, mypy, compileall. Build 18 built and installed after backing up 17. No controller contract change.
