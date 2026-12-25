@@ -336,3 +336,108 @@ class OperatorTest(unittest.TestCase):
         self.assertEqual(reply["state"], "cancelled")
         self.assertEqual(reply["cleanup"], cleanup)
         self.assertEqual(op.request("/jobs/" + body.id)["state"], "cancelled")
+
+    def test_batch_explain_action_and_llm_settings(self):
+        import os
+
+        from test_conformers import (
+            BASE_GEOMETRY,
+            GEOMETRY_B,
+            GEOMETRY_C,
+            write_batch,
+            write_candidate,
+        )
+
+        batch_root = self.root / "llm-batch"
+        batch_root.mkdir()
+        entries = [
+            {"key": "c001", "g": -75.9, "geom": BASE_GEOMETRY},
+            {"key": "c002", "g": -75.899, "geom": GEOMETRY_B},
+            {"key": "c003", "g": -75.898, "geom": GEOMETRY_C, "scientific_status": "review"},
+            {
+                "key": "c004",
+                "state": "failed",
+                "g": -75.9,
+                "geom": BASE_GEOMETRY,
+                "write": False,
+            },
+        ]
+        write_batch(batch_root, entries)
+        for entry in entries:
+            write_candidate(
+                batch_root,
+                entry["key"],
+                entry["g"],
+                entry["geom"],
+                write=entry.get("write", True),
+            )
+        view = json.loads((batch_root / "batch.json").read_text())
+        summaries = {}
+        for step in view["steps"]:
+            path = batch_root / step["key"] / "summary.json"
+            if path.exists():
+                summaries[step["job_id"]] = json.loads(path.read_text())
+
+        class Fake:
+            def request(self, path):
+                if path == "/batches/" + view["id"]:
+                    return view
+                if path.startswith("/jobs/") and path.endswith("/result"):
+                    job = path.split("/")[2]
+                    return {"files": {"summary.json": {"text": json.dumps(summaries[job])}}}
+                raise AssertionError(path)
+
+        (self.root / "controller.txt").write_text("https://mini.placeholder.ts.net:8443")
+        request = {"action": "batchExplain", "id": view["id"], "passphrase": "x" * 24}
+        with (
+            patch.object(operator_ui, "Client", return_value=Fake()),
+            patch.object(operator_ui.explain, "read_api_key", return_value=None),
+        ):
+            missing = handle(request, self.root)
+        self.assertEqual(missing["code"], "llm_config_required")
+        record = {
+            "version": "batch-explain-v1",
+            "created": "2026-12-25T00:00:00Z",
+            "model": "test-model",
+            "endpoint": "https://api.example.com/chat/completions",
+            "prompt_sha256": "a" * 64,
+            "digest_sha256": "b" * 64,
+            "usage": {},
+            "finish_reason": "stop",
+            "text": "## 一句话结论\n测试解读",
+        }
+        with (
+            patch.dict(os.environ, {"MOLRELAY_SETTINGS_DIR": str(self.root / "settings")}),
+            patch.object(operator_ui, "Client", return_value=Fake()),
+            patch.object(operator_ui.explain, "read_api_key", return_value="k"),
+            patch.object(operator_ui.explain, "analyze_digest", return_value=record) as run,
+        ):
+            reply = handle(request, self.root)
+        self.assertEqual(
+            reply["digest"]["coverage"]["scientific_counts"], {"normal": 2, "review": 1}
+        )
+        self.assertEqual(reply["analysis"]["text"], record["text"])
+        self.assertTrue((Path(reply["saved"]) / "digest.json").is_file())
+        self.assertTrue((Path(reply["saved"]) / "analysis.md").is_file())
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[2], "k")
+        with (
+            patch.dict(os.environ, {"MOLRELAY_SETTINGS_DIR": str(self.root / "llm-settings")}),
+            patch.object(operator_ui.explain, "api_key_exists", return_value=False),
+        ):
+            initial = handle({"action": "llmSettings"}, self.root)
+            self.assertEqual(initial["endpoint"], operator_ui.explain.DEFAULT_ENDPOINT)
+            stored = handle(
+                {
+                    "action": "llmConfig",
+                    "endpoint": "https://api.example.com/chat/completions",
+                    "model": "test-model",
+                },
+                self.root,
+            )
+            self.assertEqual(stored["model"], "test-model")
+            invalid = handle(
+                {"action": "llmConfig", "endpoint": "http://api.example.com", "model": "m"},
+                self.root,
+            )
+            self.assertIn("https://", invalid["error"])

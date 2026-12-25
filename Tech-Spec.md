@@ -286,3 +286,39 @@ Bark `POST https://api.day.app/push` with `group=MolRelay`, `level=timeSensitive
 notification `id`. The device key is read from the macOS login Keychain
 (`local.molrelay.bark.v1`, account `bark`) from the logged-in GUI session (SSH sessions cannot
 read that Keychain) and is not stored in the repo, plist or logs.
+## Grounded LLM batch reading (batch-explain-v1, v0.7, no wire change)
+`batch-explain-v1` is an operator-local explanation layer over an existing fetched or fetched-on-
+demand batch. It adds no controller route, schema or worker capability and never writes to the
+queue or result files. `molrelay/explain.py` builds a deterministic digest from the batch view and
+the delivered `summary.json` files: `batch`, `coverage` (state and scientific_status counts,
+available G values, missing list), `reading_guide`, compact per-step facts (G, imaginary modes,
+issues, electronic issues; `delta_g_kj_mol` relative to all available G is labelled arithmetic
+only), `conformer_v1` (the unchanged `conformers.summarize` result for all expected candidates),
+`eligible_subset` when the full set is incomplete (the same conformer-v1 function called with the
+explicit eligible step list; a conditional view, not a batch conclusion) and `symmetry_diagnostics`.
+The prompt (SYSTEM_PROMPT) may only cite the digest, must distinguish succeeded from
+scientific_status=normal, must not present a subset as total population, must not call the lowest
+G a global minimum and must not suggest automatic resubmission. The Markdown answer is advisory;
+`analysis.json` records text, model, endpoint, usage, `prompt_sha256` and `digest_sha256`.
+`symmetry_diagnostics` is an optional heuristic for up to 80 candidates and 32 atoms: RDKit
+connection perception, element/connectivity-preserving atom permutations, encoded proper-rotation
+all-atom RMSD (0.05 Å) within the same 0.1 kcal/mol energy band; reflection RMSD for mirror pairs.
+It reports suspects only and is not used in conformer-v1 ranking, grouping or weights. A mirror
+pair is not a degeneracy declaration. The heuristic is skipped if RDKit is absent or permutations
+exceed 256.
+Panel actions (local operator bridge only): `batchExplain` needs the Operator passphrase, calls
+GET `/batches/{id}` plus GET `/jobs/{id}/result` for succeeded steps, builds the digest and calls
+the configured endpoint. Missing key returns `{code: "llm_config_required"}`. `llmSettings` and
+`llmConfig` read/write the non-secret `~/Library/Application Support/MolRelay/llm.json` (0600) and
+the API key in login Keychain service `local.molrelay.llm.v1` account `molrelay`; the key is never
+returned to the WebView or written to analysis files. Endpoint must be https and accepts an
+OpenAI-compatible chat/completions JSON body; default is DeepSeek. `MOLRELAY_LLM_API_KEY` overrides
+the Keychain for CLI use. The model receives only the digest (no logs, checkpoints or geometries);
+outputs are stored under `~/Library/Application Support/MolRelay/analyses/<batch>/<stamp>/` as
+`digest.json`, `analysis.json`, `analysis.md`. The panel dialog shows the answer, a 20-row-style
+step table from the digest, the reading guide and collapsible evidence JSON; the language switch
+also relocalizes it.
+CLI: `python -m molrelay batch explain <fetched-dir> --out <new-dir>` writes `digest.json`; without
+`--digest-only`, it also calls the configured endpoint and writes `llm-analysis.json` and
+`llm-analysis.md`. `--endpoint` / `--model` override the saved settings for one call. The code path
+is intentionally not part of the HTTP, worker or conformer-v1 contract.

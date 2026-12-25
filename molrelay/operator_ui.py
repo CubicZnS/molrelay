@@ -13,6 +13,7 @@ from typing import Literal
 
 from pydantic import Field, TypeAdapter, ValidationError
 
+from . import explain
 from .client import Client, Rejected, download_result
 from .contracts import Id, Recovery, RecoveryAll, Strict, Submission, digest
 from .deck import Quantum, deck
@@ -39,6 +40,12 @@ class BatchDraft(Strict):
     follow_basis: str | None = None
     parallel: int = Field(default=1, ge=1, le=8)
     label: str = Field(default="", max_length=120)
+
+
+class LLMConfig(Strict):
+    endpoint: str = Field(min_length=1, max_length=300)
+    model: str = Field(min_length=1, max_length=120)
+    api_key: str = Field(default="", max_length=512)
 
 
 def batch_preview(draft: BatchDraft) -> dict:
@@ -657,6 +664,59 @@ def append_cubes(api: Client, job_id: str, mode: str, folder: str) -> dict:
     return {"saved": str(dest), "files": [spec["name"] for spec in specs], "problems": []}
 
 
+def _save_explanation(digest: dict, record: dict) -> Path:
+    base = explain.store_dir() / "analyses" / str(digest["batch"]["id"])
+    base.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    target = base / stamp
+    counter = 1
+    while True:
+        try:
+            target.mkdir()
+            break
+        except FileExistsError:
+            counter += 1
+            target = base / f"{stamp}-{counter}"
+    (target / "digest.json").write_text(
+        json.dumps(digest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    (target / "analysis.json").write_text(
+        json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    (target / "analysis.md").write_text(
+        explain.analysis_markdown(digest, record), encoding="utf-8"
+    )
+    return target
+
+
+def batch_explain(api: Client, batch_id: str) -> dict:
+    """Fetch per-step worker summaries, build the grounded digest and ask the LLM."""
+    view = api.request(f"/batches/{batch_id}")
+    steps = view.get("steps")
+    if not isinstance(steps, list):
+        raise PlanError("控制端没有返回该批次的步骤。")
+    summaries: dict[str, dict] = {}
+    for step in steps:
+        if step.get("state") != "succeeded":
+            continue
+        result = api.request(f"/jobs/{step['job_id']}/result")
+        try:
+            summary = json.loads(result["files"]["summary.json"]["text"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if isinstance(summary, dict):
+            summaries[str(step.get("key"))] = summary
+    if not summaries:
+        raise PlanError("该批次还没有成功回传的结果可供解读。")
+    digest = explain.build_digest(view, summaries)
+    api_key = explain.read_api_key()
+    if not api_key:
+        return {"error": "尚未配置大模型 API Key。", "code": "llm_config_required"}
+    record = explain.analyze_digest(digest, explain.load_llm_settings(), api_key)
+    saved = _save_explanation(digest, record)
+    return {"digest": digest, "analysis": record, "saved": str(saved)}
+
+
 def record_preview(body: Submission, receipt: dict, path: Path):
     if (
         not isinstance(body.job, Quantum)
@@ -813,11 +873,30 @@ def handle(
             return data
         if action == "batchPreview":
             return batch_preview(BatchDraft.model_validate(request["draft"]))
+        if action == "llmSettings":
+            settings = explain.load_llm_settings()
+            return {**settings, "key_present": explain.api_key_exists()}
+        if action == "llmConfig":
+            try:
+                config = LLMConfig.model_validate(
+                    {
+                        key: request[key]
+                        for key in ("endpoint", "model", "api_key")
+                        if key in request
+                    }
+                )
+            except ValidationError as exc:
+                raise PlanError("模型设置无效。") from exc
+            return explain.save_llm_settings(
+                config.endpoint, config.model, config.api_key or None
+            )
         origin = (resources / "controller.txt").read_text(encoding="ascii").strip()
         if not re.fullmatch(r"https://[a-zA-Z0-9.-]+\.ts\.net:8443", origin):
             raise PlanError("未配置受信任的控制端地址。")
         api = Client(origin, request["passphrase"])
         receipts = Path.home() / "Library/Application Support/MolRelay/previews"
+        if action == "batchExplain":
+            return batch_explain(api, request["id"])
         if action == "batchSubmit":
             from .batches import Batch
 
@@ -854,6 +933,8 @@ def handle(
         raise PlanError("不支持该操作。")
     except PlanError as exc:
         return {"error": str(exc)}
+    except explain.ExplainError as exc:
+        return {"error": str(exc)}
     except Rejected as exc:
         if exc.status == 401:
             return {"error": "Operator 口令不正确，请重新输入。"}
@@ -873,6 +954,10 @@ def handle(
             return {"error": "取消任务未确认，请刷新队列核对。"}
         if action == "appendCubes":
             return {"error": "追加生成未完成。请检查下载目录后重试。"}
+        if action == "batchExplain":
+            return {"error": "批次解读未完成。请检查网络和模型设置后重试。"}
+        if action == "llmConfig":
+            return {"error": "模型设置保存失败。"}
         return {"error": "无法生成预览，请检查输入和本机结构库。"}
 
 

@@ -381,6 +381,32 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
             }
             body["passphrase"] = secret
+        case "batchExplain":
+            guard let id = request["id"] as? String, id.count == 32,
+                  id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
+                return finish(["error": L("批次 ID 无效。", "Invalid batch ID.")])
+            }
+            body["id"] = id
+            guard let secret = authorize(L("大模型解读", "LLM batch reading"),
+                id: id + "\n" + L("读取批次摘要并发送给已配置的大模型接口；不会提交或改动队列。",
+                                  "Read the batch digest and send it to the configured LLM endpoint; the queue is not changed.")) else {
+                return finish(cancel)
+            }
+            guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
+                  secret.first != " ", secret.last != " " else {
+                return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
+            }
+            body["passphrase"] = secret
+        case "llmSettings":
+            break
+        case "llmConfig":
+            guard let endpoint = request["endpoint"] as? String,
+                  let model = request["model"] as? String else {
+                return finish(["error": L("模型设置不完整。", "Incomplete model settings.")])
+            }
+            body["endpoint"] = endpoint
+            body["model"] = model
+            body["api_key"] = request["api_key"] as? String ?? ""
         case "appendCubes":
             guard let id = request["id"] as? String, id.count == 32,
                   id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {

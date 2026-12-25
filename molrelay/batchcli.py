@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -272,6 +273,14 @@ def parser() -> argparse.ArgumentParser:
     )
     cf.add_argument("--rmsd-tolerance", type=float, default=0.05)
     cf.add_argument("--duplicate-energy-tol-kcal", type=float, default=0.1)
+    ex = sub.add_parser(
+        "explain", help="build a grounded digest and explain a fetched batch with an LLM"
+    )
+    ex.add_argument("path", type=Path)
+    ex.add_argument("--out", type=Path, required=True)
+    ex.add_argument("--endpoint")
+    ex.add_argument("--model")
+    ex.add_argument("--digest-only", action="store_true")
     sub.add_parser("list").add_argument("--url", default="http://127.0.0.1:8731")
     return p
 
@@ -301,6 +310,53 @@ def fetch_batch(api: Client, id: str, out: Path) -> dict:
 
 def cli(argv, prompt):
     args = parser().parse_args(argv)
+    if args.cmd == "explain":
+        from . import explain
+
+        digest = explain.digest_from_folder(args.path)
+        settings = explain.load_llm_settings()
+        if args.endpoint:
+            settings["endpoint"] = args.endpoint
+        if args.model:
+            settings["model"] = args.model
+        settings = explain.checked_settings(settings["endpoint"], settings["model"])
+        args.out.mkdir(parents=True, exist_ok=False)
+        (args.out / "digest.json").write_text(
+            json.dumps(digest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        summary = {
+            "batch": digest["batch"]["id"],
+            "state": digest["batch"]["state"],
+            "coverage": digest["coverage"],
+            "conformer_v1": (digest.get("conformer_v1") or {}).get("status"),
+            "eligible_subset": (digest.get("eligible_subset") or {}).get("status"),
+            "symmetry_diagnostics": digest.get("symmetry_diagnostics") is not None,
+            "out": str(args.out),
+        }
+        if args.digest_only:
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+            return
+        api_key = os.environ.get("MOLRELAY_LLM_API_KEY") or explain.read_api_key()
+        if not api_key:
+            raise ValueError(
+                "No LLM API key: set MOLRELAY_LLM_API_KEY or save a key in the panel settings."
+            )
+        record = explain.analyze_digest(digest, settings, api_key)
+        (args.out / "llm-analysis.json").write_text(
+            json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        (args.out / "llm-analysis.md").write_text(
+            explain.analysis_markdown(digest, record), encoding="utf-8"
+        )
+        summary.update(
+            {
+                "model": record["model"],
+                "text_chars": len(record["text"]),
+                "files": sorted(path.name for path in args.out.iterdir()),
+            }
+        )
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return
     if args.cmd == "conformers":
         from .conformers import parse_degeneracy, summarize, write_report
 

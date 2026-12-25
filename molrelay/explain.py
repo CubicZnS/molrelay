@@ -1,0 +1,721 @@
+"""Grounded LLM explanation of MolRelay batch results.
+
+The deterministic digest is the evidence contract. A model may explain it but
+never rewrites the numeric analysis, queue state or scientific status.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from .conformers import (
+    DEFAULT_DUPLICATE_ENERGY_TOLERANCE_KCAL,
+    DEFAULT_RMSD_TOLERANCE_ANGSTROM,
+    HARTREE_TO_KJ_MOL,
+    summarize,
+)
+
+VERSION = "batch-explain-v1"
+DEFAULT_ENDPOINT = "https://api.deepseek.com/chat/completions"
+DEFAULT_MODEL = "deepseek-flash"
+KEYCHAIN_SERVICE = "local.molrelay.llm.v1"
+KEYCHAIN_ACCOUNT = "molrelay"
+
+# These strings describe the contract; they are also part of the prompt.
+READING_GUIDE = [
+    "state=succeeded 仅表示文件回传成功；scientific_status=normal 才表示科学检查通过。",
+    "G = 最后一段打印的 Sum of electronic and thermal Free Energies（Hartree）。",
+    (
+        "conformer_v1 只有在 status=complete 时才是该候选范围的完整相对自由能汇总；"
+        "incomplete / not_comparable / no_eligible 不产生排名与权重。"
+    ),
+    "eligible_subset 仅对通过检查的 normal 子集做条件性的 conformer-v1 汇总，不是整批结论。",
+    "权重使用默认简并度 g=1；不得把采样数当简并度，也不得称最低者为全局最低点。",
+    "symmetry_diagnostics 只是独立于 conformer-v1 的启发式去重提示，不改变其排名。",
+]
+
+SYSTEM_PROMPT = "\n".join(  # noqa: FLY002 - one rule per line keeps the prompt reviewable
+    [
+        "你是 MolRelay 的量子化学结果解读助手。读者是计算化学研究者。",
+        "只可依据 <evidence> 中的 JSON 内容作答；没有的数据一律说未提供，绝不编造数值、方法或结论。",
+        "必须遵守：",
+        "1. succeeded 只是文件回传成功，scientific_status=normal 才是科学检查通过；review 必须当作待复核，failed 没有可用结果。",
+        "2. 只有 conformer_v1.status=complete 才是该范围的完整构象排名；status 为 incomplete / not_comparable / no_eligible 时不得给出总体布居结论。",
+        "3. eligible_subset 只是合格 normal 子集的条件性、探索性汇总，必须明确说不是整批结论并说明覆盖缺口。",
+        "4. 不要说任何结构是全局最低点；只能说当前候选中 G 最低。不要假设构象空间已穷尽。",
+        "5. conformer_v1 的默认简并度 g=1，不能把采样数当简并度。",
+        "6. 如果 symmetry_diagnostics 指出疑似同一结构或有对映关系，说明它没有进入 conformer-v1 的正式去重，提醒用户核对，但不要自行合并。",
+        "7. 引用数值时逐字使用 evidence 中的值（可少保留几位有效数字，不能改值）；每个发现尽量带 step key（如 c014）。",
+        "8. 不提出自动重算或自动提交；下一步建议只限人工可复核的动作。",
+        "9. batch.state=open 时明确说批次尚未结束，当前只是快照。",
+        "使用简体中文 Markdown 输出，标题必须是以下五个：",
+        "## 一句话结论",
+        "## 怎么看这批结果",
+        "## 主要发现",
+        "## 质量与限制",
+        "## 下一步",
+        "语言简洁具体；不要复述整张表。",
+    ]
+)
+
+
+class ExplainError(ValueError):
+    """Expected explanation failure with a user-readable message."""
+
+
+def store_dir() -> Path:
+    configured = os.environ.get("MOLRELAY_SETTINGS_DIR")
+    if configured:
+        return Path(configured)
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "MolRelay"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "MolRelay"
+    return Path.home() / ".local" / "share" / "molrelay"
+
+
+def _valid_endpoint(endpoint: str) -> bool:
+    if not isinstance(endpoint, str) or not endpoint or len(endpoint) > 300:
+        return False
+    if endpoint != endpoint.strip() or "\n" in endpoint or "\r" in endpoint:
+        return False
+    parsed = urlparse(endpoint)
+    return parsed.scheme == "https" and bool(parsed.netloc) and parsed.username is None
+
+
+def load_llm_settings() -> dict[str, str]:
+    """Return the local endpoint/model choice; missing or damaged means defaults."""
+    endpoint, model = DEFAULT_ENDPOINT, DEFAULT_MODEL
+    try:
+        data = json.loads((store_dir() / "llm.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    if isinstance(data, dict):
+        if isinstance(data.get("endpoint"), str) and _valid_endpoint(data["endpoint"]):
+            endpoint = data["endpoint"]
+        if isinstance(data.get("model"), str) and _valid_model(data["model"]):
+            model = data["model"]
+    return {"endpoint": endpoint, "model": model}
+
+
+def _valid_model(model: str) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z0-9._:/\-]{1,120}", model or ""))
+
+
+def checked_settings(endpoint: str, model: str) -> dict[str, str]:
+    endpoint = (endpoint or "").strip()
+    model = (model or "").strip()
+    if not _valid_endpoint(endpoint):
+        raise ExplainError("大模型接口地址必须是 https:// 开头的完整 URL。")
+    if not _valid_model(model):
+        raise ExplainError("模型名称只能包含字母、数字和 . _ : / -。")
+    return {"endpoint": endpoint, "model": model}
+
+
+def save_llm_settings(endpoint: str, model: str, api_key: str | None = None) -> dict:
+    """Validate and persist the local choice; keep the API key in the login Keychain."""
+    checked = checked_settings(endpoint, model)
+    endpoint, model = checked["endpoint"], checked["model"]
+    if api_key is not None:
+        api_key = api_key.strip()
+        if api_key and (len(api_key) > 512 or any(ord(c) < 32 for c in api_key)):
+            raise ExplainError("API Key 格式无效。")
+    directory = store_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / "llm.json"
+    temp = target.with_name(f".llm-{os.getpid()}.json")
+    temp.write_text(
+        json.dumps({"version": 1, "endpoint": endpoint, "model": model}, ensure_ascii=False)
+        + "\n",
+        encoding="utf-8",
+    )
+    os.chmod(temp, 0o600)
+    temp.replace(target)
+    if api_key:
+        _store_api_key(api_key)
+    return {
+        "endpoint": endpoint,
+        "model": model,
+        "key_present": bool(api_key or api_key_exists()),
+    }
+
+
+def _store_api_key(api_key: str) -> None:
+    if sys.platform != "darwin":
+        # No Keychain off macOS: the caller can export MOLRELAY_LLM_API_KEY instead.
+        raise ExplainError(
+            "当前系统没有可用的钥匙串；请通过 MOLRELAY_LLM_API_KEY 环境变量提供密钥。"
+        )
+    try:
+        result = subprocess.run(
+            [
+                "security",
+                "add-generic-password",
+                "-U",
+                "-s",
+                KEYCHAIN_SERVICE,
+                "-a",
+                KEYCHAIN_ACCOUNT,
+                "-w",
+                api_key,
+            ],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ExplainError("无法写入 macOS 钥匙串。") from exc
+    if result.returncode != 0:
+        raise ExplainError("无法写入 macOS 钥匙串；请检查钥匙串是否被锁定。")
+
+
+def api_key_exists() -> bool:
+    if os.environ.get("MOLRELAY_LLM_API_KEY"):
+        return True
+    if sys.platform != "darwin":
+        return False
+    try:
+        result = subprocess.run(
+            [
+                "security",
+                "find-generic-password",
+                "-s",
+                KEYCHAIN_SERVICE,
+                "-a",
+                KEYCHAIN_ACCOUNT,
+                "-w",
+            ],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0 and bool(result.stdout.strip())
+
+
+def read_api_key() -> str | None:
+    """Environment override for CLI use; otherwise the macOS login Keychain."""
+    env = os.environ.get("MOLRELAY_LLM_API_KEY", "").strip()
+    if env:
+        return env
+    if sys.platform != "darwin":
+        return None
+    try:
+        result = subprocess.run(
+            [
+                "security",
+                "find-generic-password",
+                "-s",
+                KEYCHAIN_SERVICE,
+                "-a",
+                KEYCHAIN_ACCOUNT,
+                "-w",
+            ],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    key = result.stdout.strip()
+    return key if result.returncode == 0 and key else None
+
+
+def _electronic_view(electronic: Any) -> dict | None:
+    if not isinstance(electronic, dict):
+        return None
+    files: dict[str, dict] = {}
+    raw_files = electronic.get("files")
+    if isinstance(raw_files, dict):
+        for name, value in raw_files.items():
+            if not isinstance(value, dict):
+                continue
+            small = {"ok": value.get("ok")}
+            for field in (
+                "integral_electrons",
+                "expected_electrons",
+                "integral_squared",
+                "orbital_number",
+                "energy_hartree",
+                "spin",
+            ):
+                if field in value:
+                    small[field] = value[field]
+            files[str(name)] = small
+    return {
+        "requested": electronic.get("requested"),
+        "issues": [str(item) for item in electronic.get("issues") or []][:20],
+        "files": files,
+    }
+
+
+def _step_view(step: dict, summary: dict | None) -> dict:
+    out = {
+        field: step.get(field)
+        for field in (
+            "key",
+            "job_id",
+            "state",
+            "scientific_status",
+            "task",
+            "method",
+            "basis",
+            "final_basis",
+            "error",
+        )
+    }
+    if summary is None:
+        return out
+    job = summary.get("job")
+    if isinstance(job, dict):
+        for field in ("solvent", "charge", "multiplicity"):
+            out[field] = job.get(field)
+    analysis = summary.get("analysis")
+    if not isinstance(analysis, dict):
+        return out
+    out["analysis_status"] = analysis.get("status")
+    out["issues"] = [str(item) for item in analysis.get("issues") or []][:20]
+    electronic = _electronic_view(analysis.get("electronic"))
+    if electronic is not None:
+        out["electronic"] = electronic
+    sections = analysis.get("sections")
+    if isinstance(sections, list) and sections and isinstance(sections[-1], dict):
+        last = sections[-1]
+        out["termination"] = last.get("termination")
+        out["gibbs_hartree"] = last.get("gibbs_hartree")
+        out["imaginary_modes"] = last.get("imaginary_modes")
+        out["temperature_K"] = last.get("temperature_K")
+        out["pressure_atm"] = last.get("pressure_atm")
+        out["dipole_debye"] = last.get("dipole_debye")
+        out["step_section"] = last.get("step")
+        scf = last.get("scf_hartree")
+        if isinstance(scf, list) and scf:
+            out["electronic_energy_hartree"] = scf[-1]
+        out["zpe_hartree"] = last.get("zpe_hartree")
+        out["enthalpy_hartree"] = last.get("enthalpy_hartree")
+    return out
+
+
+def _compact_conformer(summary: dict) -> dict:
+    return {
+        key: summary.get(key)
+        for key in (
+            "status",
+            "candidate_count",
+            "eligible_count",
+            "distinct_groups",
+            "conditions",
+            "energy",
+            "inputs",
+            "missing",
+            "issues",
+            "limits",
+            "ranking",
+        )
+    }
+
+
+def _conformer_views(view: dict, summaries: dict[str, dict]) -> tuple[dict | None, dict | None]:
+    """Run conformer-v1 on the whole expected set and on any eligible subset."""
+    with tempfile.TemporaryDirectory(prefix="molrelay-digest-") as tmp:
+        root = Path(tmp)
+        (root / "batch.json").write_text(json.dumps(view, ensure_ascii=False), encoding="utf-8")
+        for step in view.get("steps") or []:
+            key = str(step.get("key") or "")
+            summary = summaries.get(key)
+            if not key or summary is None:
+                continue
+            folder = root / key
+            folder.mkdir(parents=True, exist_ok=True)
+            job = summary.get("job")
+            if isinstance(job, dict):
+                (folder / "request.json").write_text(
+                    json.dumps(job, ensure_ascii=False), encoding="utf-8"
+                )
+            (folder / "summary.json").write_text(
+                json.dumps(summary, ensure_ascii=False), encoding="utf-8"
+            )
+        try:
+            full = summarize(root)
+        except (OSError, TypeError, ValueError, KeyError):
+            return None, None
+        if full.get("status") == "complete":
+            return _compact_conformer(full), None
+        eligible = [
+            str(row["key"])
+            for row in full.get("candidates") or []
+            if isinstance(row, dict) and row.get("eligible") and row.get("key")
+        ]
+        if not eligible or len(eligible) == full.get("candidate_count"):
+            return _compact_conformer(full), None
+        try:
+            subset = summarize(root, eligible)
+        except (OSError, TypeError, ValueError, KeyError):
+            return _compact_conformer(full), None
+        compact = _compact_conformer(subset)
+        compact["note"] = (
+            "仅从通过 scientific_status=normal 与构象检查的子集条件计算，不是整批结论"
+        )
+        return _compact_conformer(full), compact
+
+
+def _geometry_of(summary: dict) -> list[list[float]] | None:
+    analysis = summary.get("analysis")
+    if not isinstance(analysis, dict):
+        return None
+    sections = analysis.get("sections")
+    if not isinstance(sections, list) or not sections:
+        return None
+    geometry = sections[-1].get("geometry_atomic_number_angstrom")
+    if not isinstance(geometry, list) or not geometry:
+        return None
+    try:
+        return [[float(value) for value in row[1:4]] for row in geometry]
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _geometry_mol(geometry: list[list[float]], numbers: list[int]):
+    from rdkit import Chem
+    from rdkit.Chem import rdDetermineBonds
+    from rdkit.Geometry import Point3D
+
+    mol = Chem.RWMol()
+    for number, row in zip(numbers, geometry, strict=False):
+        atom = Chem.Atom(int(number))
+        atom.SetNoImplicit(True)
+        mol.AddAtom(atom)
+    conf = Chem.Conformer(len(geometry))
+    for index, (x, y, z) in enumerate(geometry):
+        conf.SetAtomPosition(index, Point3D(float(x), float(y), float(z)))
+    mol.AddConformer(conf)
+    out = mol.GetMol()
+    try:
+        rdDetermineBonds.DetermineConnectivity(out)
+    except Exception:  # noqa: BLE001 - RDKit raises plain ValueError/RuntimeError
+        return None
+    if out.GetNumBonds() == 0:
+        return None
+    return out
+
+
+def _symmetry_diagnostics(steps: list[dict], summaries: dict[str, dict]) -> dict | None:
+    """Heuristic only: same-structure and mirror suspects across succeeded optfreq steps."""
+    try:
+        from .conformers import aligned_rmsd
+    except ImportError:  # pragma: no cover - conformers is part of MolRelay
+        return None
+    candidates = [
+        step
+        for step in steps
+        if step.get("state") == "succeeded"
+        and step.get("task") == "optfreq"
+        and step.get("gibbs_hartree") is not None
+    ]
+    if len(candidates) < 2 or len(candidates) > 80:
+        return None
+    try:
+        from rdkit.Chem import rdDetermineBonds  # noqa: F401 - imported for side effects
+    except ImportError:
+        return None
+    geometries: dict[str, list[list[float]]] = {}
+    numbers: dict[str, list[int]] = {}
+    for step in candidates:
+        key = str(step.get("key"))
+        summary = summaries.get(key)
+        if summary is None:
+            continue
+        geom = _geometry_of(summary)
+        analysis = summary.get("analysis") or {}
+        sections = analysis.get("sections") or []
+        if not geom or not sections:
+            continue
+        try:
+            nums = [int(row[0]) for row in sections[-1]["geometry_atomic_number_angstrom"]]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if len(nums) != len(geom) or len(nums) > 32:
+            continue
+        geometries[key] = geom
+        numbers[key] = nums
+    if len(geometries) < 2:
+        return None
+    perms: dict[str, list[tuple[int, ...]]] = {}
+    for key, geom in geometries.items():
+        try:
+            mol = _geometry_mol(geom, numbers[key])
+            if mol is None:
+                continue
+            found = mol.GetSubstructMatches(mol, uniquify=False, maxMatches=256)
+        except Exception:  # noqa: BLE001, S112 - a heuristic must never fail the digest
+            continue
+        if 0 < len(found) <= 256:
+            perms[key] = [tuple(int(value) for value in item) for item in found]
+    keys = [key for key in geometries if key in perms]
+    if len(keys) < 2:
+        return None
+    energy = {str(step["key"]): float(step["gibbs_hartree"]) for step in candidates}
+    limit_e = DEFAULT_DUPLICATE_ENERGY_TOLERANCE_KCAL * 4.184
+    same: list[dict] = []
+    mirrors: list[dict] = []
+    for index, first in enumerate(keys):
+        a = geometries[first]
+        for second in keys[index + 1 :]:
+            if abs(energy.get(first, 0.0) - energy.get(second, 0.0)) > limit_e:
+                continue
+            b = geometries[second]
+            try:
+                straight = min(
+                    aligned_rmsd(a, [b[position] for position in perm])
+                    for perm in perms[second]
+                )
+            except (ValueError, TypeError):
+                continue
+            if straight <= DEFAULT_RMSD_TOLERANCE_ANGSTROM:
+                same.append(
+                    {
+                        "members": [first, second],
+                        "symmetry_rmsd_angstrom": round(straight, 6),
+                    }
+                )
+                continue
+            mirrored = [[x, y, -z] for x, y, z in b]
+            try:
+                reflected = min(
+                    aligned_rmsd(a, [mirrored[position] for position in perm])
+                    for perm in perms[second]
+                )
+            except (ValueError, TypeError):
+                continue
+            if reflected <= DEFAULT_RMSD_TOLERANCE_ANGSTROM:
+                mirrors.append(
+                    {
+                        "members": [first, second],
+                        "mirror_rmsd_angstrom": round(reflected, 6),
+                    }
+                )
+    if not same and not mirrors:
+        return None
+    parent: dict[str, str] = {}
+
+    def find(key: str) -> str:
+        parent.setdefault(key, key)
+        while parent[key] != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    for pair in same:
+        one, two = pair["members"]
+        parent[find(one)] = find(two)
+    clusters: dict[str, list[str]] = {}
+    for key in parent:
+        clusters.setdefault(find(key), []).append(key)
+    same_clusters = [
+        {"members": sorted(members)} for members in clusters.values() if len(members) > 1
+    ]
+    return {
+        "method": "元素与连接图一致的原子置换下，proper-rotation 全原子 RMSD；仅作提示",
+        "thresholds": {
+            "rmsd_angstrom": DEFAULT_RMSD_TOLERANCE_ANGSTROM,
+            "energy_kcal_mol": DEFAULT_DUPLICATE_ENERGY_TOLERANCE_KCAL,
+        },
+        "same_structure_suspects": same,
+        "same_structure_clusters": same_clusters,
+        "mirror_pairs": mirrors,
+        "note": "不进入 conformer-v1 的正式去重与权重；如属实，现行分组中的重复计数会抬高其表观权重。",
+    }
+
+
+def build_digest(view: dict, summaries: dict[str, dict]) -> dict:
+    """Build the deterministic evidence document sent to an LLM."""
+    raw_steps = view.get("steps")
+    view_steps = raw_steps if isinstance(raw_steps, list) else []
+    steps = [_step_view(step, summaries.get(str(step.get("key")))) for step in view_steps]
+    found_g = [
+        float(step["gibbs_hartree"])
+        for step in steps
+        if step.get("state") == "succeeded"
+        and isinstance(step.get("gibbs_hartree"), (int, float))
+    ]
+    if found_g:
+        minimum = min(found_g)
+        for step in steps:
+            value = step.get("gibbs_hartree")
+            if step.get("state") == "succeeded" and isinstance(value, (int, float)):
+                step["delta_g_kj_mol"] = round((float(value) - minimum) * HARTREE_TO_KJ_MOL, 6)
+    scientific: dict[str, int] = {}
+    for step in steps:
+        if step.get("state") == "succeeded":
+            status = str(step.get("scientific_status") or "unknown")
+            scientific[status] = scientific.get(status, 0) + 1
+    state_counts = dict(view.get("counts") or {})
+    if not state_counts:
+        for step in steps:
+            state = str(step.get("state") or "unknown")
+            state_counts[state] = state_counts.get(state, 0) + 1
+    conformer, subset = _conformer_views(view, summaries)
+    diagnostics = _symmetry_diagnostics(steps, summaries)
+    digest = {
+        "version": VERSION,
+        "batch": {
+            "id": view.get("id"),
+            "label": view.get("label", ""),
+            "state": view.get("state"),
+            "counts": state_counts,
+            "budget": view.get("budget"),
+        },
+        "coverage": {
+            "total": len(steps),
+            "state_counts": state_counts,
+            "scientific_counts": scientific,
+            "gibbs_available": len(found_g),
+            "missing": view.get("missing") or [],
+        },
+        "reading_guide": READING_GUIDE,
+        "steps": steps,
+        "conformer_v1": conformer,
+        "eligible_subset": subset,
+        "symmetry_diagnostics": diagnostics,
+    }
+    return digest
+
+
+def digest_from_folder(folder: Path) -> dict:
+    folder = Path(folder)
+    view = json.loads((folder / "batch.json").read_text(encoding="utf-8"))
+    summaries: dict[str, dict] = {}
+    for step in view.get("steps") or []:
+        if step.get("state") != "succeeded":
+            continue
+        key = str(step.get("key") or "")
+        path = folder / key / "summary.json"
+        if path.is_file():
+            try:
+                value = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(value, dict):
+                summaries[key] = value
+    return build_digest(view, summaries)
+
+
+def build_messages(digest: dict) -> list[dict[str, str]]:
+    evidence = json.dumps(digest, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": "<evidence>\n" + evidence + "\n</evidence>"},
+    ]
+
+
+def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int):
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.read()
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            detail = exc.read().decode("utf-8", "replace")[:300]
+        except OSError:
+            pass
+        raise ExplainError(f"大模型接口返回 HTTP {exc.code}。{detail}") from exc
+    except urllib.error.URLError as exc:
+        raise ExplainError("无法连接大模型接口，请检查网络和接口地址。") from exc
+    except TimeoutError as exc:
+        raise ExplainError("大模型接口响应超时，请稍后重试。") from exc
+
+
+def chat_completion(
+    messages: list[dict[str, str]],
+    *,
+    endpoint: str,
+    model: str,
+    api_key: str,
+    timeout: int = 180,
+) -> dict:
+    payload = {"model": model, "messages": messages, "temperature": 0.2, "stream": False}
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + api_key}
+    raw = _post_json(endpoint, payload, headers, timeout)
+    try:
+        data = json.loads(raw.decode("utf-8"))
+        choice = data["choices"][0]
+        text = (choice["message"].get("content") or "").strip()
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        raise ExplainError("大模型接口返回了无法解析的响应。") from exc
+    if not text:
+        raise ExplainError("大模型返回了空内容，请重试。")
+    return {
+        "text": text,
+        "model": data.get("model") or model,
+        "usage": data.get("usage"),
+        "finish_reason": choice.get("finish_reason"),
+    }
+
+
+def analyze_digest(digest: dict, settings: dict[str, str], api_key: str) -> dict:
+    messages = build_messages(digest)
+    try:
+        reply = chat_completion(
+            messages,
+            endpoint=settings["endpoint"],
+            model=settings["model"],
+            api_key=api_key,
+        )
+    except ExplainError:
+        raise
+    except ValueError as exc:
+        raise ExplainError(str(exc)) from exc
+    encoded = json.dumps(messages, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return {
+        "version": VERSION,
+        "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "model": reply["model"],
+        "endpoint": settings["endpoint"],
+        "prompt_sha256": hashlib.sha256(encoded).hexdigest(),
+        "digest_sha256": hashlib.sha256(
+            json.dumps(digest, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        ).hexdigest(),
+        "usage": reply.get("usage"),
+        "finish_reason": reply.get("finish_reason"),
+        "text": reply["text"],
+    }
+
+
+def analysis_markdown(digest: dict, record: dict) -> str:
+    batch = digest.get("batch") or {}
+    lines = [
+        f"# 批次解读 · {batch.get('label') or batch.get('id')}",
+        "",
+        f"- 批次：`{batch.get('id')}`",
+        f"- 模型：`{record.get('model')}`",
+        f"- 证据摘要：`{record.get('digest_sha256')}`",
+        f"- 提示词摘要：`{record.get('prompt_sha256')}`",
+        "",
+        "> AI 解读仅供参考，可能出错。数字与科学判断以本批次结果文件、科学检查和原始日志为准。",
+        "",
+        record["text"],
+        "",
+    ]
+    return "\n".join(lines)

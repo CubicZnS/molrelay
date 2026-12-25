@@ -99,7 +99,12 @@ def read_credential(target: str = DEFAULT_TARGET) -> str:
         value = blob.decode("utf-16-le")
     except UnicodeDecodeError as exc:
         raise CredentialError("Credential blob is not UTF-16") from exc
-    if len(value) < 24 or not value.isascii() or not value.isprintable() or value != value.strip():
+    if (
+        len(value) < 24
+        or not value.isascii()
+        or not value.isprintable()
+        or value != value.strip()
+    ):
         raise CredentialError("Stored credential is not a valid Worker passphrase")
     return value
 
@@ -135,7 +140,12 @@ def delete_credential(target: str = DEFAULT_TARGET) -> bool:
 
 
 def _valid_passphrase(value: str) -> str:
-    if len(value) < 24 or not value.isascii() or not value.isprintable() or value != value.strip():
+    if (
+        len(value) < 24
+        or not value.isascii()
+        or not value.isprintable()
+        or value != value.strip()
+    ):
         raise ValueError("Use 24+ random printable ASCII characters without surrounding spaces")
     return value
 
@@ -190,7 +200,9 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     store = commands.add_parser("store", help="store a Worker passphrase read from stdin")
     store.add_argument("target", nargs="?", default=DEFAULT_TARGET)
-    check = commands.add_parser("check", help="check that a credential exists without printing it")
+    check = commands.add_parser(
+        "check", help="check that a credential exists without printing it"
+    )
     check.add_argument("target", nargs="?", default=DEFAULT_TARGET)
     delete = commands.add_parser("delete", help="delete the stored credential")
     delete.add_argument("target", nargs="?", default=DEFAULT_TARGET)
@@ -199,7 +211,9 @@ def main(argv: list[str] | None = None) -> int:
     run_parser.add_argument("--name", default=DEFAULT_NAME)
     run_parser.add_argument("--target", default=DEFAULT_TARGET)
     run_parser.add_argument("--once", action="store_true")
-    run_parser.add_argument("--data", type=Path, help="local store directory (worker/ is appended)")
+    run_parser.add_argument(
+        "--data", type=Path, help="local store directory (worker/ is appended)"
+    )
     args = parser.parse_args(argv)
 
     if args.command == "store":

@@ -141,7 +141,7 @@ function send(action, payload={}) {
   operation = action;
   busy(true);
   if (action === "download") beginDownloadProgress();
-  hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",recover:"正在恢复任务…",recoverAll:"正在一键恢复…",cancel:"正在取消并清理…",appendCubes:"正在追加生成电子结构文件…",import:"请选择 XYZ 文件…"}[action]));
+  hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",recover:"正在恢复任务…",recoverAll:"正在一键恢复…",cancel:"正在取消并清理…",appendCubes:"正在追加生成电子结构文件…",batchExplain:"正在读取结果并请大模型解读…",llmSettings:"正在读取模型设置…",llmConfig:"正在保存模型设置…",import:"请选择 XYZ 文件…"}[action]));
   window.webkit.messageHandlers.operator.postMessage({action,...payload});
 }
 function recoverAllText() {
@@ -166,6 +166,10 @@ function operatorResult(reply) {
     return;
   }
   busy(false);
+  if (window.insightOperatorResult && window.insightOperatorResult(action, reply)) {
+    operation = null;
+    return;
+  }
   if (action === "recoverAll") {
     const receipt = $("#receipt");
     receipt.hidden = false;

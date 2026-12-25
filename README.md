@@ -34,6 +34,8 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 
 **v0.6 adds the first M4 workflow: conformer relative free energy and Boltzmann weights (`conformer-v1`).** After `batch fetch`, run `batch conformers <fetched-dir> --out <new-dir>` to get a JSON summary, coverage/ranking CSVs and a report. It requires complete optfreq candidates at one level, validates G/zero imaginary modes/same conditions, groups duplicate minima by proper-rotation RMSD and energy, and computes ΔG and weights with explicitly declared degeneracy (`g=1` by default). Incomplete or not-comparable sets produce no population. Validated on a real two-conformer ethanol OptFreq batch (both normal, complete); synthetic tests cover the failure branches. See [M4-Conformers.md](docs/M4-Conformers.md).
 
+**v0.7 adds optional grounded LLM batch reading (`batch-explain-v1`).** A batch's ledger bar has a 「解读」 button: after the Operator passphrase, the local panel reads the delivered `summary.json` files, builds a deterministic evidence digest (coverage, step issues, conformer-v1, an explicitly conditional eligible-subset view, and heuristic same-structure/mirror diagnostics) and asks an OpenAI-compatible chat-completions endpoint to explain it in Chinese. The model never changes numbers, queue state or result files. The answer is shown with its evidence and saved under `~/Library/Application Support/MolRelay/analyses/`. A 「模型设置」 dialog stores the endpoint/model locally and the API key in the macOS login Keychain; the default is DeepSeek `deepseek-flash`. CLI: `python -m molrelay batch explain <fetched-dir> --out <new-dir>` (add `--digest-only` to build the evidence without a model call). No controller or worker contract change. See [LLM-Analysis.md](docs/LLM-Analysis.md).
+
 **Panel 2.0** is a complete visual rewrite: a warm-paper, editorial run ledger with a large serif masthead, three device instruments, a single keyboard-searchable ledger and a rebuilt dialog system. It keeps the same local-only preview, structure viewer, batch preview, Operator authorization, download and review behaviour.
 
 **Panel 2.0 build 13** adds a 中文 / EN switch in the masthead (saved in the app's UserDefaults and applied to WebKit plus native prompts) and bundles KaTeX 0.19.1 locally to typeset chemical formulas, charge superscripts and the density/orbital integral checks. The local CSP allows the bundled stylesheet/fonts only; no network or new endpoint is added. See [Deployment](docs/Deployment.md#本机运行面板).
@@ -64,6 +66,7 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 ./scripts/molrelay batch status BATCH_ID --url "$MINI"
 ./scripts/molrelay batch fetch BATCH_ID --url "$MINI" --out results/batch-id
 ./scripts/molrelay batch conformers results/batch-id --out results/batch-id-conformers
+./scripts/molrelay batch explain results/batch-id --out results/batch-id-explain
 ```
 
 ```bat
@@ -116,6 +119,7 @@ Each demo creates a fresh folder under `results/`. See the [sample](examples/asp
 | Batch | `batch-v1` controller dependency graph and CLI builder for selected SDF records, multi-conformer ETKDGv3 candidates, `max_jobs`/`max_parallel` budget, partial failure, cancel and restart recovery. Panel 2.0 adds a local batch preview/submit dialog; wait/fetch/cancel remain CLI. |
 | Electronic files | Optional `cubes` request for total SCF density and HOMO/LUMO; fixed `cubegen.exe` commands, `electronic-v1` capability gate and validated fixed-name cube transfer. Water SP 16W validated 2026-12-24; no visualization. |
 | Conformers | `batch conformers` reads a fetched batch and writes `conformer-v1` ΔG ranking, population weights, coverage and duplicate groups. Validated on a two-conformer ethanol OptFreq batch 2026-12-24; M4 slice, not BDE/NMR/UV-Vis. |
+| Batch reading | `batch explain` and the panel 「解读」 build a grounded digest (coverage, issues, conformer-v1, eligible subset, heuristic symmetry diagnostics) and ask a configured OpenAI-compatible LLM to interpret it. Model text is advisory only; it never edits results or the queue. |
 
 **Limits** · One trusted operator and trusted workers. No unattended restart, general chat server, public endpoint, docking or automatic checkpoint restart. Screens are restricted to supported neutral, closed-shell single fragments with 2–40 heavy atoms, defined stereochemistry and available MMFF parameters. Isotope effects, protonation searches, solvent, entropy and quantum energies are outside this model. Use the output as candidates for independent verification.
 
@@ -130,6 +134,7 @@ Each demo creates a fresh folder under `results/`. See the [sample](examples/asp
 | [gaussian.py](molrelay/gaussian.py) / [quantum.py](molrelay/quantum.py) | Local qualification, launch/monitor, delivery and analysis |
 | [cube.py](molrelay/cube.py) / [electronic.py](molrelay/electronic.py) | Gaussian cube reader, density/orbital validation and cubegen post-processing |
 | [conformers.py](molrelay/conformers.py) | Local `conformer-v1` relative free-energy ranking, duplicate grouping and Boltzmann weights |
+| [explain.py](molrelay/explain.py) | `batch-explain-v1` grounded digest, prompt, OpenAI-compatible client, Keychain/LLM settings |
 | [notify.py](molrelay/notify.py) | Optional read-only Bark completion watcher, local dedupe state and Keychain access |
 | [winenv.py](molrelay/winenv.py) / [progress.py](molrelay/progress.py) / [gworker.py](molrelay/gworker.py) | 16W discovery, incremental progress snapshots and the gaussian-v1 pull worker |
 | [scripts](scripts) / [tests](tests) | Platform entry points and automated checks |

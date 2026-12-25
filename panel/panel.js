@@ -269,7 +269,27 @@ function batchNode(id, members, info = batchSummaries.get(id)) {
     event.stopPropagation();
     openProjectDialog(id);
   };
-  summary.append(icon("m9 5 7 7-7 7"),title,element("span",bits.join(" · "),"batch-meta"),rename);
+  const actions = element("span",null,"batch-actions");
+  if (id !== otherGroup) {
+    const insight = element("button",null,"batch-insight");
+    insight.type = "button";
+    const pending = window.insightPending === id;
+    insight.disabled = pending;
+    insight.title = t("用大模型解读这个批次");
+    insight.setAttribute("aria-label",t("用大模型解读这个批次"));
+    insight.append(icon("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"),
+      element("span",pending ? t("解读中…") : t("解读")));
+    insight.onclick = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (operation) return;
+      window.insightPending = id;
+      send("batchExplain", {id});
+    };
+    actions.append(insight);
+  }
+  actions.append(rename);
+  summary.append(icon("m9 5 7 7-7 7"),title,element("span",bits.join(" · "),"batch-meta"),actions);
   const steps = element("div",null,"batch-steps");
   steps.append(...members.map(row));
   detail.append(summary,steps);
@@ -384,6 +404,7 @@ window.relocalizePanel = function () {
   if (dialog.open) details();
   if (typeof window.relocalizeActions === "function") window.relocalizeActions();
   if (typeof window.relocalizeBatch === "function") window.relocalizeBatch();
+  if (typeof window.relocalizeInsight === "function") window.relocalizeInsight();
 };
 
 function refresh() {

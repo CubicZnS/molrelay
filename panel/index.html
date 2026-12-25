@@ -21,6 +21,7 @@
     <p class="clock"><span aria-hidden="true"></span><time id="updated" data-i18n="正在连接">正在连接</time></p>
     <div class="mast-buttons">
       <button id="language" class="quiet" type="button">EN</button>
+      <button id="llmSettingsOpen" class="quiet" type="button"><span data-i18n="模型设置">模型设置</span></button>
       <button id="refresh" class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3v6h-6M3 21v-6h6M3.6 9a9 9 0 0 1 17-1L21 9M3 15l.4 1a9 9 0 0 0 17-1"/></svg><span data-i18n="刷新">刷新</span></button>
     </div>
   </div>
@@ -286,11 +287,67 @@
   </footer>
 </dialog>
 
+<dialog id="insight" aria-labelledby="insightTitle">
+  <button id="insightClose" class="dialog-close" aria-label="关闭" data-i18n-aria="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <header class="dialog-header">
+    <p class="eyebrow">Grounded LLM reading · batch-explain-v1</p>
+    <h2 id="insightTitle">批次解读</h2>
+  </header>
+  <div class="detail-body insight-body">
+    <div id="insightMeta" class="insight-meta"></div>
+    <div class="insight-guide">
+      <h3 data-i18n="先读这几条">先读这几条</h3>
+      <ul id="insightGuide"></ul>
+    </div>
+    <div class="insight-table-wrap">
+      <table id="insightTable" class="insight-table">
+        <thead><tr>
+          <th data-i18n="步骤">步骤</th><th data-i18n="状态">状态</th><th data-i18n="科学检查">科学检查</th>
+          <th>G / Eh</th><th>ΔG kJ/mol</th><th data-i18n="问题">问题</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <article id="insightText" class="insight-text"></article>
+    <p id="insightSaved" class="insight-saved"></p>
+    <details id="insightEvidence"><summary data-i18n="查看证据摘要 (JSON)">查看证据摘要 (JSON)</summary><pre id="insightEvidenceCode"></pre></details>
+    <p class="insight-disclaimer" data-i18n="AI 解读仅供参考，可能出错。数字与科学判断以本批次结果文件、科学检查和原始日志为准；解读不会改动任务或结果。">AI 解读仅供参考，可能出错。数字与科学判断以本批次结果文件、科学检查和原始日志为准；解读不会改动任务或结果。</p>
+  </div>
+  <footer class="dialog-actions">
+    <span class="eyebrow">AI reading · evidence-bound</span>
+    <button id="insightConfig" class="quiet" type="button" data-i18n="模型设置">模型设置</button>
+    <button id="insightAgain" class="quiet" type="button" data-i18n="重新解读">重新解读</button>
+    <button id="insightDone" class="primary" type="button" data-i18n="关闭">关闭</button>
+  </footer>
+</dialog>
+
+<dialog id="llmDialog" aria-labelledby="llmTitle">
+  <button id="llmClose" class="dialog-close" aria-label="关闭" data-i18n-aria="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <header class="dialog-header">
+    <p class="eyebrow">OpenAI-compatible chat completions · local settings</p>
+    <h2 id="llmTitle" data-i18n="大模型设置">大模型设置</h2>
+  </header>
+  <fieldset>
+    <p class="project-note" data-i18n="点击批次栏的「解读」时，本机只发送该批次摘要（步骤状态、能量、问题与诊断），不发送原始日志，也不会改动队列。">点击批次栏的「解读」时，本机只发送该批次摘要（步骤状态、能量、问题与诊断），不发送原始日志，也不会改动队列。</p>
+    <label class="project-field"><span data-i18n="接口地址">接口地址</span><input id="llmEndpoint" type="url" autocomplete="off" spellcheck="false" maxlength="300"></label>
+    <label class="project-field"><span data-i18n="模型">模型</span><input id="llmModel" autocomplete="off" spellcheck="false" maxlength="120"></label>
+    <label class="project-field"><span data-i18n="API Key">API Key</span><input id="llmKey" type="password" autocomplete="off" spellcheck="false" maxlength="512"></label>
+    <p id="llmKeyNote" class="project-note"></p>
+    <p id="llmHint" role="status"></p>
+  </fieldset>
+  <footer class="dialog-actions">
+    <span class="eyebrow">Secret stays in the macOS login Keychain</span>
+    <button id="llmCancel" class="quiet" type="button" data-i18n="取消">取消</button>
+    <button id="llmSave" class="primary" type="button" data-i18n="保存设置">保存设置</button>
+  </footer>
+</dialog>
+
 <script src="vendor/katex/katex.min.js"></script>
 <script src="i18n.js"></script>
 <script src="panel.js"></script>
 <script src="research.js"></script>
 <script src="actions.js"></script>
 <script src="batch.js"></script>
+<script src="insight.js"></script>
 </body>
 </html>
