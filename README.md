@@ -44,6 +44,8 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 
 **Optional completion notifications (Bark).** On the Mac mini, a read-only `molrelay notify watch` sidecar sends one phone notification when a standalone job reaches a terminal state or a batch ends. It distinguishes delivered files from `scientific_status=normal`, keeps its own dedupe state and sends only short IDs, states and counts. See [Notifications](docs/Notifications.md).
 
+**Panel 2.0 build 19** adds a live download progress bar. The local bridge emits newline-delimited progress events after each fetched 512 KiB artifact chunk; the WebView shows the current file, downloaded/total MB and percentage, then switches to verification/analysis text at 100%. Transfer and validation order are unchanged; a failed attempt still starts over on retry.
+
 ![MolRelay panel 2.0](docs/panel-2.0.webp)
 
 ```sh

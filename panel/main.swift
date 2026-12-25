@@ -141,7 +141,11 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         }
     }
 
-    private func run(_ name: String, input: Data?, limited: Bool = false, completion: @escaping ([String: Any]?) -> Void) {
+    private func run(
+        _ name: String, input: Data?, limited: Bool = false,
+        progress: (([String: Any]) -> Void)? = nil,
+        completion: @escaping ([String: Any]?) -> Void
+    ) {
         let script = resources.appendingPathComponent(name)
         DispatchQueue.global(qos: .userInitiated).async {
             let task = Process()
@@ -162,10 +166,33 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 }
                 if let input { try stdin.fileHandleForWriting.write(contentsOf: input) }
                 try stdin.fileHandleForWriting.close()
-                let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+                var buffer = Data()
+                var result: [String: Any]?
+                while true {
+                    let data = pipe.fileHandleForReading.availableData
+                    if data.isEmpty { break }
+                    buffer.append(data)
+                    while let newline = buffer.firstIndex(of: 0x0A) {
+                        let line = Data(buffer[..<newline])
+                        buffer = Data(buffer[buffer.index(after: newline)...])
+                        guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
+                        if let report = object["progress"] as? [String: Any] {
+                            if let progress { DispatchQueue.main.async { progress(report) } }
+                        } else {
+                            result = object
+                        }
+                    }
+                }
+                if !buffer.isEmpty,
+                   let object = try? JSONSerialization.jsonObject(with: buffer) as? [String: Any] {
+                    if let report = object["progress"] as? [String: Any] {
+                        if let progress { DispatchQueue.main.async { progress(report) } }
+                    } else {
+                        result = object
+                    }
+                }
                 task.waitUntilExit()
-                let json = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
-                DispatchQueue.main.async { completion(task.terminationStatus == 0 ? json : nil) }
+                DispatchQueue.main.async { completion(task.terminationStatus == 0 ? result : nil) }
             } catch {
                 DispatchQueue.main.async { completion(nil) }
             }
@@ -352,10 +379,14 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         default:
             return finish(["error": L("不支持该操作。", "This operation is not supported.")])
         }
+        if action == "download" { body["progress"] = true }
         guard let data = try? JSONSerialization.data(withJSONObject: body) else {
             return finish(["error": L("输入格式错误，请检查参数。", "Invalid input format; check the parameters.")])
         }
-        run("bridge.py", input: data, limited: action == "preview") { result in
+        let onProgress: (([String: Any]) -> Void)? = action == "download" ? { [weak self] payload in
+            self?.reply("downloadProgress", payload)
+        } : nil
+        run("bridge.py", input: data, limited: action == "preview", progress: onProgress) { result in
             guard var result else {
                 return self.finish(["error": self.L("操作未确认，请核对队列或本机环境。", "Operation not confirmed; check the queue or local environment.")])
             }

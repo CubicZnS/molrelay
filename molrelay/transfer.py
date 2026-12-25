@@ -3,6 +3,7 @@
 import base64
 import binascii
 import hashlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -167,16 +168,32 @@ def upload(api: Client, id: str, claim: Claim, folder: Path) -> dict:
     return manifest
 
 
-def fetch_files(api: Client, id: str, folder: Path, manifest: dict):
+def fetch_files(
+    api: Client,
+    id: str,
+    folder: Path,
+    manifest: dict,
+    progress: Callable[[int, int, str], None] | None = None,
+):
+    checked = []
+    total = 0
     for name, meta in manifest.items():
         if name not in NAMES or not 0 < meta["size"] <= 8192 * CHUNK:
             raise ValueError("Unexpected file")
+        checked.append((name, meta))
+        total += meta["size"]
+    done = 0
+    for name, meta in checked:
         path = folder / name
         tmp = folder / (name + ".partial")
         with tmp.open("xb") as f:
             for i in range((meta["size"] + CHUNK - 1) // CHUNK):
                 reply = api.request(f"/jobs/{id}/parts/{name}/{i}")
-                f.write(base64.b64decode(reply["content"], validate=True))
+                content = base64.b64decode(reply["content"], validate=True)
+                f.write(content)
+                done += len(content)
+                if progress is not None:
+                    progress(done, total, name)
         with tmp.open("rb") as f:
             if (
                 tmp.stat().st_size != meta["size"]

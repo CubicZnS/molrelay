@@ -1,5 +1,7 @@
 """Local operator actions. No production endpoint or Gaussian process is used."""
 
+import io
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -9,6 +11,7 @@ from unittest.mock import patch
 
 from test_quantum import FIXTURE
 
+from molrelay import operator_ui
 from molrelay.batches import Batch
 from molrelay.contracts import Submission
 from molrelay.local import local_queue
@@ -207,3 +210,27 @@ class OperatorTest(unittest.TestCase):
         )
         with self.assertRaises(PlanError):
             batch_preview(BatchDraft(kind="cdxml", text="<CDXML/>", conformers=1))
+
+    def test_download_progress_lines_precede_result(self):
+        out = io.StringIO()
+        seen = []
+
+        def fake_handle(request, resources, progress=None):
+            seen.append(request.get("progress"))
+            progress(10, 20, "job.chk")
+            return {"saved": "/tmp/example"}
+
+        request = {"action": "download", "progress": True}
+        with (
+            patch.object(operator_ui, "handle", side_effect=fake_handle),
+            patch("sys.stdin", io.StringIO(json.dumps(request))),
+            patch("sys.stdout", out),
+        ):
+            operator_ui.main(self.root)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(
+            json.loads(lines[0]),
+            {"progress": {"done": 10, "total": 20, "file": "job.chk"}},
+        )
+        self.assertEqual(json.loads(lines[-1]), {"saved": "/tmp/example"})
+        self.assertEqual(seen, [True])

@@ -3,6 +3,7 @@
 import http.client
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -83,7 +84,12 @@ def export(result: Result, dest: Path):
 
 
 def download_result(
-    api: Client, id: str, path: Path, receipt: dict | None = None, attempt: str | None = None
+    api: Client,
+    id: str,
+    path: Path,
+    receipt: dict | None = None,
+    attempt: str | None = None,
+    progress: Callable[[int, int, str], None] | None = None,
 ):
     result = Result.model_validate(api.request(f"/jobs/{id}/result"))
     export(result, path)
@@ -104,7 +110,7 @@ def download_result(
             raise ValueError("Result does not match queued job")
         if receipt and (receipt["id"] != id or receipt["deck_sha256"] != digest(gjf)):
             raise ValueError("Preview and execution differ")
-        fetch_files(api, id, path, summary["artifacts"])
+        fetch_files(api, id, path, summary["artifacts"], progress)
         log = path / "job.log"
         if (
             log.stat().st_size > 128_000_000

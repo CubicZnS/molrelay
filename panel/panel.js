@@ -181,6 +181,7 @@ function row(job) {
     selected = job.id;
     $("#download p").textContent = t("校验文件后保存到所选文件夹");
     $("#download p").className = "";
+    clearDownloadProgress();
     details();
     dialog.showModal();
   };

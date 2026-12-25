@@ -62,6 +62,11 @@ No listener, remote installation, credentials or raw logs in the UI.
   can send POST /jobs. Reuse the same ID after an ambiguous response.
 - Download accepts a job ID. Use the existing operator GET routes and digest
   checks, stage privately and publish to a new directory only on success.
+  While fetching chunks, the bridge emits newline-delimited
+  `{"progress":{"done":N,"total":N,"file":"job.chk"}}` JSON lines on stdout
+  before its final JSON result; only the native download request enables this.
+  The WebView receives `downloadProgress` and paints a determinate bar. Failure
+  still discards staging and restarts from the first chunk.
 - Pin the mini HTTPS origin at build time. Native dialogs own file selection and
   secure passphrase entry. Pass the latter only through a private stdin pipe.
   The webview cannot supply an endpoint, command or filesystem path.

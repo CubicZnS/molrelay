@@ -5,6 +5,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -272,6 +273,7 @@ def download(
     folder: Path,
     receipts: Path | None = None,
     attempt: str | None = None,
+    progress: Callable[[int, int, str], None] | None = None,
 ) -> dict:
     job_id = TypeAdapter(Id).validate_python(job_id)
     with tempfile.TemporaryDirectory(dir=folder, prefix=".molrelay-") as staging:
@@ -284,7 +286,7 @@ def download(
         )
         if attempt is not None:
             TypeAdapter(Id).validate_python(attempt)
-        result = download_result(api, job_id, work, receipt, attempt)
+        result = download_result(api, job_id, work, receipt, attempt, progress)
         response = (
             {
                 "review": compact(result),
@@ -303,7 +305,9 @@ def download(
         return {"saved": str(dest), **response}
 
 
-def handle(request: dict, resources: Path) -> dict:
+def handle(
+    request: dict, resources: Path, progress: Callable[[int, int, str], None] | None = None
+) -> dict:
     action = request["action"]
     try:
         if action == "catalog":
@@ -346,7 +350,12 @@ def handle(request: dict, resources: Path) -> dict:
             return submit(api, submission)
         if action == "download":
             return download(
-                api, request["id"], Path(request["folder"]), receipts, request.get("attempt")
+                api,
+                request["id"],
+                Path(request["folder"]),
+                receipts,
+                request.get("attempt"),
+                progress,
             )
         raise PlanError("不支持该操作。")
     except PlanError as exc:
@@ -367,4 +376,12 @@ def handle(request: dict, resources: Path) -> dict:
 
 def main(resources: Path):
     request = json.load(sys.stdin)
-    print(json.dumps(handle(request, resources), allow_nan=False))
+    progress = None
+    if request.get("progress"):
+
+        def report(done: int, total: int, name: str) -> None:
+            payload = {"progress": {"done": done, "total": total, "file": name}}
+            print(json.dumps(payload, allow_nan=False), flush=True)
+
+        progress = report
+    print(json.dumps(handle(request, resources, progress), allow_nan=False))

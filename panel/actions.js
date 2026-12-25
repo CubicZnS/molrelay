@@ -12,6 +12,7 @@ $("#final_basis").replaceChildren(...Array.from($("#basis").options,o=>o.cloneNo
 const defaults = Object.fromEntries(fields.map(f=>[f.id, f.type==="checkbox"? false : f.value]));
 defaults.final_basis = "Def2TZVP";
 let mode, previewID, operation, parsed, ref, templates=[];
+let downloadProgressState = null;
 function templateInfo(tmpl=templates.find(item=>item.id===$("#task").value)) {
   $("#template").textContent = !tmpl || $("#settings").hidden ? "" :
     [tmpl.version, t(tmpl.level), t("1 个任务"), tmpl.steps.join(" → "), t(tmpl.scope)].join(" · ");
@@ -38,6 +39,43 @@ function hint(message, error=false) {
   target.className = error ? "error" : "";
   target.textContent = message;
 }
+function paintDownloadProgress() {
+  const wrap = $("#download-progress");
+  if (!wrap) return;
+  if (!downloadProgressState) {
+    wrap.hidden = true;
+    return;
+  }
+  const state = downloadProgressState;
+  const percent = Math.max(0, Math.min(100, Math.round(state.done * 100 / state.total)));
+  $("#download-progress-fill").style.width = percent + "%";
+  $("#download-progress-track").setAttribute("aria-valuenow", String(percent));
+  const text = state.done >= state.total
+    ? t("已下载，正在校验并分析…")
+    : t("正在下载 {file} · {done} / {total} MB", {
+        file: state.file,
+        done: (state.done / 1000000).toFixed(1),
+        total: (state.total / 1000000).toFixed(1),
+      });
+  $("#download-progress-label").textContent = text;
+  $("#download-progress-track").setAttribute("aria-valuetext", text);
+  wrap.hidden = false;
+}
+function clearDownloadProgress() {
+  downloadProgressState = null;
+  paintDownloadProgress();
+  $("#download-progress-fill").style.width = "0%";
+  $("#download-progress-track").setAttribute("aria-valuenow", "0");
+  $("#download-progress-track").removeAttribute("aria-valuetext");
+  $("#download-progress-label").textContent = "";
+}
+window.downloadProgress = function (payload) {
+  if (operation !== "download" || !payload) return;
+  const total = Number(payload.total), done = Number(payload.done);
+  if (!Number.isFinite(total) || !Number.isFinite(done) || total <= 0) return;
+  downloadProgressState = {done: Math.min(Math.max(done, 0), total), total, file: String(payload.file || "…")};
+  paintDownloadProgress();
+};
 function invalidate(inputChanged, discard=inputChanged) {
   if (previewID || (inputChanged && ref)) {
     window.webkit.messageHandlers.operator.postMessage({action:"invalidate",discard:!!discard});
@@ -87,11 +125,13 @@ function send(action, payload={}) {
   }
   operation = action;
   busy(true);
+  if (action === "download") clearDownloadProgress();
   hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",import:"请选择 XYZ 文件…"}[action]));
   window.webkit.messageHandlers.operator.postMessage({action,...payload});
 }
 function operatorResult(reply) {
   const action = operation;
+  if (action === "download") clearDownloadProgress();
   if (window.batchOperatorResult && window.batchOperatorResult(action, reply)) {
     operation = null;
     return;
@@ -239,4 +279,5 @@ window.relocalizeActions = function () {
       : t("Mac mini 已接收 · {id}", {id:receipt.dataset.receiptId});
   }
   templateInfo();
+  paintDownloadProgress();
 };

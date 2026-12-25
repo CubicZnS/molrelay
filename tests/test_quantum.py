@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from molrelay.__main__ import collect
-from molrelay.client import Rejected
+from molrelay.client import Rejected, download_result
 from molrelay.contracts import Claim, Strict, Submission, uid
 from molrelay.deck import TASKS, Quantum, deck
 from molrelay.glog import analyze, parse
@@ -168,6 +168,30 @@ class QuantumTest(unittest.TestCase):
             collect(op, url.split("/")[-1], self.root / "output")
         self.assertEqual((self.root / "output" / "job.chk").read_bytes(), chk)
         self.assertEqual((self.root / "output" / "job.fchk").read_bytes(), b"FCHK")
+
+    def test_download_reports_monotonic_progress(self):
+        op, node, url, folder = self.setup_queue()
+        job = url.rsplit("/", 1)[1]
+        (folder / "job.chk").write_bytes(b"X" * (CHUNK + 7))
+        (folder / "job.fchk").write_bytes(b"FCHK")
+        deliver(node, self.run_dir)
+        seen = []
+        destination = self.root / "progress-download"
+        download_result(
+            op,
+            job,
+            destination,
+            progress=lambda done, total, name: seen.append((done, total, name)),
+        )
+        total = sum(
+            (folder / name).stat().st_size for name in ("job.log", "job.chk", "job.fchk")
+        )
+        self.assertTrue(seen)
+        self.assertEqual([item[1] for item in seen], [total] * len(seen))
+        self.assertEqual(seen[-1][0], total)
+        self.assertTrue(all(seen[i][0] <= seen[i + 1][0] for i in range(len(seen) - 1)))
+        self.assertEqual({item[2] for item in seen}, {"job.log", "job.chk", "job.fchk"})
+        self.assertTrue((destination / "analysis/report.md").is_file())
 
     def test_cancelled_delivery(self):
         op, node, url, _folder = self.setup_queue()

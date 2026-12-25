@@ -135,3 +135,7 @@ class PanelTest(unittest.TestCase):
         self.assertIn('src="vendor/katex/katex.min.js"', html)
         for name in ("i18n.js", "vendor/katex/katex.min.js", "vendor/katex/katex.min.css"):
             self.assertGreater((root / name).stat().st_size, 0)
+        self.assertIn('id="download-progress-track"', html)
+        self.assertIn(
+            "window.downloadProgress", (root / "actions.js").read_text(encoding="utf-8")
+        )
