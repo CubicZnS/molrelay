@@ -99,9 +99,9 @@ h1 span { margin-left: .18em; font: 500 .21em/1.2 var(--sans); letter-spacing: .
 .search svg { width: 16px; height: 16px; fill: none; stroke: var(--ink-soft); stroke-width: 1.7; stroke-linecap: round; }
 .search input { width: 100%; min-width: 0; border: 0; padding: 2px 0; background: transparent; font-size: .82rem; outline: none; }
 .search input::placeholder { color: var(--muted); }
-#new, #newBatch { display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border: 1px solid var(--ink); background: transparent; font-size: .77rem; font-weight: 600; white-space: nowrap; }
+#new, #newBatch, #recoverAll { display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border: 1px solid var(--ink); background: transparent; font-size: .77rem; font-weight: 600; white-space: nowrap; }
 #new { background: var(--ink); color: var(--paper-high); }
-#newBatch:hover { background: var(--paper-high); }
+#newBatch:hover, #recoverAll:hover { background: var(--paper-high); }
 button.primary { border: 1px solid var(--ink); background: var(--ink); color: var(--paper-high); padding: 9px 15px; font-size: .77rem; font-weight: 600; letter-spacing: .01em; box-shadow: 3px 3px 0 rgba(25,27,30,.14); }
 button.primary:hover { transform: translate(-1px,-1px); box-shadow: 4px 4px 0 rgba(25,27,30,.18); }
 button.primary:disabled { opacity: .5; cursor: wait; transform: none; box-shadow: none; }

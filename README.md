@@ -50,7 +50,7 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 
 **Build 21** adds 「恢复任务」 to the task detail dialog for tasks that did not succeed. After the Operator passphrase, the old task is marked failed and an identical gaussian-v1 request is queued as a new task ID; a batch step's replacement goes into a new one-step batch under the same project name. Recovery is idempotent and never reruns the old attempt.
 
-**Build 22** adds 「一键恢复」 in the ledger toolbar for a power outage: it recovers every stale-running or interrupted job (old → failed, same name/input requeued), then starts the Windows logon worker task if the win01 heartbeat is stale. Blocked dependency branches, queued/succeeded jobs and fresh running jobs are left alone.
+**Build 22** adds 「一键恢复」 in the ledger toolbar for a power outage: it recovers every stale-running or interrupted job (old → failed, same name/input requeued), then starts the Windows logon worker task if the win01 heartbeat is stale. Blocked dependency branches, queued/succeeded jobs and fresh running jobs are left alone. Build 23 gives the recovery button the same square toolbar style as its neighbours.
 
 ![MolRelay panel 2.0](docs/panel-2.0.webp)
 
