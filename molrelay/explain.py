@@ -16,6 +16,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -678,16 +679,145 @@ def chat_completion(
     }
 
 
-def analyze_digest(digest: dict, settings: dict[str, str], api_key: str) -> dict:
+def chat_completion_stream(
+    messages: list[dict[str, str]],
+    *,
+    endpoint: str,
+    model: str,
+    api_key: str,
+    on_delta: Callable[[str, str], None],
+    timeout: int = 180,
+) -> dict:
+    """Stream an OpenAI-compatible chat completion and report reasoning/content deltas.
+
+    ``on_delta(field, text)`` receives field ``reasoning`` or ``text``. The returned
+    mapping has the same shape as :func:`chat_completion`.
+    """
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": 0.2,
+        "stream": True,
+        "stream_options": {"include_usage": True},
+    }
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer " + api_key}
+    request = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    text: list[str] = []
+    reasoning: list[str] = []
+    usage: dict | None = None
+    finish_reason: str | None = None
+    returned_model = model
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            content_type = response.headers.get("Content-Type", "").lower()
+            if "text/event-stream" not in content_type:
+                try:
+                    data = json.loads(response.read().decode("utf-8"))
+                    choice = data["choices"][0]
+                    message = choice["message"]
+                    full_text = (message.get("content") or "").strip()
+                    full_reasoning = str(message.get("reasoning_content") or "").strip()
+                except (ValueError, KeyError, IndexError, TypeError) as exc:
+                    raise ExplainError("大模型接口返回了无法解析的响应。") from exc
+                if full_reasoning:
+                    reasoning.append(full_reasoning)
+                    on_delta("reasoning", full_reasoning)
+                if full_text:
+                    text.append(full_text)
+                    on_delta("text", full_text)
+                return {
+                    "text": full_text,
+                    "model": data.get("model") or model,
+                    "usage": data.get("usage"),
+                    "finish_reason": choice.get("finish_reason"),
+                    "reasoning_text": full_reasoning,
+                }
+            for raw_line in response:
+                line = raw_line.decode("utf-8", "replace").strip()
+                if not line or line.startswith(":") or not line.startswith("data:"):
+                    continue
+                body = line[5:].strip()
+                if body == "[DONE]":
+                    break
+                try:
+                    event = json.loads(body)
+                except ValueError:
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                if event.get("model"):
+                    returned_model = str(event["model"])
+                if event.get("usage"):
+                    usage = event["usage"]
+                choices = event.get("choices") or []
+                if not choices or not isinstance(choices[0], dict):
+                    continue
+                choice = choices[0]
+                delta = choice.get("delta") or {}
+                if choice.get("finish_reason"):
+                    finish_reason = choice["finish_reason"]
+                reasoning_piece = delta.get("reasoning_content") or ""
+                text_piece = delta.get("content") or ""
+                if reasoning_piece:
+                    reasoning.append(reasoning_piece)
+                    on_delta("reasoning", reasoning_piece)
+                if text_piece:
+                    text.append(text_piece)
+                    on_delta("text", text_piece)
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            detail = exc.read().decode("utf-8", "replace")[:300]
+        except OSError:
+            pass
+        raise ExplainError(f"大模型接口返回 HTTP {exc.code}。{detail}") from exc
+    except urllib.error.URLError as exc:
+        raise ExplainError("无法连接大模型接口，请检查网络和接口地址。") from exc
+    except TimeoutError as exc:
+        raise ExplainError("大模型接口响应超时，请稍后重试。") from exc
+    except OSError as exc:
+        raise ExplainError("大模型流式响应中断，请重试。") from exc
+    joined = "".join(text).strip()
+    if not joined:
+        raise ExplainError("大模型返回了空内容，请重试。")
+    return {
+        "text": joined,
+        "model": returned_model,
+        "usage": usage,
+        "finish_reason": finish_reason,
+        "reasoning_text": "".join(reasoning).strip(),
+    }
+
+
+def analyze_digest(
+    digest: dict,
+    settings: dict[str, str],
+    api_key: str,
+    on_delta: Callable[[str, str], None] | None = None,
+) -> dict:
     messages = build_messages(digest)
     started = time.perf_counter()
     try:
-        reply = chat_completion(
-            messages,
-            endpoint=settings["endpoint"],
-            model=settings["model"],
-            api_key=api_key,
-        )
+        if on_delta is None:
+            reply = chat_completion(
+                messages,
+                endpoint=settings["endpoint"],
+                model=settings["model"],
+                api_key=api_key,
+            )
+        else:
+            reply = chat_completion_stream(
+                messages,
+                endpoint=settings["endpoint"],
+                model=settings["model"],
+                api_key=api_key,
+                on_delta=on_delta,
+            )
     except ExplainError:
         raise
     except ValueError as exc:

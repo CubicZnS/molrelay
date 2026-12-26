@@ -689,7 +689,9 @@ def _save_explanation(digest: dict, record: dict) -> Path:
     return target
 
 
-def batch_explain(api: Client, batch_id: str) -> dict:
+def batch_explain(
+    api: Client, batch_id: str, progress: Callable[..., None] | None = None
+) -> dict:
     """Fetch per-step worker summaries, build the grounded digest and ask the LLM."""
     view = api.request(f"/batches/{batch_id}")
     steps = view.get("steps")
@@ -709,11 +711,40 @@ def batch_explain(api: Client, batch_id: str) -> dict:
     if not summaries:
         raise PlanError("该批次还没有成功回传的结果可供解读。")
     digest = explain.build_digest(view, summaries)
+    if progress is not None:
+        progress({"phase": "digest", "digest": digest})
     api_key = explain.read_api_key()
     if not api_key:
         return {"error": "尚未配置大模型 API Key。", "code": "llm_config_required"}
-    record = explain.analyze_digest(digest, explain.load_llm_settings(), api_key)
+    settings = explain.load_llm_settings()
+    if progress is None:
+        record = explain.analyze_digest(digest, settings, api_key)
+    else:
+        pending: dict = {"field": "", "parts": [], "last": time.monotonic()}
+
+        def flush() -> None:
+            if pending["parts"]:
+                progress({"phase": pending["field"], "text": "".join(pending["parts"])})
+                pending["parts"] = []
+                pending["last"] = time.monotonic()
+
+        def send_delta(field: str, text: str) -> None:
+            if not text:
+                return
+            if pending["field"] and pending["field"] != field:
+                flush()
+            pending["field"] = field
+            pending["parts"].append(text)
+            if time.monotonic() - pending["last"] >= 0.08:
+                flush()
+
+        try:
+            record = explain.analyze_digest(digest, settings, api_key, on_delta=send_delta)
+        finally:
+            flush()
     saved = _save_explanation(digest, record)
+    if progress is not None:
+        progress({"phase": "done", "saved": str(saved)})
     return {"digest": digest, "analysis": record, "saved": str(saved)}
 
 
@@ -851,9 +882,7 @@ def download(
         return {"saved": str(dest), **response}
 
 
-def handle(
-    request: dict, resources: Path, progress: Callable[[int, int, str], None] | None = None
-) -> dict:
+def handle(request: dict, resources: Path, progress: Callable[..., None] | None = None) -> dict:
     action = request["action"]
     try:
         if action == "catalog":
@@ -896,7 +925,7 @@ def handle(
         api = Client(origin, request["passphrase"])
         receipts = Path.home() / "Library/Application Support/MolRelay/previews"
         if action == "batchExplain":
-            return batch_explain(api, request["id"])
+            return batch_explain(api, request["id"], progress)
         if action == "batchSubmit":
             from .batches import Batch
 
@@ -966,9 +995,14 @@ def main(resources: Path):
     progress = None
     if request.get("progress"):
 
-        def report(done: int, total: int, name: str) -> None:
-            payload = {"progress": {"done": done, "total": total, "file": name}}
-            print(json.dumps(payload, allow_nan=False), flush=True)
+        def report(*args: object) -> None:
+            if len(args) == 3:
+                payload: object = {"done": args[0], "total": args[1], "file": args[2]}
+            elif len(args) == 1 and isinstance(args[0], dict):
+                payload = args[0]
+            else:
+                raise TypeError("unsupported progress payload")
+            print(json.dumps({"progress": payload}, allow_nan=False), flush=True)
 
         progress = report
     print(json.dumps(handle(request, resources, progress), allow_nan=False))

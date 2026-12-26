@@ -284,6 +284,7 @@ function batchNode(id, members, info = batchSummaries.get(id)) {
       event.stopPropagation();
       if (operation) return;
       window.insightPending = id;
+      beginInsightLive(id);
       send("batchExplain", {id});
     };
     actions.append(insight);

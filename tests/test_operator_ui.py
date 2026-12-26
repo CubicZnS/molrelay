@@ -441,3 +441,82 @@ class OperatorTest(unittest.TestCase):
                 self.root,
             )
             self.assertIn("https://", invalid["error"])
+
+    def test_batch_explain_streams_progress_events(self):
+        import os
+
+        from test_conformers import BASE_GEOMETRY, GEOMETRY_B, write_batch, write_candidate
+
+        batch_root = self.root / "stream-batch"
+        batch_root.mkdir()
+        entries = [
+            {"key": "c001", "g": -75.9, "geom": BASE_GEOMETRY},
+            {"key": "c002", "g": -75.899, "geom": GEOMETRY_B},
+        ]
+        write_batch(batch_root, entries)
+        for entry in entries:
+            write_candidate(batch_root, entry["key"], entry["g"], entry["geom"])
+        view = json.loads((batch_root / "batch.json").read_text())
+        summaries = {
+            step["job_id"]: json.loads((batch_root / step["key"] / "summary.json").read_text())
+            for step in view["steps"]
+        }
+
+        class Fake:
+            def request(self, path):
+                if path == "/batches/" + view["id"]:
+                    return view
+                if path.startswith("/jobs/") and path.endswith("/result"):
+                    return {
+                        "files": {
+                            "summary.json": {"text": json.dumps(summaries[path.split("/")[2]])}
+                        }
+                    }
+                raise AssertionError(path)
+
+        record = {
+            "version": "batch-explain-v1",
+            "created": "2026-12-26T00:00:00Z",
+            "model": "test-model",
+            "endpoint": "https://api.example.com/chat/completions",
+            "prompt_sha256": "a" * 64,
+            "digest_sha256": "b" * 64,
+            "usage": {},
+            "finish_reason": "stop",
+            "elapsed_seconds": 1.0,
+            "reasoning_text": "先看证据",
+            "text": "结论",
+        }
+        events = []
+
+        def fake_analyze(digest, settings, api_key, on_delta=None):
+            self.assertIsNotNone(on_delta)
+            on_delta("reasoning", "先看")
+            on_delta("reasoning", "证据")
+            on_delta("text", "结论")
+            return record
+
+        with (
+            patch.dict(
+                os.environ, {"MOLRELAY_SETTINGS_DIR": str(self.root / "stream-settings")}
+            ),
+            patch.object(operator_ui.explain, "read_api_key", return_value="k"),
+            patch.object(operator_ui.explain, "analyze_digest", side_effect=fake_analyze),
+        ):
+            reply = operator_ui.batch_explain(Fake(), view["id"], events.append)
+        self.assertEqual(reply["analysis"]["text"], "结论")
+        phases = [event["phase"] for event in events]
+        self.assertEqual(phases[0], "digest")
+        self.assertIn("reasoning", phases)
+        self.assertIn("text", phases)
+        self.assertEqual(phases[-1], "done")
+        self.assertTrue(
+            any(
+                event["phase"] == "reasoning" and event["text"] == "先看证据"
+                for event in events
+            )
+        )
+        self.assertTrue(
+            any(event["phase"] == "text" and event["text"] == "结论" for event in events)
+        )
+        self.assertEqual(events[0]["digest"]["coverage"]["total"], 2)

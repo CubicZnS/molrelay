@@ -504,13 +504,18 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         default:
             return finish(["error": L("不支持该操作。", "This operation is not supported.")])
         }
-        if action == "download" { body["progress"] = true }
+        if action == "download" || action == "batchExplain" { body["progress"] = true }
         guard let data = try? JSONSerialization.data(withJSONObject: body) else {
             return finish(["error": L("输入格式错误，请检查参数。", "Invalid input format; check the parameters.")])
         }
-        let onProgress: (([String: Any]) -> Void)? = action == "download" ? { [weak self] payload in
-            self?.reply("downloadProgress", payload)
-        } : nil
+        let onProgress: (([String: Any]) -> Void)?
+        if action == "download" {
+            onProgress = { [weak self] payload in self?.reply("downloadProgress", payload) }
+        } else if action == "batchExplain" {
+            onProgress = { [weak self] payload in self?.reply("insightProgress", payload) }
+        } else {
+            onProgress = nil
+        }
         run("bridge.py", input: data, limited: action == "preview", progress: onProgress) { result in
             guard var result else {
                 return self.finish(["error": self.L("操作未确认，请核对队列或本机环境。", "Operation not confirmed; check the queue or local environment.")])

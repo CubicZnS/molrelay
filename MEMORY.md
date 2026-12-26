@@ -168,7 +168,7 @@
 - 验证：164 tests（新增 test_explain.py 8、test_operator_ui.py 1），ruff check、ruff format --check .（80 files，顺手格式化既有 scripts/windows-worker-login.py）、mypy molrelay、compileall；headless Chrome：批次「解读」按钮→batchExplain→dialog 20 行 + 5 段 markdown + 证据 JSON；llmSettings 往返/EN 切换；缺 Key 时 config dialog → 保存 → 自动重发 batchExplain 的 pendingId 流程（无 JS exception）；Swift 编译通过。
 - 部署：`scripts/build-panel.sh` 构建 2.0 build 26，备份 `/tmp/MolRelay-build25-backup-1798211934.app`，替换 `~/Applications/MolRelay.app` 并重启（pid 53112；因修复 config-required 自动重试又重构建一次，build 仍 26）；bundle bridge `llmSettings` 回 endpoint/model/key_present=true。真实批次最终解读保存 `~/Library/Application Support/MolRelay/analyses/81ea…/20261225-231955/`（copy 到 `runs/v07-ethylene-glycol-2026-12-25-llm/`），deepseek-flash 3234 chars；结果见对话。
 - 真实解读要点：16 normal 的 eligible_subset 最低区 5 组 0–0.4385 kJ/mol，其余 7.86–12.02 kJ/mol；对称性诊断显示 c003/c014/c017 同构、c018 对映（各 ~19.7% 表观权重不可直接当布居），c007/c016/c020、c010/c011、c001/c009/c012 也同构；c002/c006/c008 的 density cube 34.72 e vs 34 e 被 review；c013 interrupted。下一步由人工复核，不自动重算。
-- 未做：单任务解读、追问会话、流式、计费；未新开 controller route。
+- 未做：单任务解读、追问会话、计费；流式已于 build 29 加上；未新开 controller route。
 - 初次点击后观察到模型把 batch.state=incomplete 误说成“尚未结束/只是快照”。已在 SYSTEM_PROMPT 第 9 条、READING_GUIDE 和 EN 翻译明确：open 才表示仍有步骤，incomplete 表示已结束但有缺项。已热替换已安装 bundle 的 explain.py/i18n.js 并 ad-hoc re-sign（build 仍 26，进程未重启以不关闭用户弹窗）。
 ## 2026-12-26 · LLM 解读显示模型思考过程（panel 2.0 build 27）
 - 用户希望像 DSH 那样看到解读「思考过程」。DeepSeek API 的 `choices[0].message.reasoning_content` 已实际返回（deepseek-flash），原 `chat_completion` 丢弃了它。
@@ -183,3 +183,12 @@
 - 用户在 build 27 点「解读」后，operator_ui 已成功保存 `20261226-110104`（10.69s、reasoning 3383 字符、正文 2610 字符），但没看到对话框。无 bridge/JS 报错日志；用相同 digest+record 在无头 Chrome 以及独立 WKWebView harness 的 `evaluateJavaScript`、`callAsyncJavaScript` 两条路径均能 `showModal`（open true、reasoning 显示）。
 - 怀疑一次 render/JS 异常让 `operation` 卡在 batchExplain（导致之后 send 直接 return）。在 `operatorResult` 的 insight 分支加 try/catch：异常时清 operation/insightPending、在 #receipt 显示红字「解读显示失败：<message>」、setTimeout(render)；避免静默失败。build 28 已构建安装并重启（pid 32280；build27 备份 `/tmp/MolRelay-build27-backup-1798254303.app`）。
 - 已重启 App 清掉可能的 JS 状态后让用户重点「解读」；如再失败，顶部会显示错误文本。11:01 的已完成报告仍在 `analyses/81ea…/20261226-110104/analysis.md`。
+
+
+## 2026-12-26 · 实时显示思考过程（panel 2.0 build 29）
+
+- 用户澄清「窗口没弹出」是指要点击后立刻开窗并实时看思考，不是报告弹窗。实现 build 29 流式：explain.chat_completion_stream（SSE stream:true + stream_options.include_usage，delta.reasoning_content/content；非 SSE 回退全量 JSON）。analyze_digest(on_delta) 兼容旧调用；record 仍带 reasoning_text/elapsed_seconds。
+- operator_ui progress 通道：request progress=true 时 main 的 report 兼容旧三参数下载和单 dict；batch_explain 先发 phase=digest（整份 digest），再发按 80ms 合并的 phase=reasoning/text，最后 done(saved)。Swift onProgress 对 batchExplain 走 reply("insightProgress")，download 不变。
+- UI：panel.js 点击「解读」→ beginInsightLive(id) 立即 showModal（在 Operator 口令前）；insightProgress 先 render digest stub，再实时展开 #insightReasoning / 更新 #insightText；#insightLive 显示「正在读取…」「模型正在思考…」「模型正在生成解读…」。renderInsight 保留 reasoning open 状态（流结束后不自动收起）；错误/取消/缺 Key 关闭。llmConfig 重试会 beginInsightLive 再 batchExplain。
+- 验证：167 tests（新增流式 SSE parser、on_delta 测试、operator_ui progress 测试）；ruff/mypy/compileall OK；Swift 编译通过；headless Chrome 验证 click 即 open、digest 后 20 行、reasoning 实时显示并有 12 字、final 后保持 open，exceptions=[]；真实流式调用首 reasoning 增量 0.49s、共 19.74s，8860 字符 reasoning / 3636 字符正文，usage 14691。
+- 构建 29（备份 /tmp/MolRelay-build28-backup-1798254744.app）已安装并重启，pid 33386。build 28 的 try/catch 提示仍保留。未做：单任务解读、追问、计费；未新开 controller route。

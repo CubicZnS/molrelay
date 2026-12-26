@@ -101,7 +101,7 @@ reasoning 文本，不是本机程序日志，也不保证完整或正确；`ana
 
 - 合成测试：部分批次 → `incomplete` + `eligible_subset`、完整批次 → complete；设置地址/模型校验；
   OpenAI 兼容响应解析；prompt/digest 哈希绑定；`--digest-only` CLI。
-- 单元测试：`python -m unittest discover -s tests -v` → 164 tests OK；`ruff check .`、
+- 单元测试：`python -m unittest discover -s tests -v` → 167 tests OK；`ruff check .`、
   `ruff format --check .`、`mypy molrelay`、`python -m compileall -q molrelay` 通过。
 - 真实批次 `81ea132c87a942ee9a42115e13505076`（20 步乙二醇 OptFreq，B3LYP/6-31G(d)，
   Toluene）生成摘要并调用 DeepSeek：19 succeeded（16 normal、3 review），1 failed；
@@ -112,10 +112,32 @@ reasoning 文本，不是本机程序日志，也不保证完整或正确；`ana
 - 2026-12-26：带 reasoning_content 的响应、`elapsed_seconds` 字段和无 reasoning 模型的隐藏
   分支通过测试与无头 Chrome 检查；build 27 已安装。
 
+## 实时显示（build 29）
+
+点击批次栏的「解读」时，JavaScript 会立即打开「批次解读」对话框并显示「正在读取批次结果」；
+随后才是原生 Operator 口令框。口令通过后，本地 bridge 通过 stdout 的 `{"progress": ...}` 行
+（与下载进度同一通道）推送；Swift 将其转给页面的 `insightProgress`，不是新的 HTTP 路由：
+
+- `{"phase":"digest","digest":…}`：证据摘要已就绪，立即填好 20 行步骤表、reading guide 和证据；
+- `{"phase":"reasoning","text":"…"}`：`chat_completion_stream` 收到的 `reasoning_content` 增量；
+  面板会展开「思考过程」折叠块并实时追加；
+- `{"phase":"text","text":"…"}`：正式答案的 `delta.content` 增量，实时以 Markdown 段落渲染；
+- `{"phase":"done","saved":"…"}`：最终 `operatorResult` 到来后，用完整记录再渲染一次并显示保存路径。
+
+`chat_completion_stream` 使用 OpenAI 兼容的 `stream: true`、`stream_options.include_usage: true`，
+逐行读取 `data: …` / `data: [DONE]` SSE；`delta.reasoning_content` 与 `delta.content` 分别累积并
+回调 `on_delta("reasoning"|"text", chunk)`。若服务端忽略 stream 返回普通 JSON，则回退读全量。
+bridge 侧把增量按 80 ms 时间片合并（避免每 token 一次 IPC），再作为 progress 行发出。
+`operatorResult` 仍传完整的 `digest`/`analysis`/`saved`，保证最终留档一致；若中途错误，对话框/
+#receipt 显示错误并复位 `operation`，不会卡住后续点击。
+
+实测（2026-12-26）：20 步乙二醇摘要流式调用 deepseek-flash，首条 reasoning 增量约 0.49 s
+到达，总耗时 19.74 s（该次 8,860 字符 reasoning、3,636 字符正文）。
+
 ## 限制
 
 - 这是解释层，不是新的科学计算或自动决策。LLM 可能出错，报告始终带“仅供参考”提示；
   以原始日志、`summary.json` 和既有科学检查为准。
 - 不发送原始日志，模型也无法重新检查未包含在摘要中的细节；`symmetry_diagnostics` 是启发式，
   依赖连接感知且只覆盖中小体系，可能漏报或误报，需要人工核对。
-- 尚未加入单任务的逐段解读、对话式追问、流式输出或模型调用计费/限额；也没有新的控制器接口。
+- 已加入批次解读的流式显示（build 29）；尚未加入单任务逐段解读、对话式追问或模型调用计费/限额；也没有新的控制器接口。

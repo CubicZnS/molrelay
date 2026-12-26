@@ -3,6 +3,7 @@
 const insightDialog = $("#insight");
 const llmDialog = $("#llmDialog");
 let insightReply = null;
+let insightStream = null;
 let llmSettingsReply = null;
 let llmPendingRetry = null;
 let llmHasKey = false;
@@ -121,12 +122,14 @@ function renderInsight(reply) {
   }));
   renderInsightMarkdown($("#insightText"), reply.analysis.text || "");
   const reasoning = String(reply.analysis.reasoning_text || "").trim();
+  const reasoningWasOpen = $("#insightReasoning").open;
   $("#insightReasoning").hidden = !reasoning;
-  $("#insightReasoning").open = false;
+  $("#insightReasoning").open = reasoningWasOpen;
   $("#insightReasoningText").textContent = reasoning;
   $("#insightSaved").textContent = reply.saved ? t("已保存：{path}", {path: reply.saved}) : "";
   $("#insightEvidenceCode").textContent = JSON.stringify(digest, null, 2);
   $("#insightEvidence").open = false;
+  $("#insightLive").textContent = "";
   if (!insightDialog.open) insightDialog.showModal();
   insightDialog.scrollTop = 0;
 }
@@ -189,6 +192,7 @@ $("#insightClose").onclick = () => insightDialog.close();
 $("#insightDone").onclick = () => insightDialog.close();
 $("#insightAgain").onclick = () => {
   if (operation || !insightDialog.dataset.batch) return;
+  beginInsightLive(insightDialog.dataset.batch);
   window.insightPending = insightDialog.dataset.batch;
   send("batchExplain", {id: insightDialog.dataset.batch});
 };
@@ -196,20 +200,86 @@ $("#insightConfig").onclick = () => {
   openLLMDialog(insightDialog.dataset.batch || null);
 };
 
+function beginInsightLive(id) {
+  insightReply = null;
+  insightStream = {id, reasoning: "", text: "", digest: null, scrolled: false};
+  insightDialog.dataset.batch = id;
+  $("#insightTitle").textContent = t("批次解读 · {name}", {name: groupName(id)});
+  $("#insightMeta").replaceChildren(element("span", t("正在读取批次结果…")));
+  $("#insightLive").textContent = t("正在读取批次结果并准备证据摘要…");
+  $("#insightGuide").replaceChildren();
+  $("#insightTable").querySelector("tbody").replaceChildren();
+  $("#insightText").textContent = "";
+  $("#insightSaved").textContent = "";
+  $("#insightEvidenceCode").textContent = "";
+  $("#insightEvidence").open = false;
+  const reasoning = $("#insightReasoning");
+  reasoning.hidden = true;
+  reasoning.open = false;
+  $("#insightReasoningText").textContent = "";
+  if (!insightDialog.open) insightDialog.showModal();
+  insightDialog.scrollTop = 0;
+}
+
+window.insightProgress = function (payload) {
+  if (operation !== "batchExplain" || !insightStream || !payload) return;
+  const stream = insightStream;
+  if (payload.phase === "digest" && payload.digest) {
+    stream.digest = payload.digest;
+    renderInsight({digest: payload.digest, analysis: {text: "", reasoning_text: "", model: ""}, saved: ""});
+    $("#insightLive").textContent = t("证据已就绪，正在等待模型响应…");
+    return;
+  }
+  if (payload.phase === "reasoning") {
+    stream.reasoning += payload.text || "";
+    const block = $("#insightReasoning");
+    block.hidden = false;
+    block.open = true;
+    $("#insightReasoningText").textContent = stream.reasoning;
+    $("#insightLive").textContent = t("模型正在思考…");
+    if (!stream.scrolled) {
+      stream.scrolled = true;
+      block.scrollIntoView({block: "nearest"});
+    }
+    return;
+  }
+  if (payload.phase === "text") {
+    stream.text += payload.text || "";
+    if (stream.text) renderInsightMarkdown($("#insightText"), stream.text);
+    $("#insightLive").textContent = t("模型正在生成解读…");
+    return;
+  }
+  if (payload.phase === "done") {
+    $("#insightLive").textContent = t("正在保存解读…");
+  }
+};
+
 window.insightOperatorResult = function (action, reply) {
   if (action === "batchExplain") {
     const pendingId = window.insightPending || insightDialog.dataset.batch || null;
     window.insightPending = null;
     setTimeout(render, 0);
-    if (reply.cancelled) return true;
+    if (reply.cancelled) {
+      insightStream = null;
+      if (insightDialog.open) insightDialog.close();
+      return true;
+    }
     if (reply.code === "llm_config_required") {
+      insightStream = null;
+      if (insightDialog.open) insightDialog.close();
       setTimeout(() => openLLMDialog(pendingId), 0);
       return true;
     }
     if (reply.error) {
+      insightStream = null;
+      if (insightDialog.open) {
+        $("#insightLive").textContent = "";
+        $("#insightText").textContent = t("批次解读失败：{error}", {error: translateDiagnostic(reply.error)});
+      }
       showInsightError(reply.error);
       return true;
     }
+    insightStream = null;
     renderInsight(reply);
     return true;
   }
@@ -239,6 +309,7 @@ window.insightOperatorResult = function (action, reply) {
       llmDialog.close();
       setTimeout(() => {
         window.insightPending = next;
+        beginInsightLive(next);
         send("batchExplain", {id: next});
       }, 0);
     }
@@ -248,6 +319,7 @@ window.insightOperatorResult = function (action, reply) {
 };
 
 window.relocalizeInsight = function () {
+  if (insightStream) return;
   if (insightReply && insightDialog.open) renderInsight(insightReply);
   if (llmSettingsReply) $("#llmKeyNote").textContent = llmKeyNote();
 };

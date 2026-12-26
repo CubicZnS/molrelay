@@ -322,3 +322,6 @@ CLI: `python -m molrelay batch explain <fetched-dir> --out <new-dir>` writes `di
 `--digest-only`, it also calls the configured endpoint and writes `llm-analysis.json` and
 `llm-analysis.md`. `--endpoint` / `--model` override the saved settings for one call. The code path
 is intentionally not part of the HTTP, worker or conformer-v1 contract.
+
+
+Build 29 adds local NDJSON progress on the same bridge protocol (no HTTP change). A batchExplain request with progress=true makes operator_ui.main emit `{"progress":{"phase":"digest","digest":...}}`, then coalesced `{"phase":"reasoning"|"text","text":...}` deltas (~80 ms) from an OpenAI-compatible SSE `stream:true` response (reasoning_content/content; stream_options.include_usage), then `{"phase":"done","saved":...}`. Swift routes them to JS insightProgress. The insight dialog opens immediately on the click, before the native Operator prompt; digest/progress lines fill the table, expand the reasoning `<details>` live and append the answer. The final operatorResult still carries the complete digest/analysis/saved record. Fallback for a non-SSE JSON response is supported; no API key is ever included in progress messages.

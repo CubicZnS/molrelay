@@ -184,6 +184,88 @@ class ExplainTests(unittest.TestCase):
         ):
             explain.chat_completion([], endpoint="https://x", model="m", api_key="k")
 
+    def test_chat_completion_stream_emits_reasoning_and_text_deltas(self):
+        class Response:
+            def __init__(self):
+                self.headers = {"Content-Type": "text/event-stream; charset=utf-8"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def __iter__(self):
+                return iter(self.lines)
+
+        def chunk(delta, finish=None, **extra):
+            body = {
+                "model": "streamed-model",
+                "choices": [{"delta": delta, "finish_reason": finish}],
+            }
+            body.update(extra)
+            return ("data: " + json.dumps(body, ensure_ascii=False) + "\n").encode()
+
+        response = Response()
+        response.lines = [
+            chunk({"reasoning_content": "先看"}),
+            chunk({"reasoning_content": "证据。"}),
+            chunk({"content": "## 一句话结论\n"}),
+            chunk({"content": "OK"}, finish="stop"),
+            chunk({}, usage={"total_tokens": 20}),
+            b"data: [DONE]\n",
+        ]
+        deltas = []
+        with patch.object(explain.urllib.request, "urlopen", return_value=response) as opened:
+            reply = explain.chat_completion_stream(
+                [{"role": "user", "content": "hi"}],
+                endpoint="https://api.example.com/chat/completions",
+                model="m",
+                api_key="secret",
+                on_delta=lambda field, text: deltas.append((field, text)),
+            )
+        self.assertEqual(
+            deltas,
+            [
+                ("reasoning", "先看"),
+                ("reasoning", "证据。"),
+                ("text", "## 一句话结论\n"),
+                ("text", "OK"),
+            ],
+        )
+        self.assertEqual(reply["text"], "## 一句话结论\nOK")
+        self.assertEqual(reply["reasoning_text"], "先看证据。")
+        self.assertEqual(reply["usage"], {"total_tokens": 20})
+        self.assertEqual(reply["finish_reason"], "stop")
+        request = opened.call_args.args[0]
+        payload = json.loads(request.data)
+        self.assertTrue(payload["stream"])
+        self.assertEqual(reply["model"], "streamed-model")
+
+    def test_analyze_digest_passes_delta_callback_to_stream(self):
+        digest = explain.digest_from_folder(self.partial())
+        deltas = []
+        with patch.object(
+            explain,
+            "chat_completion_stream",
+            return_value={
+                "text": "最终",
+                "reasoning_text": "先想",
+                "model": "m",
+                "usage": {},
+                "finish_reason": "stop",
+            },
+        ) as stream:
+            record = explain.analyze_digest(
+                digest,
+                {"endpoint": "https://api.example.com", "model": "m"},
+                "k",
+                on_delta=lambda field, text: deltas.append((field, text)),
+            )
+        self.assertTrue(stream.call_args.kwargs["on_delta"])
+        self.assertEqual(record["text"], "最终")
+        self.assertEqual(record["reasoning_text"], "先想")
+
     def test_analysis_record_binds_prompt_and_digest(self):
         digest = explain.digest_from_folder(self.partial())
         messages = explain.build_messages(digest)
