@@ -285,3 +285,8 @@ during failures. A language switch must not advance the timestamp.
 - 修复高亮 bug：`studioOpenPlan()` 先 `studioClearSelection()`（selected=null、review hidden、stdio list 重绘），所以点「新研究规划」/「新对话」/打开规划都会让所有任务不高亮；`agentNewThread` 也 clear；任务详情 X 现在回 `plan` 并 clear。任务点击仍高亮选中项。
 - 验证：默认加载 studioView=plan、body.studio-open、masthead 75px/device 70px、.workspace none；点击任务 active=1，点新研究规划 active=0、selected null、view plan。无头 Chrome 无异常；test_panel 加默认 plan/selection 断言；182 tests、ruff/format、mypy、compileall、swiftc -typecheck 通过。
 - Build 42：`./scripts/build-panel.sh /tmp/MolRelay-build42.app`，签名验证通过，备份 `/tmp/MolRelay-build41-backup-1798298398.app`，替换 `~/Applications/MolRelay.app` 并重启旧 78909 → 新 pid 80176。未改 controller/worker；未改 plan-v1 语义。
+
+## 2026-12-26 深夜续 · panel 2.0 build 43 · 工具栏按钮统一
+
+- 用户截图指出旧运行台工具栏的「AI 研究规划」按钮与旁边不一致：该按钮没被加入 `#new, #newBatch, #recoverAll` 的公共 CSS 组，仍是浏览器默认圆角浅蓝按钮。修复：把 #agentOpen 加入该组并加入 #newBatch:hover/#recoverAll:hover 的 hover 组；computed style 与 newBatch、recoverAll 一致（display flex，padding 9px 14px，1px solid rgb(25,27,30)，border-radius 0，transparent，12.32px/600）。无行为变更。
+- 验证 182 tests、ruff/format、mypy、compileall、swiftc；无头 Chrome 确认三者 style 完成一致。直接 ssh timeout 后，用临时 `/tmp/molrelay-sshwrap/ssh`（套 `/usr/bin/ssh -J win`）重跑 build 成功。Build 43 安装：备份 `/tmp/MolRelay-build42-backup-1798298564.app`，旧 pid 80176 → 新 pid 80707。
