@@ -1,15 +1,19 @@
 """Native panel actions. No remote shell or externally supplied Gaussian route."""
 
 import json
+import os
 import re
+import socket
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, TypeAdapter, ValidationError
 
@@ -844,6 +848,95 @@ def compact(review: dict) -> dict:
     return copied
 
 
+@contextmanager
+def _windows_relay(origin: str):
+    """Route controller requests through SSH via the Windows node when possible.
+
+    A Windows SSH jump gives this Mac a ~7 ms direct Tailscale path to the Mac mini where
+    the campus network blocks MacBook-to-mini direct connections. Yields the local endpoint
+    or None; while active, sockets for the pinned controller host are redirected to the tunnel.
+    """
+    if sys.platform != "darwin" or os.environ.get("MOLRELAY_DISABLE_WINDOWS_RELAY") == "1":
+        yield None
+        return
+    parsed = urlsplit(origin)
+    host, port = parsed.hostname, parsed.port
+    if not host or not port:
+        yield None
+        return
+    try:
+        records = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        addresses = [str(record[4][0]) for record in records]
+    except OSError:
+        yield None
+        return
+    address = next((item for item in addresses if ":" not in item), None)
+    if address is None:
+        yield None
+        return
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        probe.bind(("127.0.0.1", 0))
+        local_port = int(probe.getsockname()[1])
+    finally:
+        probe.close()
+    command = [
+        "/usr/bin/ssh",
+        "-N",
+        "-T",
+        "-oBatchMode=yes",
+        "-oStrictHostKeyChecking=yes",
+        "-oConnectTimeout=10",
+        "-oExitOnForwardFailure=yes",
+        "-oServerAliveInterval=15",
+        "-J",
+        "win",
+        "-L",
+        f"127.0.0.1:{local_port}:{address}:{port}",
+        "mac-mini",
+    ]
+    try:
+        process = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        yield None
+        return
+    original = socket.getaddrinfo
+    ready = False
+    try:
+        for _ in range(60):
+            if process.poll() is not None:
+                break
+            try:
+                socket.create_connection(("127.0.0.1", local_port), timeout=0.2).close()
+                ready = True
+                break
+            except OSError:
+                time.sleep(0.1)
+        if ready:
+
+            def redirected(target, service, *args, **kwargs):
+                if target == host and service == port:
+                    return original("127.0.0.1", local_port, *args, **kwargs)
+                return original(target, service, *args, **kwargs)
+
+            socket.getaddrinfo = redirected  # type: ignore[assignment]
+        yield (host, port, local_port) if ready else None
+    finally:
+        socket.getaddrinfo = original
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=2)
+
+
 def download(
     api: Client,
     job_id: str,
@@ -951,14 +1044,16 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
         if action == "appendCubes":
             return append_cubes(api, request["id"], request["mode"], request["folder"])
         if action == "download":
-            return download(
-                api,
-                request["id"],
-                Path(request["folder"]),
-                receipts,
-                request.get("attempt"),
-                progress,
-            )
+            with _windows_relay(origin) as relay:
+                reply = download(
+                    api,
+                    request["id"],
+                    Path(request["folder"]),
+                    receipts,
+                    request.get("attempt"),
+                    progress,
+                )
+            return {**reply, "via": "windows-relay"} if relay else reply
         raise PlanError("不支持该操作。")
     except PlanError as exc:
         return {"error": str(exc)}

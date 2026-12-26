@@ -275,6 +275,7 @@ const EN = {
   "已追加 · {note}": "Appended · {note}",
   "复核意见已单独保存，原判定未修改。": "Reviewer note saved separately; the original verdict is unchanged.",
   "已校验并保存，已在访达中显示。": "Verified and saved; shown in Finder.",
+  "已校验并保存，已在访达中显示（经 Windows 中转）。": "Verified and saved; shown in Finder (via Windows relay).",
   "请先核对输入并勾选确认。": "Review the input and tick the confirmation box first.",
   "请先导入单个分子。": "Import a single molecule first.",
   "请先输入分子或计算需求。": "Enter a molecule or calculation request first.",

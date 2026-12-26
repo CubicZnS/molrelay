@@ -200,3 +200,11 @@
 - Swift: `activeAction` + `explainEpoch` + `explainProcess`；cancelExplain 仅 operating && activeAction==batchExplain 时生效：epoch++、finish(["cancelled":true])（→operatorResult→JS 清 insightStream、恢复按钮、关 dialog、#receipt「已取消解读。」）、task.terminate()、1s 后 isRunning 则 SIGKILL。`run` 新增 started 回调；started 若 epoch 已失效即 terminate（覆盖取消先于启动回调的竞态）。progress/completion 都用 epoch guard；取消不调用 _save_explanation，不落半截 analysis。
 - 验证：167 tests OK、ruff/check/format、mypy、compileall、swiftc；headless Chrome：点击立即开窗→digest→reasoning→text→final 后点「重新解读」→「取消解读」发消息、live 文字、operatorResult(cancelled) 后 dialog 关闭、operation=null、receipt「已取消解读。」；exceptions=[]。
 - 构建 build 30（备份 `/tmp/MolRelay-build29-backup-1798255241.app`），安装并重启 pid 34221。未新开 controller route；取消后需重新点「解读」从头开始（不会延续半截）。
+
+
+## 2026-12-26 · Windows 中转下载（panel 2.0 build 31）
+
+- 校园网下 MacBook↔Mac mini 走 DERP(nue)、无直连；但 MacBook↔Windows、Windows↔Mac mini 均直连（ping ≈7ms）。用户选“用 Windows 中转”。
+- operator_ui 新增 `_windows_relay(origin)` 上下文：固定 `ssh -N -T -oBatchMode=yes -oStrictHostKeyChecking=yes -oConnectTimeout=10 -oExitOnForwardFailure=yes -oServerAliveInterval=15 -J win -L 127.0.0.1:<free>:<mini-tailscale-ip>:8443 mac-mini`；等待 loopback 端口就绪（≤6s）后只在下载期间临时重定向 `socket.getaddrinfo((host,8443))` 到本地端口（TLS SNI/证书仍用原 hostname），finally 恢复并 terminate→wait→kill ssh。`handle` 的 download 分支包在 with 中；就绪时 reply 带 `via:"windows-relay"`，JS 提示「经 Windows 中转」，失败/超时回退原直连；`MOLRELAY_DISABLE_WINDOWS_RELAY=1` 禁用。
+- 验证：`_windows_relay` 0.74s 就绪，Client(错误 token).request('/nodes') 得 401（隧道+证书通）；20MiB 经 ssh -J 实测 5.35s (~3.9MB/s)。新增 disable 测试，168 tests/ruff/mypy/compileall OK。build31 已装并重启 pid 35570（backup /tmp/MolRelay-build30-backup-1798256002.app）。
+- 另：用户 11:22 发起的 c014 全量下载在原直连路径上于 11:30:21 已完成（`~/Desktop/MolRelay-aabe5c772ff4e48a402aa13729785d9e`，11MB，analysis 已生成）；在切口令时它刚下完。现在后续「下载结果」自动优先走 Windows 中转。

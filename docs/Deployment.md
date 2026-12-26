@@ -150,6 +150,16 @@ API 返回的原始 `reasoning_content`（deepseek-flash 会产生；不返回�
 
 离线索引来自 [chemicals 1.5.2](https://pypi.org/project/chemicals/1.5.2/) 的六张标识符表，排除校验位无效、缺失结构或结构标识冲突的记录。它不是完整的 [CAS REGISTRY](https://www.cas.org/cas-data/cas-registry)。名称快捷表覆盖 20 种常见物质，其他条目按 CAS 号检索。多组分、结构不明、立体化学未指定或元素不受支持时，请核实计算对象后再提供结构。
 
+### Windows 中转下载（panel 2.0 build 31）
+
+「下载结果」现在先尝试经 Windows 中转（本机到 Windows 约 7 ms 直连，Windows 到 Mac mini 也是直连）。
+operator_ui 用固定的 `ssh -N -L 127.0.0.1:<临时端口>:<Mac mini Tailscale IP>:8443 -J win mac-mini`
+建立 loopback 隧道，只在这个下载动作期间把 controller hostname 的 `getaddrinfo` 指向本地端口；
+TLS 的 SNI 和证书校验仍用原 hostname。隧道在约 1 秒内就绪（此网络实测 0.74 s）；20 MiB 约 5.35 s
+（≈3.9 MB/s），相比 DERP 的约 1 MiB / 2 分钟的卡顿快很多。若 ssh 中转不可用（6 秒内未就绪/失败），
+自动回退到原来的直连下载。成功回执带 `via: "windows-relay"`，界面提示「经 Windows 中转」。
+可设 `MOLRELAY_DISABLE_WINDOWS_RELAY=1` 禁用中转。controller、worker 和下载校验流程不变。
+
 ### 状态说明
 
 - 面板使用已有 SSH 别名 `mac-mini`、`win` 和已验证的主机密钥，以当前用户权限运行固定只读查询。无需在面板中输入口令。

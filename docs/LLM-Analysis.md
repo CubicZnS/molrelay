@@ -101,7 +101,7 @@ reasoning 文本，不是本机程序日志，也不保证完整或正确；`ana
 
 - 合成测试：部分批次 → `incomplete` + `eligible_subset`、完整批次 → complete；设置地址/模型校验；
   OpenAI 兼容响应解析；prompt/digest 哈希绑定；`--digest-only` CLI。
-- 单元测试：`python -m unittest discover -s tests -v` → 167 tests OK；`ruff check .`、
+- 单元测试：`python -m unittest discover -s tests -v` → 168 tests OK；`ruff check .`、
   `ruff format --check .`、`mypy molrelay`、`python -m compileall -q molrelay` 通过。
 - 真实批次 `81ea132c87a942ee9a42115e13505076`（20 步乙二醇 OptFreq，B3LYP/6-31G(d)，
   Toluene）生成摘要并调用 DeepSeek：19 succeeded（16 normal、3 review），1 failed；

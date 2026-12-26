@@ -272,7 +272,7 @@ function operatorResult(reply) {
     input.value="";
     hint(t("复核意见已单独保存，原判定未修改。"));
   } else if (action==="download") {
-    hint(t("已校验并保存，已在访达中显示。"));
+    hint(t(reply.via === "windows-relay" ? "已校验并保存，已在访达中显示（经 Windows 中转）。" : "已校验并保存，已在访达中显示。"));
     showReview(reply);
   } else if (action==="recover") {
     $("#receipt").hidden = false;

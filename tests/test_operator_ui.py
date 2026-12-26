@@ -520,3 +520,12 @@ class OperatorTest(unittest.TestCase):
             any(event["phase"] == "text" and event["text"] == "结论" for event in events)
         )
         self.assertEqual(events[0]["digest"]["coverage"]["total"], 2)
+
+    def test_windows_relay_can_be_disabled_or_skipped(self):
+        import os
+
+        with (
+            patch.dict(os.environ, {"MOLRELAY_DISABLE_WINDOWS_RELAY": "1"}),
+            operator_ui._windows_relay("https://mac-mini.tailbe3bf4.ts.net:8443") as relay,
+        ):
+            self.assertIsNone(relay)
