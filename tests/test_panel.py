@@ -144,3 +144,73 @@ class PanelTest(unittest.TestCase):
             "正在连接 Mac mini，等待下载数据…",
             (root / "i18n.js").read_text(encoding="utf-8"),
         )
+
+    def test_panel_motion_stays_restrained(self):
+        root = Path("panel")
+        css = (root / "panel.css").read_text(encoding="utf-8")
+        script = (root / "panel.js").read_text(encoding="utf-8")
+        self.assertIn("dialog[open] { animation: rise .2s ease-out; }", css)
+        self.assertIn("translateY(8px) scale(.985)", css)
+        self.assertIn("--dialog-origin-x", css)
+        self.assertIn("HTMLDialogElement.prototype.showModal = function(...args)", script)
+        self.assertIn('style.setProperty("--dialog-origin-x"', script)
+        self.assertIn(
+            ".batch-group.stagger-steps .batch-steps > .grid:nth-child(-n+6) "
+            "{ animation: batch-step-in .05s ease-out both; "
+            "animation-delay: calc(var(--step-order) * 40ms); }",
+            css,
+        )
+        self.assertIn('if (index < 6) step.style.setProperty("--step-order"', script)
+        self.assertIn(
+            'if (detail.open && !wasOpen) detail.classList.add("stagger-steps");', script
+        )
+        reduced = css.split("@media (prefers-reduced-motion: reduce)", 1)[1]
+        self.assertIn("animation: none !important; transition: none !important;", reduced)
+        self.assertIn(
+            "dialog[open] { animation: dialog-fade .12s linear !important; }", reduced
+        )
+        fade = css.split("@keyframes dialog-fade", 1)[1].split("}", 1)[0]
+        self.assertIn("opacity", fade)
+        self.assertNotIn("transform", fade)
+
+
+class QueueProbeTests(unittest.TestCase):
+    def test_mini_reuse_and_deadline(self):
+        from panel.snapshot import probe
+
+        with (
+            tempfile.TemporaryDirectory(dir="/tmp") as root,
+            patch("panel.snapshot.Path.home", return_value=Path(root)),
+            patch("panel.snapshot.subprocess.run") as run,
+        ):
+            run.return_value.stdout = b'{"api":true,"jobs":[]}'
+            mini, error, _ = probe("mac-mini", "python", "mini.py", Mini)
+            self.assertIsNone(error)
+            self.assertEqual(mini.jobs, [])
+            self.assertEqual(run.call_args.kwargs["timeout"], 60)
+            self.assertIn("-oControlPersist=90", run.call_args.args[0])
+            self.assertIn("-oStrictHostKeyChecking=yes", run.call_args.args[0])
+            run.return_value.stdout = b'{"attempts":[]}'
+            probe("win", "python", "windows.py", Windows)
+            self.assertEqual(run.call_args.kwargs["timeout"], 25)
+            self.assertNotIn("-S", run.call_args.args[0])
+
+    def test_errors_are_distinct(self):
+        import subprocess
+
+        from panel.snapshot import probe
+
+        with (
+            patch("panel.snapshot.mini_options", return_value=[]),
+            patch("panel.snapshot.subprocess.run") as run,
+        ):
+            for exception, code in [
+                (subprocess.TimeoutExpired("ssh", 60), "timeout"),
+                (subprocess.CalledProcessError(255, "ssh"), "ssh"),
+                (subprocess.CalledProcessError(1, "ssh"), "command"),
+                (OSError(), "local"),
+                (None, "invalid"),
+            ]:
+                run.side_effect = exception
+                run.return_value.stdout = b"bad data"
+                self.assertEqual(probe("mac-mini", "python", "mini.py", Mini)[1], code)

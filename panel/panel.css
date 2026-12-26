@@ -151,6 +151,8 @@ button.primary:disabled { opacity: .5; cursor: wait; transform: none; box-shadow
 .batch-insight:disabled { opacity: .55; cursor: wait; }
 .batch-insight svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .batch-steps .grid { padding-left: 42px; background: rgba(251,248,240,.45); }
+.batch-group.stagger-steps .batch-steps > .grid:nth-child(-n+6) { animation: batch-step-in .05s ease-out both; animation-delay: calc(var(--step-order) * 40ms); }
+@keyframes batch-step-in { from { opacity: 0; transform: translateY(4px); } }
 .batch-step-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .batch-step-key { color: var(--accent); font: .65rem/1.3 var(--mono); }
 
@@ -205,8 +207,10 @@ button.primary:disabled { opacity: .5; cursor: wait; transform: none; box-shadow
 
 /* Dialogs */
 dialog { width: min(62rem, 95vw); max-height: 90vh; margin: auto; padding: 0; border: 1px solid var(--ink); border-radius: 0; background: var(--paper-high); color: var(--ink); box-shadow: 16px 16px 0 rgba(25,27,30,.2); overflow: auto; }
+dialog { transform-origin: calc(50% + var(--dialog-origin-x, 0px)) calc(50% + var(--dialog-origin-y, 0px)); }
 dialog[open] { animation: rise .2s ease-out; }
-@keyframes rise { from { transform: translateY(8px); opacity: .3; } }
+@keyframes rise { from { transform: translateY(8px) scale(.985); opacity: .3; } }
+@keyframes dialog-fade { from { opacity: .3; } }
 dialog::backdrop { background: rgba(25,27,30,.58); backdrop-filter: blur(5px); }
 #create, #batchEditor { width: min(82rem, 96vw); }
 .dialog-close { position: sticky; top: 13px; z-index: 3; float: right; display: grid; place-items: center; width: 32px; height: 32px; margin: 13px 14px 0 0; padding: 0; border: 1px solid var(--line); background: var(--paper-high); }
@@ -342,4 +346,7 @@ dialog fieldset { min-width: 0; margin: 0; padding: 24px 40px 28px; border: 0; }
   .batch-meta { grid-column: 2; text-align: left; }
   .batch-actions { grid-column: 3; grid-row: 1 / span 2; align-self: start; }
 }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  dialog[open] { animation: dialog-fade .12s linear !important; }
+}

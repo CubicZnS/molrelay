@@ -343,3 +343,31 @@ Run the synthetic folder checks on macOS with
 `swiftc panel/ElectronCloud.swift tests/ElectronCloudTests.swift -o /tmp/molrelay-cloud-check && /tmp/molrelay-cloud-check`.
 For integration, open a downloaded task, verify density and both orbital labels, then
 reopen the task after restart and check that an unrelated folder is rejected.
+
+## Panel 2.0 build 38 · Mac mini queue diagnostics
+
+Local panel-v1 snapshots add optional mini_error (ssh, timeout, command, invalid,
+local or queue) and mini_seconds. A missing jobs list never supersedes a valid
+in-memory queue. Reuse only the read-only Mac mini SSH probe connection for 90 s
+of idle time. Allow 20 s to connect within a 60 s query deadline. Windows retains
+its existing limits. Never forward stderr or remote output on failure.
+
+## Panel 2.0 build 39 · restrained motion
+
+Dialog entry keeps its 200ms ease-out 8px rise and fade. Opening a batch group
+stagger-animates only its first six visible steps: 50ms ease-out at 40ms intervals
+(last starts at 200ms, the sequence ends at 250ms). The stagger class is added only
+by a closed-to-open toggle; a 10s snapshot rebuild of an already expanded group
+must not replay it.
+
+Under `prefers-reduced-motion: reduce`, all animations and transitions are disabled
+and dialog opening uses only a 120ms opacity fade. The breathing status dot is static.
+
+## Panel 2.0 build 40 · dialog origin
+
+A showModal wrapper sets CSS dialog-origin variables from the latest pointerdown
+(valid for 5 s) or the keyboard-focused trigger centre (button, summary or link).
+The values are offsets from the viewport centre; dialogs are centred. Untriggered
+programmatic opens clear the variables back to centre. The 200ms ease-out `rise`
+now adds scale(.985 → 1) around that origin alongside the existing 8px rise.
+Reduced motion keeps the opacity-only 120ms fade without scaling.

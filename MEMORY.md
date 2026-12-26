@@ -239,3 +239,25 @@ parser and rendering fragments directly. Keep the teaching and crystal interface
 the standalone app only. Rebuild the panel to update its embedded viewer.
 
 Build 36 embeds panel.css alongside the Cube viewer. Keep the WebGL canvas full-window with the controls layered above it. Build 37 uses black backgrounds and white text in the viewer only, retaining the panel fonts and square controls.
+
+## Panel 2.0 build 38 · Mac mini refresh
+
+A working SSH queue query took 38 s over DERP. The old 25 s deadline mislabeled
+timeouts as unavailable SSH. Use the panel-specific 90 s idle SSH master and a 60 s
+query deadline. Keep the last valid queue and its original receipt time in memory
+during failures. A language switch must not advance the timestamp.
+
+## 2026-12-26 晚上 · panel 2.0 build 39 · 动效克制
+
+- 用户分享「让 AI 做的动效不廉价的 12 个细节」截图并问哪些能用在面板；审阅后只做两项：批次展开错开出场、减弱动效补全。
+- 错开出场：`panel.css` 的 `.batch-group.stagger-steps .batch-steps > .grid:nth-child(-n+6)` 是 50ms ease-out、从 opacity 0 / translateY(4px) 到正常；`panel.js` 只给前 6 个 step 写 `--step-order`（0–5），delay = 0,40,…,200ms，最后于 250ms 结束。`batchNode` 在 toggle 用 `wasOpen` 判断：只有真正从关闭到展开才加 `stagger-steps`；10 秒 snapshot 的 `replaceChildren` 重建已展开组不会重播。关闭时移除 class，重新展开可再次播放。
+- `prefers-reduced-motion: reduce`：`*, *::before, *::after` 同时关闭 animation 和 transition（折叠箭头、下载条、呼吸点等）；`dialog[open]` 改为 120ms 纯 opacity 的 `dialog-fade`（不再 translateY）。
+- 验证：171 tests OK（新增 `test_panel_motion_stays_restrained`；其余为 build 38 同一工作区），ruff check/format、mypy、compileall 通过。headless Chrome：6 个动画 delay 0–200ms 每 40ms、dur 50ms，全部在 250ms 后 opacity=1；receive 重绘后 0 动画；真实 summary click 无动画关闭，重开又得 6 个；reduce 下动画 keyframes 只有 opacity，chevron/progress transition 0s，breathe none；normal 恢复 rise/.15s/breathe；pageerror=[]。
+- build 39 已构建、签名并安装重启：备份 `/tmp/MolRelay-build38-backup-1798289204.app`，旧 pid 55759 → 新 pid 66663。无 controller/worker 契约变更。
+
+## 2026-12-26 晚上（续）· panel 2.0 build 40 · dialog 从触发点展开
+
+- 接 build 39 后继续「从按钮/行展开」这条：dialog 的 rise 入场加 .985→1 轻微缩放，origin 指向点击处或触发控件。
+- `panel.js` 在 `HTMLDialogElement.prototype.showModal` 前算 origin：pointerdown 记录点击坐标（5s 内有效），keydown 清掉该点；无指针点时取 `activeElement.closest("button, summary, a")` 的中心（键盘 Enter）。`--dialog-origin-x/y` 是相对 viewport 中心的 px 偏移（dialog 居中），无触发点时 remove 回中心，再调用原生 showModal。`panel.css` 的 dialog 用 `transform-origin: calc(50% + var(...)) x2`，`@keyframes rise` 的 from 由 translateY(8px) 改为 translateY(8px) scale(.985)；reduced motion 仍是 120ms opacity-only dialog-fade，不缩放。
+- 验证：171 tests、ruff check/format、mypy、compileall 通过。headless Chrome：点击 #new 后 transform-origin = 点击中心（误差<1px），keyframe 有 scale(0.985)，rise 200ms；键盘 Enter 用 focus 按钮中心；无触发点程序化 showModal 清空变量并回中心；点行打开详情同样锚定；build 39 的 stagger / reduced-motion 断言仍全过；pageerror=[]。
+- build 40 已构建、签名、安装并重启：备份 `/tmp/MolRelay-build39-backup-1798289459.app`，旧 pid 66663 → 新 pid 67163。无 controller/worker 契约变更。

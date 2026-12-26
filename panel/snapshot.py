@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
@@ -100,7 +101,30 @@ def merge(mini: Mini | None, win: Windows | None) -> dict:
     }
 
 
-def probe[T: Strict](host: str, program: str, script: str, schema: type[T]) -> T | None:
+def mini_options() -> list[str]:
+    # The panel starts a fresh Python process on every refresh.
+    folder = Path.home() / ".cache" / "molrelay-ssh"
+    options = [
+        "-C",
+        "-oConnectTimeout=20",
+        "-oServerAliveInterval=10",
+        "-oServerAliveCountMax=3",
+    ]
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if folder.is_symlink() or folder.stat().st_mode & 0o077 or len(bytes(folder)) > 52:
+            return options
+    except OSError:
+        return options
+    return options + ["-oControlMaster=auto", "-oControlPersist=90", "-S", str(folder / "%C")]
+
+
+def probe[T: Strict](
+    host: str, program: str, script: str, schema: type[T]
+) -> tuple[T | None, str | None, float]:
+    started = time.monotonic()
+    mini = host == "mac-mini"
+    options = mini_options() if mini else ["-oConnectTimeout=8"]
     try:
         reply = subprocess.run(
             [
@@ -109,7 +133,7 @@ def probe[T: Strict](host: str, program: str, script: str, schema: type[T]) -> T
                 "-oBatchMode=yes",
                 "-oStrictHostKeyChecking=yes",
                 "-oClearAllForwardings=yes",
-                "-oConnectTimeout=8",
+                *options,
                 host,
                 program,
             ],
@@ -117,11 +141,18 @@ def probe[T: Strict](host: str, program: str, script: str, schema: type[T]) -> T
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             check=True,
-            timeout=25,
+            timeout=60 if mini else 25,
         )
-        return schema.model_validate_json(reply.stdout)
-    except (OSError, subprocess.SubprocessError, ValidationError):
-        return None
+        return schema.model_validate_json(reply.stdout), None, time.monotonic() - started
+    except subprocess.TimeoutExpired:
+        error = "timeout"
+    except subprocess.CalledProcessError as exc:
+        error = "ssh" if exc.returncode == 255 else "command"
+    except ValidationError:
+        error = "invalid"
+    except OSError:
+        error = "local"
+    return None, error, time.monotonic() - started
 
 
 def snapshot() -> dict:
@@ -136,7 +167,14 @@ def snapshot() -> dict:
         pc = pool.submit(
             probe, "win", r"D:\MolRelay\.venv\Scripts\python.exe -IB -", "windows.py", Windows
         )
-        return merge(mac.result(), pc.result())
+        mini, error, elapsed = mac.result()
+        if mini is not None and mini.jobs is None:
+            error = "queue"
+        return {
+            **merge(mini, pc.result()[0]),
+            "mini_error": error,
+            "mini_seconds": round(elapsed, 2),
+        }
 
 
 if __name__ == "__main__":

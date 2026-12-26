@@ -18,13 +18,39 @@ const phases = {starting:"启动", link1:"Link 1", scf:"自洽场", optimization
 const science = {normal:"正常", review:"需复核", error:"异常"};
 let jobs = [], selected, filter = 0, pending = false, available = false;
 let lastMini = null, lastMiniAt = 0;
-let lastSnapshot = null;
+let lastSnapshot = null, slowTimer, slowRefresh = false;
+function queueFailure(code) {
+  return t(({timeout:"查询超时（60 秒）", ssh:"SSH 连接失败", command:"远端查询失败",
+    invalid:"队列数据格式异常", queue:"队列读取失败"})[code] || "本机探测失败");
+}
 let batchSummaries = new Map();
 const expandedBatches = new Set();
 const otherGroup = "__other__";
 let projectNames = Object.assign({}, window.__panelProjectNames || {});
 const dialog = $("dialog");
 const stateOrder = ["running","claimed","stale","returning","queued","waiting","blocked","succeeded","failed","cancelled"];
+let dialogOriginPoint = null;
+document.addEventListener("pointerdown", event => {
+  dialogOriginPoint = {x:event.clientX, y:event.clientY, at:performance.now()};
+}, true);
+document.addEventListener("keydown", () => { dialogOriginPoint = null; }, true);
+const nativeShowModal = HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal = function(...args) {
+  const active = document.activeElement;
+  const trigger = active instanceof Element ? active.closest("button, summary, a") : null;
+  const rect = trigger?.getBoundingClientRect();
+  const point = dialogOriginPoint && performance.now() - dialogOriginPoint.at < 5000
+    ? dialogOriginPoint : rect?.width && rect.height
+    ? {x:rect.left + rect.width / 2, y:rect.top + rect.height / 2} : null;
+  if (point) {
+    this.style.setProperty("--dialog-origin-x", Math.round(point.x - innerWidth / 2) + "px");
+    this.style.setProperty("--dialog-origin-y", Math.round(point.y - innerHeight / 2) + "px");
+  } else {
+    this.style.removeProperty("--dialog-origin-x");
+    this.style.removeProperty("--dialog-origin-y");
+  }
+  return nativeShowModal.apply(this, args);
+};
 
 function element(tag, text, cls) {
   const node = document.createElement(tag);
@@ -325,11 +351,19 @@ function batchNode(id, members, info = batchSummaries.get(id)) {
   actions.append(rename);
   summary.append(icon("m9 5 7 7-7 7"),title,element("span",bits.join(" · "),"batch-meta"),actions);
   const steps = element("div",null,"batch-steps");
-  steps.append(...members.map(row));
+  members.forEach((job,index) => {
+    const step = row(job);
+    if (index < 6) step.style.setProperty("--step-order", String(index));
+    steps.append(step);
+  });
   detail.append(summary,steps);
+  let wasOpen = detail.open;
   detail.addEventListener("toggle",() => {
     if (detail.open) expandedBatches.add(id);
     else expandedBatches.delete(id);
+    if (detail.open && !wasOpen) detail.classList.add("stagger-steps");
+    else if (!detail.open) detail.classList.remove("stagger-steps");
+    wasOpen = detail.open;
   });
   return detail;
 }
@@ -376,7 +410,7 @@ function render() {
   if (focus) rows.find(b => b.dataset.id === focus)?.focus({preventScroll:true});
   else if (focusBatch) rows.find(b => b.dataset.batch === focusBatch)?.querySelector("summary")?.focus({preventScroll:true});
   if (!rows.length) {
-    const empty = !available ? (pending ? t("正在读取队列…") : t("未能读取队列，请检查 Mac mini 的连接。")) :
+    const empty = !available ? (pending ? t("正在读取队列…") : queueFailure(lastSnapshot?.mini_error)) :
       !jobs.length ? t("队列中还没有任务") : search ? t("没有匹配的任务") : t("暂无{tab}任务", {tab:t(tabs[filter])});
     $("#rows").append(element("div",empty,"empty"));
   }
@@ -390,15 +424,24 @@ function deviceStatus(selector, label, cls, text) {
   line.textContent = text;
 }
 function receive(snapshot) {
+  clearTimeout(slowTimer);
+  slowRefresh = false;
   pending = false;
   $("#refresh").disabled = false;
-  lastSnapshot = snapshot;
-  const incoming = snapshot ?? {};
+  lastSnapshot = snapshot ?? {mini_error:"local"};
+  if (Array.isArray(lastSnapshot.mini?.jobs)) {
+    lastMini = lastSnapshot.mini;
+    lastMiniAt = Date.now();
+  }
+  paintSnapshot(lastSnapshot);
+}
+function paintSnapshot(incoming) {
   const mini = incoming.mini ?? null;
   const win = incoming.win ?? null;
-  if (mini) { lastMini = mini; lastMiniAt = Date.now(); }
-  const cached = !mini && Boolean(lastMini);
-  const shown = mini ?? lastMini;
+  const failed = !Array.isArray(mini?.jobs);
+  const cached = failed && lastMini !== null;
+  const shown = lastMini;
+  const reason = queueFailure(incoming.mini_error || (mini ? "queue" : "local"));
   available = Boolean(shown?.jobs);
   jobs = shown?.jobs ?? [];
   batchSummaries = new Map((shown?.batches ?? []).map(b => [b.id,b]));
@@ -408,24 +451,28 @@ function receive(snapshot) {
   }
   const queued = jobs.filter(j => j.state === "queued").length;
   const active = jobs.filter(j => j.state === "running").length;
-  const seen = shown?.seen;
   const lastAge = Math.max(0, Math.floor((Date.now() - lastMiniAt) / 1000));
-  if (!shown) deviceStatus("#queue",t("未连接"),"bad",t("SSH 连接不可用"));
+  const seen = shown?.seen == null ? null : shown.seen + lastAge;
+  if (slowRefresh) deviceStatus("#queue",t("延迟"),"warn",t("刷新较慢，仍在等待结果…"));
+  else if (failed) deviceStatus("#queue", cached ? t("缓存") : t("异常"), cached ? "warn" : "bad", reason);
   else if (!shown.api) deviceStatus("#queue",t("异常"),"warn",t("队列服务未响应"));
-  else if (cached) deviceStatus("#queue",t("延迟"),"warn",t("本次读取超时，显示 {age} 的数据", {age:ago(lastAge)}));
-  else deviceStatus("#queue",t("在线"),"online",available ? t("{n} 个任务待领取", {n:queued}) : t("队列读取失败"));
+  else if (incoming.mini_seconds >= 10) deviceStatus("#queue",t("网络延迟"),"warn",
+    t("已读取队列 · 耗时 {n} 秒",{n:Math.round(incoming.mini_seconds)}));
+  else deviceStatus("#queue",t("在线"),"online",t("{n} 个任务待领取", {n:queued}));
   const fresh = seen != null && seen <= 60;
-  const live = win?.active ?? active;
+  const live = win?.active ?? (cached ? 0 : active);
   const info = live ? t("{n} 个任务计算中", {n:live}) :
     seen == null ? t("暂无节点心跳") : !fresh ? t("节点心跳过期") :
     (shown.busy ? t("已领取") : t("空闲")) + t(" · {when}通信", {when:ago(seen)});
   deviceStatus("#worker",win ? t("在线") : fresh ? t("近期在线") : t("未确认"),
     win || fresh ? "online" : "warn", info);
   $("#worker").className = live ? "blue" : "";
-  $("#updated").textContent = t("更新于 {time}", {time:new Date().toTimeString().slice(0,8)});
+  $("#updated").textContent = lastMiniAt
+    ? t("队列更新于 {time}", {time:new Date(lastMiniAt).toTimeString().slice(0,8)})
+    : t("尚未读取队列");
   const messages = [];
-  if (cached) messages.push(t("Mac mini 本次读取超时，保留 {age} 成功读取的数据", {age:ago(lastAge)}));
-  if (!win) messages.push(t("Windows 进程不可用，无法确认计算阶段"));
+  if (cached || (slowRefresh && lastMini)) messages.push(t("正在显示缓存队列 · 上次成功读取于{age}", {age:ago(lastAge)}));
+  if (!win && !slowRefresh) messages.push(t("Windows 进程不可用，无法确认计算阶段"));
   if (seen > 60) messages.push(t("win01 上次通信在 {age}，无法仅凭心跳确定进程状态", {age:ago(seen)}));
   if (shown && !shown.api && available) messages.push(t("仅显示已保存的队列"));
   if (shown?.truncated) messages.push(t("仅显示最近 50 条已结束任务"));
@@ -433,7 +480,7 @@ function receive(snapshot) {
   render();
 }
 window.relocalizePanel = function () {
-  if (lastSnapshot !== null) receive(lastSnapshot);
+  if (lastSnapshot !== null || slowRefresh) paintSnapshot(lastSnapshot ?? {});
   else render();
   if (dialog.open) details();
   if (typeof window.relocalizeActions === "function") window.relocalizeActions();
@@ -446,6 +493,10 @@ function refresh() {
   pending = true;
   $("#refresh").disabled = true;
   if (!available) render();
+  slowTimer = setTimeout(() => {
+    slowRefresh = true;
+    paintSnapshot(lastSnapshot ?? {});
+  }, 10000);
   window.webkit.messageHandlers.refresh.postMessage(null);
 }
 $("input").oninput = render;
