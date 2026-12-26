@@ -20,6 +20,7 @@ mkdir -p "$CONTENTS/MacOS" "$RES/ui" "$BUILD/Icon.iconset"
 CLOUD="${MOLRELAY_ELECTRON_CLOUD:-$PWD/../../电子云可视化}"
 if [ -f "$CLOUD/tools/build-molrelay.mjs" ]; then
     mkdir "$RES/electron-cloud"
+    cp panel.css "$RES/electron-cloud/"
     npm install --prefix "$BUILD/cloud-deps" --prefer-offline --no-audit --no-fund --ignore-scripts \
         three@0.161.0 esbuild@0.27.7
     node "$CLOUD/tools/build-molrelay.mjs" "$BUILD/cloud-deps" "$RES/electron-cloud"

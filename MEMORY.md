@@ -231,3 +231,11 @@ Use the sibling 电子云可视化 project for Cube rendering. Rebuild its index
 the panel after changing the viewer. The Mac app embeds an offline copy, passes one
 local file to a separate WebView and preserves review flags from electronic.json.
 Desktop results can include appended cubes even when the original request was cubes=none.
+
+## Panel 2.0 build 35 · Cube-only viewer
+
+The companion build now reads parts/molrelay.html and parts/molrelay.js plus shared
+parser and rendering fragments directly. Keep the teaching and crystal interfaces in
+the standalone app only. Rebuild the panel to update its embedded viewer.
+
+Build 36 embeds panel.css alongside the Cube viewer. Keep the WebGL canvas full-window with the controls layered above it. Build 37 uses black backgrounds and white text in the viewer only, retaining the panel fonts and square controls.
