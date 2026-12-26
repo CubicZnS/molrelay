@@ -315,10 +315,28 @@ dialog fieldset { min-width: 0; margin: 0; padding: 24px 40px 28px; border: 0; }
 #batchPreview { margin: 10px 0 0; max-height: 230px; overflow: auto; padding: 13px 15px; border: 1px solid var(--line); background: var(--paper); font: .69rem/1.65 var(--mono); white-space: pre; }
 #batchConfirmed { margin-top: 12px; }
 
-/* Two-pane studio: task list on the left, selected content on the right. */
-body.studio-open { overflow: hidden; }
-body.studio-open > .masthead, body.studio-open > main { display: none; }
-.studio { position: fixed; inset: 0; z-index: 30; display: grid; grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr); background: var(--paper); }
+/* Default Codex-style shell: compact masthead and three-host band above the
+   permanent task list (left) and the current task/conversation (right). */
+body.studio-open { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+body.studio-open > .masthead { flex: none; padding: 10px 0 8px; align-items: center; gap: 16px; }
+body.studio-open > .masthead .identity { gap: 10px; align-items: center; }
+body.studio-open > .masthead .seal { width: 34px; height: 34px; font-size: 1rem; }
+body.studio-open > .masthead .eyebrow { font-size: .53rem; }
+body.studio-open > .masthead h1 { font-size: clamp(2.1rem, 3.8vw, 3rem); }
+body.studio-open > .masthead .mast-actions { gap: 3px; padding-bottom: 0; }
+body.studio-open > .masthead .clock { font-size: .62rem; }
+body.studio-open > .masthead .mast-buttons .quiet { padding: 5px 8px; font-size: .66rem; }
+body.studio-open > main { flex: none; }
+body.studio-open > main .workspace, body.studio-open > main .colophon { display: none; }
+body.studio-open .devices { margin-top: 4px; }
+body.studio-open .device { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; padding: 8px 14px 8px 0; align-items: center; }
+body.studio-open .device:not(.local) { padding-left: 14px; }
+body.studio-open .device .index { padding-top: 0; font-size: .55rem; }
+body.studio-open .device .eyebrow { font-size: .5rem; }
+body.studio-open .device h2 { margin: 0; font-size: clamp(1.05rem, 1.75vw, 1.35rem); }
+body.studio-open .device p:last-child { font-size: .67rem; }
+body.studio-open .device small { padding-top: 0; font-size: .57rem; }
+body.studio-open .studio { flex: 1 1 0; min-height: 0; width: min(1480px, calc(100% - clamp(28px, 5vw, 84px))); margin: 0 auto; display: grid; grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr); background: var(--paper); }
 .studio[hidden] { display: none !important; }
 .studio-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 16px 14px 10px; border-right: 1px solid var(--ink); background: linear-gradient(180deg, rgba(31,69,201,.07), transparent 34%), var(--paper-2); }
 .studio-side-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

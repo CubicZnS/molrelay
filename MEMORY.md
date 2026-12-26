@@ -278,3 +278,10 @@ during failures. A language switch must not advance the timestamp.
 - 验证：182 tests OK（新增 tests/test_agent_plan.py 10 项 + test_panel 双栏静态检查）；ruff check/format、mypy、compileall、swiftc -typecheck 通过。无头 Chrome（stub webkit bridge）：从主账本任务 click → 双栏 task，不弹 dialog；selectDrawing → structure → verified → agentPlan → reasoning/text → result → preview → confirm → batchSubmit id 匹配 → submitted；insight 右栏显示；中英切换；无 page exception。真实 DeepSeek 调用一次（deepseek-flash，乙醇）2.17s 得合法 plan，preview 8 步、max_jobs 8/max_parallel 2，未提交窗口/新作业。
 - Build 41：`./scripts/build-panel.sh /tmp/MolRelay-build41.app` 成功（新增 studio.js 到 bundle，Info.plist 41），备份 `/tmp/MolRelay-build40-backup-1798297554.app`，替换 `~/Applications/MolRelay.app` 并重启 pid 78909（旧 67163）。没有改 controller/worker/三机队列；未做 Windows 端到端验收或 §9 的 A1–A5 全套。
 - 文档：新增 docs/LLM-Planning.md（plan-v1、process/存储、限制）；README/Tech-Spec/PRD/Deployment/docs/ChemDraw-Research-Plan §9 改记「首个本地切片，未验收全套」。
+
+## 2026-12-26 深夜 · 默认 Codex 式双栏壳（panel 2.0 build 42）
+
+- 用户澄清：打开 app 直接就是双栏，不是进旧总览再点按钮；顶部 MolRelay 标题 + 三主机状态保留但略缩小，下面左列记录、右列默认大模型对话。实现：`studioShow("plan")` 在 studio.js 末尾调用作为启动状态；`body.studio-open` 下 body 为 100vh flex 列：缩小 masthead、三机 device band、隐藏旧 .workspace/.colophon，`.studio` 由 fixed overlay 改为 flex 剩余高度的 1480px 居中 grid；左栏运行台按钮仍可回旧总览（回总览时 workspace 显示、studio hidden）。
+- 修复高亮 bug：`studioOpenPlan()` 先 `studioClearSelection()`（selected=null、review hidden、stdio list 重绘），所以点「新研究规划」/「新对话」/打开规划都会让所有任务不高亮；`agentNewThread` 也 clear；任务详情 X 现在回 `plan` 并 clear。任务点击仍高亮选中项。
+- 验证：默认加载 studioView=plan、body.studio-open、masthead 75px/device 70px、.workspace none；点击任务 active=1，点新研究规划 active=0、selected null、view plan。无头 Chrome 无异常；test_panel 加默认 plan/selection 断言；182 tests、ruff/format、mypy、compileall、swiftc -typecheck 通过。
+- Build 42：`./scripts/build-panel.sh /tmp/MolRelay-build42.app`，签名验证通过，备份 `/tmp/MolRelay-build41-backup-1798298398.app`，替换 `~/Applications/MolRelay.app` 并重启旧 78909 → 新 pid 80176。未改 controller/worker；未改 plan-v1 语义。

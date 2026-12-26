@@ -147,8 +147,15 @@ function studioShow(view) {
 }
 
 function studioOpenPlan() {
+  studioClearSelection();
   studioShow("plan");
   if (!agentThread.length) $("#agentInput").focus();
+}
+
+function studioClearSelection() {
+  selected = null;
+  $("#review").hidden = true;
+  studioRenderList();
 }
 
 window.studioTaskOpen = () => studioView === "task" && !studioRoot.hidden;
@@ -192,7 +199,7 @@ window.studioOpenTask = function (id) {
 };
 
 window.studioCloseTask = function () {
-  if (studioView === "task") studioShow("empty");
+  if (studioView === "task") studioOpenPlan();
 };
 
 const studioInsightButton = document.createElement("button");
@@ -232,6 +239,7 @@ $("#studioSearch").oninput = studioRenderList;
 $("#agentNewThread").onclick = () => {
   if (agentStreaming) return agentComposerHint(t("请先停止当前生成。"), true);
   agentNewThread();
+  studioClearSelection();
   $("#agentInput").focus();
 };
 $("#agentModelSettings").onclick = () => {
@@ -764,3 +772,4 @@ window.relocalizeStudio = function () {
 };
 
 if (typeof window.studioSync === "function") window.studioSync();
+studioShow("plan");

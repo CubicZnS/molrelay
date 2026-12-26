@@ -190,6 +190,9 @@ class PanelTest(unittest.TestCase):
         self.assertIn("window.studioOperatorResult", studio)
         self.assertIn("window.agentProgress", studio)
         self.assertIn("window.studioOpenInsight", studio)
+        self.assertIn('studioShow("plan");', studio)
+        self.assertIn("function studioClearSelection()", studio)
+        self.assertIn("selected = null;", studio)
 
 
 class QueueProbeTests(unittest.TestCase):
