@@ -447,6 +447,7 @@ const EN = {
   "思考过程（模型返回的 reasoning）": "Reasoning (returned by the model)",
   "这是模型 API 返回的 reasoning_content 原文，不是本机程序日志，也不保证完整或正确。": "This is the raw reasoning_content returned by the model API, not a local program log; it may be incomplete or incorrect.",
   "模型用时 {n} 秒": "Model time {n} s",
+  "解读显示失败：{error}": "Could not show the reading: {error}",
   "先读这几条": "Read these first",
   "科学检查": "Science check",
   "问题": "Issues",

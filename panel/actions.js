@@ -166,9 +166,26 @@ function operatorResult(reply) {
     return;
   }
   busy(false);
-  if (window.insightOperatorResult && window.insightOperatorResult(action, reply)) {
-    operation = null;
-    return;
+  if (window.insightOperatorResult) {
+    try {
+      if (window.insightOperatorResult(action, reply)) {
+        operation = null;
+        return;
+      }
+    } catch (error) {
+      operation = null;
+      window.insightPending = null;
+      const receipt = $("#receipt");
+      receipt.hidden = false;
+      receipt.className = "error";
+      delete receipt.dataset.receiptKind;
+      delete receipt.dataset.receiptId;
+      receipt.textContent = t("解读显示失败：{error}", {
+        error: String((error && error.message) || error || "unknown"),
+      });
+      setTimeout(render, 0);
+      return;
+    }
   }
   if (action === "recoverAll") {
     const receipt = $("#receipt");

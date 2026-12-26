@@ -176,3 +176,10 @@
 - 面板：`#insightReasoning` 可折叠 details（summary 「思考过程（模型返回的 reasoning）」，免责声明：API 原文、非本机日志、可能不完整），`#insightReasoningText` 用 textContent；meta 行显示 `模型用时 {n} 秒`；EN 翻译齐全。旧分析无 reasoning 时隐藏该块。
 - 实测一次：elapsed 9.12s, reasoning 2324 chars / 636 reasoning tokens, text 3127 chars；提示词 state 语义修正后回答为“已结束但不完整”，不再说尚未结束。代码 164 tests, ruff check/format, mypy, compileall 通过。
 - 构建 2.0 build 27（备份 `/tmp/MolRelay-build26-backup-1798253815.app`），已安装 `~/Applications/MolRelay.app` 并重启（pid 31217）。再次点「解读」即可看到 reasoning 折叠块与用时。
+
+
+## 2026-12-26 11:05 · 「解读」不弹窗：重启 + 捕捉显示错误（panel 2.0 build 28）
+
+- 用户在 build 27 点「解读」后，operator_ui 已成功保存 `20261226-110104`（10.69s、reasoning 3383 字符、正文 2610 字符），但没看到对话框。无 bridge/JS 报错日志；用相同 digest+record 在无头 Chrome 以及独立 WKWebView harness 的 `evaluateJavaScript`、`callAsyncJavaScript` 两条路径均能 `showModal`（open true、reasoning 显示）。
+- 怀疑一次 render/JS 异常让 `operation` 卡在 batchExplain（导致之后 send 直接 return）。在 `operatorResult` 的 insight 分支加 try/catch：异常时清 operation/insightPending、在 #receipt 显示红字「解读显示失败：<message>」、setTimeout(render)；避免静默失败。build 28 已构建安装并重启（pid 32280；build27 备份 `/tmp/MolRelay-build27-backup-1798254303.app`）。
+- 已重启 App 清掉可能的 JS 状态后让用户重点「解读」；如再失败，顶部会显示错误文本。11:01 的已完成报告仍在 `analyses/81ea…/20261226-110104/analysis.md`。
