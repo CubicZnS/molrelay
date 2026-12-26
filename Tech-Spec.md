@@ -371,3 +371,36 @@ The values are offsets from the viewport centre; dialogs are centred. Untriggere
 programmatic opens clear the variables back to centre. The 200ms ease-out `rise`
 now adds scale(.985 → 1) around that origin alongside the existing 8px rise.
 Reduced motion keeps the opacity-only 120ms fade without scaling.
+
+## Planned next milestone · ChemDraw-first scientific planner
+
+This section is a design boundary, not a deployed contract. The existing local
+`structure-v1` / `template-v1` and native preview receipts are the baseline.
+The Agent must accept operator-confirmed structure and conformer references from
+ChemDraw imports, never model-generated molecular files, SMILES, XYZ, coordinates,
+connectivity or stereochemistry. User-confirmed charge and multiplicity belong to
+the structure/electronic-state input; an unresolved state fails closed.
+
+- Local parsers and geometry tools own the source digest, graph, atom mapping,
+  conformer generation, version/seed and validation. An edit invalidates the
+  confirmation and any dependent preview. User-supplied legacy structure paths
+  remain supported outside the ChemDraw-first workflow.
+- Define a strict versioned proposal model before implementation: confirmed
+  structure/conformer references, allowed template IDs and parameters, dependencies,
+  expected scientific checks and bounded resources. The LLM proposes; trusted
+  local code resolves references, checks compatibility and builds the exact deck(s).
+  No model-provided executable, arbitrary Gaussian route, path, filename or
+  credential is accepted. Keep structure files and raw geometry local by default.
+- The native operator confirmation binds the validated preview and generated
+  deck digest to an exact existing `gaussian-v1` or `batch-v1` submission. A plan
+  is not submission authorization. Controller/worker retain their current strict
+  protocol, capabilities, attempt fencing, budget and artifact validation.
+- Result parsing, scientific status, conformer deduplication, thermodynamic
+  arithmetic and coverage remain deterministic. Existing `batch-explain-v1`
+  provides advisory interpretation of verified evidence. Retry or follow-up still
+  requires a new reviewed plan and authorization; a claimed attempt is never
+  relaunched. No new network route or execution authority is planned for A1–A4.
+
+See [ChemDraw research plan §9](docs/ChemDraw-Research-Plan.md) for staged work
+and acceptance gates. Do not mark this milestone implemented until the contract,
+regression tests and independent Windows qualification are complete.

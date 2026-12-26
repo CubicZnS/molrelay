@@ -261,3 +261,11 @@ during failures. A language switch must not advance the timestamp.
 - `panel.js` 在 `HTMLDialogElement.prototype.showModal` 前算 origin：pointerdown 记录点击坐标（5s 内有效），keydown 清掉该点；无指针点时取 `activeElement.closest("button, summary, a")` 的中心（键盘 Enter）。`--dialog-origin-x/y` 是相对 viewport 中心的 px 偏移（dialog 居中），无触发点时 remove 回中心，再调用原生 showModal。`panel.css` 的 dialog 用 `transform-origin: calc(50% + var(...)) x2`，`@keyframes rise` 的 from 由 translateY(8px) 改为 translateY(8px) scale(.985)；reduced motion 仍是 120ms opacity-only dialog-fade，不缩放。
 - 验证：171 tests、ruff check/format、mypy、compileall 通过。headless Chrome：点击 #new 后 transform-origin = 点击中心（误差<1px），keyframe 有 scale(0.985)，rise 200ms；键盘 Enter 用 focus 按钮中心；无触发点程序化 showModal 清空变量并回中心；点行打开详情同样锚定；build 39 的 stagger / reduced-motion 断言仍全过；pageerror=[]。
 - build 40 已构建、签名、安装并重启：备份 `/tmp/MolRelay-build39-backup-1798289459.app`，旧 pid 66663 → 新 pid 67163。无 controller/worker 契约变更。
+
+## 2026-12-26 · 下一步开发：ChemDraw 优先的科学规划 Agent
+
+- 用户明确要求化学文件由 ChemDraw 生成，而不是由 LLM 生成。以用户确认的结构文件/结构引用为权威来源；LLM 只负责理解研究问题、提出受限计算方案、解释已校验结果和建议下一步，不生成或改写分子文件、坐标、连接关系、立体化学或 Gaussian deck。
+- 架构原则：结构确定性、计算确定性、决策智能化。RDKit 和已验证算法负责导入/构象/去重，确定性程序负责数值与科学判据；共享契约、controller/worker 权限和预算不由 LLM 决定。电子态须由用户确认，缺项先询问，不猜测。
+- 下一步顺序：可信结构引用与预览失效 → 版本化受限提案契约 → 确定性 deck/批次生成与原生人工授权 → Opt+Freq 和构象科研闭环 → 本地/Windows 实测验收。保留既有手工输入入口，Agent 不用它们静默替换 ChemDraw 来源。私有结构与完整几何默认留在本机，不开放任意命令或自动重启任务。
+- 已写入 PRD.md §3、Tech-Spec.md 的计划章节和 docs/ChemDraw-Research-Plan.md §9；仅为路线图，尚未实现 Agent 或更改线上协议。
+- 本次整理：面板 build 38–40 已有改动单独提交；本机完整 171 项测试通过（正常权限复测）、Ruff check/format、mypy、compileall 通过，真实本地 screen-v1 乙醇四候选演示成功。未重新部署三机或发起新的 Windows Gaussian 作业。
