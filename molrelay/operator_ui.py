@@ -752,6 +752,81 @@ def batch_explain(
     return {"digest": digest, "analysis": record, "saved": str(saved)}
 
 
+def agent_structure(request: dict) -> dict:
+    """Validate a typed structure intended for the research planner."""
+    from .drawing import drawing
+
+    kind = request.get("kind")
+    text = request.get("text")
+    if kind not in {"mol", "cdxml", "smiles"} or not isinstance(text, str):
+        raise PlanError("请选择单个 ChemDraw 结构或输入 SMILES。")
+    model = drawing(kind, text, bool(request.get("use_3d", False)))
+    return {
+        "structure": model,
+        "source": {"kind": kind, "text": text, "use_3d": False},
+    }
+
+
+def agent_plan(request: dict, progress: Callable[..., None] | None = None) -> dict:
+    """Stream a full-parameter plan-v1 proposal and build its batch preview.
+
+    Nothing here contacts the controller.  The returned preview still needs the
+    operator's explicit confirmation before the existing batchSubmit path.
+    """
+    from . import agent_plan as planner
+    from .drawing import drawing
+
+    source = request.get("structure")
+    if not isinstance(source, dict):
+        raise PlanError("请先选择一个已确认的 ChemDraw 结构。")
+    kind, text = source.get("kind"), source.get("text")
+    if kind not in {"mol", "cdxml", "smiles"} or not isinstance(text, str):
+        raise PlanError("请先选择一个已确认的 ChemDraw 结构。")
+    if len(text.encode("utf-8")) > 262144:
+        raise PlanError("结构必须为不超过 256 KiB 的 UTF-8 文本。")
+    model = drawing(kind, text, False)
+    messages = planner.validate_messages(request.get("messages"))
+    api_key = explain.read_api_key()
+    if not api_key:
+        return {"error": "尚未配置大模型 API Key。", "code": "llm_config_required"}
+    settings = explain.load_llm_settings()
+    on_delta = None
+    pending: dict = {"field": "", "parts": [], "last": time.monotonic()}
+
+    def flush() -> None:
+        if progress is not None and pending["parts"]:
+            progress({"phase": pending["field"], "text": "".join(pending["parts"])})
+            pending["parts"] = []
+            pending["last"] = time.monotonic()
+
+    def send_delta(field: str, text: str) -> None:
+        if not text:
+            return
+        if pending["field"] and pending["field"] != field:
+            flush()
+        pending["field"] = field
+        pending["parts"].append(text)
+        if time.monotonic() - pending["last"] >= 0.08:
+            flush()
+
+    if progress is not None:
+        on_delta = send_delta
+    try:
+        result = planner.answer_plan(
+            model=model,
+            kind=kind,
+            source_text=text,
+            messages=messages,
+            settings=settings,
+            api_key=api_key,
+            on_delta=on_delta,
+        )
+    finally:
+        flush()
+    result["structure_summary"] = planner.structure_context(model, kind)
+    return result
+
+
 def record_preview(body: Submission, receipt: dict, path: Path):
     if (
         not isinstance(body.job, Quantum)
@@ -1012,6 +1087,10 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return explain.save_llm_settings(
                 config.endpoint, config.model, config.api_key or None
             )
+        if action == "agentStructure":
+            return agent_structure(request)
+        if action == "agentPlan":
+            return agent_plan(request, progress)
         origin = (resources / "controller.txt").read_text(encoding="ascii").strip()
         if not re.fullmatch(r"https://[a-zA-Z0-9.-]+\.ts\.net:8443", origin):
             raise PlanError("未配置受信任的控制端地址。")
@@ -1080,6 +1159,8 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return {"error": "追加生成未完成。请检查下载目录后重试。"}
         if action == "batchExplain":
             return {"error": "批次解读未完成。请检查网络和模型设置后重试。"}
+        if action == "agentPlan":
+            return {"error": "研究规划未完成。请检查网络和模型设置后重试。"}
         if action == "llmConfig":
             return {"error": "模型设置保存失败。"}
         return {"error": "无法生成预览，请检查输入和本机结构库。"}

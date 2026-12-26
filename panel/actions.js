@@ -138,7 +138,7 @@ function busy(value) {
 }
 function send(action, payload={}) {
   if (operation) return;
-  if (["pasteDrawing","selectDrawing","conformer"].includes(action)) {
+  if (["pasteDrawing","selectDrawing","conformer"].includes(action) && !window.studioPlanOpen?.()) {
     invalidate(true, action!=="conformer");
   }
   operation = action;
@@ -164,6 +164,11 @@ function recoverAllText() {
 function operatorResult(reply) {
   const action = operation;
   if (action === "download") clearDownloadProgress();
+  if (window.studioOperatorResult && window.studioOperatorResult(action, reply)) {
+    busy(false);
+    operation = null;
+    return;
+  }
   if (window.batchOperatorResult && window.batchOperatorResult(action, reply)) {
     operation = null;
     return;
@@ -289,7 +294,7 @@ function operatorResult(reply) {
     $("#receipt").textContent = t("已恢复 · 新任务 ID {id}", {id:reply.id});
     $("#receipt").dataset.receiptKind = "recover";
     $("#receipt").dataset.receiptId = reply.id;
-    dialog.close();
+    window.studioCloseTask?.();
     filter = 0;
     $("input[type=search]").value = "";
     refresh();
@@ -306,7 +311,7 @@ function operatorResult(reply) {
     receipt.dataset.receiptKind = done ? "cancel" : "cancelPartial";
     receipt.dataset.receiptId = reply.id;
     receipt.textContent = t(done ? "已取消任务并清理相关文件。" : "已取消任务，但相关文件/进程清理未确认，请检查 Windows。");
-    dialog.close();
+    window.studioCloseTask?.();
     filter = 0;
     $("input[type=search]").value = "";
     refresh();
@@ -332,7 +337,7 @@ source.oninput = () => invalidate(true);
 $("#settings").oninput = () => invalidate(false);
 $("#import").onclick = () => send("import");
 $("#dismiss").onclick = () => editor.close();
-for (const modal of [editor,dialog]) modal.oncancel = event => { if (operation) event.preventDefault(); };
+editor.oncancel = event => { if (operation) event.preventDefault(); };
 proceed.onclick = () => {
   if (previewID) {
     if (!$("#verified").checked) return hint(t("请先核对输入并勾选确认。"),true);
@@ -366,7 +371,7 @@ function beginDrop() {
     return;
   }
   if (!editor.open) mode=null;
-  if (dialog.open) dialog.close();
+  if (window.studioTaskOpen?.()) window.studioCloseTask?.();
   if (!editor.open) {
     applyOptions(defaults);
     editor.showModal();

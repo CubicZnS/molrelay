@@ -68,6 +68,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
           <input type="search" placeholder="搜索分子、任务或节点" data-i18n-placeholder="搜索分子、任务或节点" aria-label="搜索任务或节点" data-i18n-aria="搜索任务或节点">
         </label>
+        <button id="agentOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.4Z"/></svg><span data-i18n="AI 研究规划">AI 研究规划</span></button>
         <button id="recoverAll"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3v6h-6M3 21v-6h6M3.6 9a9 9 0 0 1 17-1L21 9M3 15l.4 1a9 9 0 0 0 17-1"/></svg><span data-i18n="一键恢复">一键恢复</span></button>
         <button id="newBatch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7M19 14v6M16 17h6"/></svg><span data-i18n="新建研究批次">新建研究批次</span></button>
         <button class="primary" id="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg><span data-i18n="新建计算任务">新建计算任务</span></button>
@@ -86,7 +87,7 @@
   </footer>
 </main>
 
-<dialog aria-labelledby="title">
+<dialog id="taskDialog" aria-labelledby="title">
   <button id="close" class="dialog-close" aria-label="关闭" data-i18n-aria="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   <header class="dialog-header">
     <p class="eyebrow">Calculation record</p>
@@ -144,6 +145,87 @@
     <button type="button" id="cancel-button" class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><span data-i18n="取消任务">取消任务</span></button>
   </footer>
 </dialog>
+
+<section id="studio" class="studio" aria-label="研究工作台" data-i18n-aria="研究工作台" hidden>
+  <aside class="studio-side">
+    <div class="studio-side-top">
+      <button id="studioBack" class="quiet" type="button" data-i18n-title="返回运行台"><span aria-hidden="true">←</span> <span data-i18n="运行台">运行台</span></button>
+      <button id="studioRefresh" class="quiet" type="button" data-i18n="刷新">刷新</button>
+    </div>
+    <p class="eyebrow">MolRelay · workspace</p>
+    <h2 class="studio-brand" data-i18n="工作台">工作台</h2>
+    <button id="studioNewPlan" class="studio-new" type="button"><span aria-hidden="true">✦</span><span data-i18n="新研究规划">新研究规划</span></button>
+    <label class="search studio-search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+      <input id="studioSearch" type="search" placeholder="搜索任务" data-i18n-placeholder="搜索任务" aria-label="搜索任务" data-i18n-aria="搜索任务">
+    </label>
+    <div id="studioList" class="studio-list"></div>
+    <div class="studio-side-foot">
+      <span id="studioCount"></span>
+      <span id="studioUpdated"></span>
+    </div>
+  </aside>
+  <section class="studio-main">
+    <div id="studioNotice" role="status" hidden></div>
+    <section id="studioTaskView" class="studio-view" hidden></section>
+    <section id="studioInsight" class="studio-view" hidden></section>
+    <section id="studioPlanView" class="studio-view plan-view" hidden>
+      <header class="studio-head">
+        <div>
+          <p class="eyebrow">Research planner · plan-v1</p>
+          <h2 data-i18n="AI 研究规划">AI 研究规划</h2>
+        </div>
+        <div class="studio-head-actions">
+          <button id="agentNewThread" class="quiet" type="button" data-i18n="新对话">新对话</button>
+          <button id="agentModelSettings" class="quiet" type="button" data-i18n="模型设置">模型设置</button>
+        </div>
+      </header>
+      <div class="agent-scroll" id="agentScroll">
+        <section class="agent-source" aria-labelledby="agentSourceTitle">
+          <div class="agent-source-head">
+            <div>
+              <p class="eyebrow">01 · confirmed structure</p>
+              <h3 id="agentSourceTitle" data-i18n="确认结构">确认结构</h3>
+            </div>
+            <div class="agent-source-actions">
+              <button id="agentPick" class="quiet" type="button" data-i18n="选择 ChemDraw 文件…">选择 ChemDraw 文件…</button>
+              <button id="agentPaste" class="quiet" type="button" data-i18n="粘贴结构 ⌘V">粘贴结构 ⌘V</button>
+            </div>
+          </div>
+          <p id="agentStructureEmpty" data-i18n="还未选择结构。请用 ChemDraw 画好并保存为 MOL / CDXML，或复制为 SMILES。">还未选择结构。请用 ChemDraw 画好并保存为 MOL / CDXML，或复制为 SMILES。</p>
+          <div id="agentStructureCard" hidden>
+            <div id="agentStructureFacts"></div>
+            <div id="agentInspectorSlot"></div>
+            <label class="check agent-verified"><input id="agentVerified" type="checkbox"><span data-i18n="我已核对结构、立体化学、电荷和多重度">我已核对结构、立体化学、电荷和多重度</span></label>
+          </div>
+          <details class="agent-smiles">
+            <summary data-i18n="输入 SMILES…">输入 SMILES…</summary>
+            <div class="agent-smiles-row"><input id="agentSmiles" autocomplete="off" spellcheck="false" aria-label="SMILES" placeholder="CCO"><button id="agentSmilesLoad" class="quiet" type="button" data-i18n="读取">读取</button></div>
+          </details>
+          <p id="agentSourceHint" role="status"></p>
+        </section>
+        <section id="agentThread" class="agent-thread" aria-live="polite"></section>
+      </div>
+      <form id="agentForm" class="agent-composer">
+        <label class="sr-only" for="agentInput" data-i18n="研究目标">研究目标</label>
+        <textarea id="agentInput" rows="2" spellcheck="false" placeholder="描述你的研究目标，例如：4 个候选构象的水相 Opt+Freq，B3LYP/6-31G(d)，再加 Def2TZVP 单点" data-i18n-placeholder="描述你的研究目标，例如：4 个候选构象的水相 Opt+Freq，B3LYP/6-31G(d)，再加 Def2TZVP 单点"></textarea>
+        <div class="agent-composer-side">
+          <button id="agentSend" class="primary" type="submit" data-i18n="发送">发送</button>
+          <button id="agentCancel" class="quiet" type="button" hidden data-i18n="停止生成">停止生成</button>
+        </div>
+        <p id="agentComposerHint" class="agent-composer-hint" role="status"></p>
+      </form>
+    </section>
+    <section id="studioEmpty" class="studio-view empty-view">
+      <div>
+        <p class="eyebrow">MolRelay · two-pane workspace</p>
+        <h2 data-i18n="从左侧选择任务，或开始一次研究规划">从左侧选择任务，或开始一次研究规划</h2>
+        <p data-i18n="点击左侧任务，详情、预览和结果会在这里打开。弹窗不再挡住其他任务；流式规划也留在右侧。">点击左侧任务，详情、预览和结果会在这里打开。弹窗不再挡住其他任务；流式规划也留在右侧。</p>
+        <button id="studioEmptyPlan" class="primary" type="button" data-i18n="开始研究规划">开始研究规划</button>
+      </div>
+    </section>
+  </section>
+</section>
 
 <dialog id="create" aria-labelledby="newTitle">
   <button id="dismiss" class="dialog-close" aria-label="关闭" data-i18n-aria="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
@@ -360,5 +442,6 @@
 <script src="actions.js"></script>
 <script src="batch.js"></script>
 <script src="insight.js"></script>
+<script src="studio.js"></script>
 </body>
 </html>

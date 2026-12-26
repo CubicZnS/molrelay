@@ -1,0 +1,129 @@
+# LLM 研究规划 plan-v1 与工作台
+
+2026-12-26 的第一个本地切片：在面板里用自然语言驱动 `plan-v1` 批次方案，并由用户
+确认后走现有的 `batch-v1` 提交。没有新增 controller/worker 路由，没有新增网络端点，
+也没有把模型放进 Operator / Worker 权限链。
+
+> 状态：本地 operator + 面板已实现，182 项单测通过；真实 deepseek-flash 调用一次得到
+> 8 步批次方案（4 个 Ethanol Opt+Freq + 4 个 geometry-derived Def2TZVP SP）。没有因此
+> 提交新的 Windows 作业；§9 的 Windows 端到端验收仍未完成。
+
+## 工作台与入口
+
+主运行台工具栏的「AI 研究规划」进入固定的左右双栏工作台（不是 modal）：
+
+- 左栏是当前任务/批次列表（可搜索、可折叠批次），以及「新研究规划」、刷新、返回运行台。
+- 右栏显示当前选中的内容。点击任何任务不再弹出任务详情窗口；任务参数、分段结果、复核、
+  下载/取消/恢复、电子结构文件等仍在右栏展示，可以一边看任务一边从左边切到另一个任务。
+- 批次「解读」也从对话框移到右栏（`studioInsight`）；关闭后回到进入解读之前的任务。
+- 工作台是 `panel/studio.js` 的真 DOM 视图；任务详情原有的 DOM 内容由脚本原样搬进右栏，
+  所有已有的按钮和校验逻辑保留。
+
+## 规划流程
+
+1. 在规划区域的「确认结构」中选择 ChemDraw MOL/CDXML（原生文件选择）、粘贴结构（MOL/
+   CDXML/SMILES），或点开「输入 SMILES…」。本地 `drawing()` 重新校验并生成展示用候选
+   构象；界面显示二维/三维结构、分子式、电荷、原子数、立体化学数量与警告。
+2. 勾选「我已核对结构、立体化学、电荷和多重度」，再用自然语言描述研究目标并发送。
+   更换结构会清空旧对话、旧方案和旧预览；结构与确认状态不满足时不会发送。
+3. 本机把同一套参数说明、结构的最小摘要和对话历史发给已配置的 OpenAI 兼容接口（与
+   `batch-explain-v1` 同一 endpoint/model/API Key 设置，同一 Keychain 项）。流式返回的
+   `reasoning_content` 和正文分别实时显示，思考过程是折叠的原样文本；完成后解析为
+   `plan-v1` JSON。
+4. 本地严格校验通过后，用确认结构 + 方案构造与手工 `BatchDraft` 完全相同的请求，调用
+   `batch_preview()` 生成精确 `batch-v1` JSON 和第一段 `deck`，显示逐步骤参数、预算、
+   依赖和 deck。**此时没有入队。**
+5. 用户勾选确认、点「确认提交批次」，才走现有 `batchSubmit`；原生 Swift 的 Operator
+   口令对话框仍需输入口令。提交使用通过校验时存下的同一个批次 ID 与 JSON。
+6. 出错时分别显示：模型问澄清问题（`needs_input`）、输出不是可解析 JSON
+   （`invalid`）、本地严格校验拒绝（`invalid` + 具体原因）、网络/设置错误。可点
+   「让模型修正」把本地错误发回对话继续。流式期间有「停止生成」：Swift 作废后续进度、
+   结束进程树（先 SIGTERM，再 SIGKILL），不会保存半截方案记录。
+
+## `plan-v1` 模型回复
+
+模型只能返回一个 JSON 代码块：
+
+```json
+{"status":"ready","plan":{
+  "version":"plan-v1",
+  "label":"简短批次名",
+  "summary":"给用户看的 2–4 句计划说明",
+  "checks":["提交前应确认的科学限制"],
+  "options":{"task":"optfreq","method":"B3LYP","basis":"6-31G(d)","solvent":"Water"},
+  "conformers":4,
+  "follow_basis":"Def2TZVP",
+  "parallel":2
+}}
+```
+
+信息不足时是 `{"status":"needs_input","question":"…"}`。字段严格：有未知顶层字段、
+未知 options 字段、错误类型或超范围都会拒绝，而不会静默取默认值。
+
+模型拿到的参数面与手工批次界面使用同一套 `Quantum` 字段：
+
+- `task`：`sp opt freq optfreq ts irc-forward irc-reverse td refine` 全量枚举；
+  `method`、`basis`、`final_basis`、`solvent`、`cubes` 取共享 Literal 的枚举值。
+- `charge` −8…8，`multiplicity` 1…9，`cores` 1…16，`memory_gb` 1…24，
+  `npa` 布尔值。
+- 批次：`conformers` 1…24、`follow_basis`（追加每一步的 geometry-derived SP）、
+  `parallel` 1…8、`label` ≤120 字。`max_jobs` 等于生成的步数（`build_batch` 的规则）。
+- 说明里还给出各基组的元素覆盖表、默认值、`conformer_seed=1729` 与约束。
+
+不能由模型提供的内容包括：坐标、SMILES、原子/键、立体化学、源文本、文件路径、文件名、
+可执行文件、任意 route 或命令。`plan` 中没有这些字段；`options.atoms`/`version`
+等会被拒绝。结构文本只留在本机，发给模型的只有分子式、电荷、原子数、重原子数、元素计数、
+立体中心/E-Z 计数、origin、警告和来源摘要。对话最多 24 条、总字符 ≤60000，且只接受
+`user`/`assistant` 角色（不能自造 `system`）。模型没有提交/取消/恢复/改预算的接口。
+
+### 严格验证路径
+
+`molrelay/agent_plan.py`：
+
+1. `parse_reply()` 取最后一个 JSON 代码块并用 PyDantic strict model 校验。
+2. `validate_preview()` 拒绝未知 options；省略的 charge 按结构电荷填入，明确写错则拒绝；
+   然后构造 `BatchDraft`（kind/text 来自已确认结构，`embed=False`），交给现有
+   `batch_preview()` → `build_batch()` → `preflight()` 与共享 `Quantum` 校验。
+3. 共享校验仍然决定科学可行性：图结构入口只允许闭壳层单重态；`ts` / IRC 需要经核对的
+   XYZ，在此入口拒绝；`final_basis` 仅可用于 `refine` 且必须不同于 `basis`。
+4. 成功返回的 `preview` 与手工同参数 `BatchDraft` 的 `batch_preview` 精确一致
+   （从 batch JSON 到 deck 都是同一个生成器）；没有第二套 Gaussian 输入语法。
+
+## 本地 IPC/存储
+
+- Operator action `agentStructure`：`{kind,text,use_3d}` → `{structure,source}`。
+- Operator action `agentPlan`：`{structure:{kind,text}, messages:[{role,content},…]}`；
+  返回 `kind=plan`（含 `plan` 与完整 `preview`）、`needs_input`、`invalid` 或 error。
+  进度走本机 bridge 的 stdout JSON 行（`phase` 为 `reasoning`/`text`），Swift 转给页面的
+  `agentProgress`；没有 HTTP route。
+- Swift 把 `agentPlan` 的 `preview.id`/`preview.batch` 放进当前批次预览槽；后续
+  `batchSubmit` 仍要求该 ID 匹配，并仍通过原生的 Operator 口令框。
+- 每次模型返回（含 invalid）存到 `~/Library/Application Support/MolRelay/plans/<时间>-<prompt哈希>/plan.json`（0600），
+  包含实际发送的 messages、prompt/context 哈希、模型/用量、reasoning 原文、回复、解析结果和预览。
+  记录里不含 API Key，也不保存结构源文件。
+- 取消复用 `cancelExplain` WKScriptMessageHandler；`activeAction` 为 `batchExplain` 或
+  `agentPlan` 时生效，epoch 保证取消后不会把迟到进度写回。
+
+## 本地验证（2026-12-26）
+
+- `python -m unittest discover -s tests`：182 tests OK（新增 10 个 plan-v1 合约测试、
+  1 个面板双栏静态测试）；`ruff check .`、`ruff format --check .`、`mypy molrelay`、
+  `compileall`、Swift `-typecheck` 通过。
+- 合成 UI（无头 Chrome，stubbed WK bridge）：`AI 研究规划` 进入双栏；从主账本点击任务
+  不弹 dialog；选择结构 → 确认 → 发送 → reasoning/text 流式显示 → plan 预览 8 步 →
+  勾选 → `batchSubmit` 的 ID 与 preview 相同 → 成功回执；批次解读在右栏打开；
+  语言切换无异常。合成 fixture 明确是本地 stub，不代表实机计算。
+- 真实 DeepSeek 调用（`deepseek-flash`，不提交队列）：请求 ethanol，模型在 2.17 s
+  返回一个 `plan-v1`：4 个候选构象、B3LYP/6-31G(d) 水相 Opt+Freq + Def2TZVP SP、
+  parallel=2，本地验证得到 8 步 preview（max_jobs 8）。确认它只用已确认结构生成
+  的是本机 `batch_preview`；没有新的 Windows 作业。
+
+## 范围与未完成
+
+- 本切片只接了单分子 ChemDraw MOL/CDXML/SMILES 结构；SDF 多记录选择/records/embed 未在
+  规划 UI 暴露。多步自由依赖（`after`/`geometry_from` 任意图）未开放给模型；目前是
+  手工批次已有的构象 + `follow_basis` 形状。
+- 没有实现 §9 的完整可信结构引用/确认 token：本地用已确认结构重新 `drawing()` 和同一
+  `batch_preview()`，前端在换结构/继续对话时丢弃旧预览；controller/worker 协议未改。
+- 尚未完成「已授权 Windows 16W 主机上的真实 Opt+Freq 与下载校验」或独立验收，不能将
+  §9 整体标记为完成。

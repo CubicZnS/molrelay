@@ -404,3 +404,14 @@ the structure/electronic-state input; an unresolved state fails closed.
 See [ChemDraw research plan §9](docs/ChemDraw-Research-Plan.md) for staged work
 and acceptance gates. Do not mark this milestone implemented until the contract,
 regression tests and independent Windows qualification are complete.
+
+**First local slice (2026-12-26, panel 2.0 build 41).** `molrelay/agent_plan.py`
+implements the strict `plan-v1` reply (`ready` with a proposal, or `needs_input`):
+the model receives capability JSON containing every `Quantum` parameter field plus
+batch `conformers` / `follow_basis` / `parallel` / `label`, and a structure summary
+with no coordinates or SMILES. `agentPlan` validates through the shared
+`BatchDraft` → `batch_preview` path and returns the exact preview without
+contacting the controller. The panel's two-pane studio (`panel/studio.js`) keeps a
+fixed left task list; task details, downloads/review, batch reading and streaming
+planner output live in the right pane. See [LLM-Planning.md](docs/LLM-Planning.md).
+This does not complete the Windows end-to-end qualification.

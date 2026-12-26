@@ -16,13 +16,15 @@ After qualification, let a planner propose structured jobs with review of charge
 
 ### Next priority — ChemDraw-first scientific planner (2026-12-26)
 
-**Planned, not implemented.** Structure provenance comes before autonomous planning. The user draws and exports the molecule in ChemDraw; local deterministic code imports, validates and embeds the structure. The LLM receives confirmed structure references and the research question, and proposes a bounded calculation plan only. It must not invent or write molecular files, SMILES, atom coordinates, connectivity, stereochemistry, charge or Gaussian decks. Missing or ambiguous structure/electronic state requires operator clarification, not an LLM guess.
+**First local slice implemented (2026-12-26, panel 2.0 build 41); not yet qualified on Windows.** Structure provenance comes before autonomous planning. The user draws and exports the molecule in ChemDraw; local deterministic code imports, validates and embeds the structure. The LLM receives confirmed structure references and the research question, and proposes a bounded calculation plan only. It must not invent or write molecular files, SMILES, atom coordinates, connectivity, stereochemistry, charge or Gaussian decks. Missing or ambiguous structure/electronic state requires operator clarification, not an LLM guess.
 
 1. Extend the existing local `structure-v1` / `template-v1` preview flow into a reusable confirmed structure and conformer reference, including source digest and atom mapping. Preserve manual SMILES, XYZ and CAS entry as explicit legacy/operator paths; never substitute them silently for the ChemDraw source in the agent workflow.
 2. Define and test a versioned proposal contract referencing only authorized structures and supported templates. Validate electronic state, method, basis, solvent, dependencies and resource budget deterministically; show the exact generated deck(s) for explicit operator approval before using existing `gaussian-v1` / `batch-v1` submission.
 3. Start with single-structure Opt+Freq and existing conformer batches, then link their verified results to the grounded LLM explanation layer. The model advises on next steps; it never edits results, calculates populations, bypasses scientific checks or automatically relaunches a job.
 
 Acceptance requires structure fidelity for stereochemistry, formal charge, E/Z and atom mapping; rejection of unconfirmed/changed references and unsupported model proposals; reproducible drafts and unchanged queue state before approval; local tests and one real Windows end-to-end public test molecule. See [next-step implementation plan](docs/ChemDraw-Research-Plan.md#9-下一步--chemdraw-优先的科学规划-agent).
+
+The first local slice is `plan-v1` plus the two-pane studio: all manual Quantum parameters are available to the planner (`agent_plan.py`), a strict proposal is validated through the same `batch_preview` path, and only an explicit confirmation plus the existing Operator passphrase submits it. See [LLM-Planning.md](docs/LLM-Planning.md).
 
 ## 4 — Workbench
 

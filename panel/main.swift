@@ -155,7 +155,7 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     }
 
     private func cancelExplain() {
-        guard operating, activeAction == "batchExplain" else { return }
+        guard operating, activeAction == "batchExplain" || activeAction == "agentPlan" else { return }
         explainEpoch += 1
         let task = explainProcess
         explainProcess = nil
@@ -467,6 +467,24 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             body["endpoint"] = endpoint
             body["model"] = model
             body["api_key"] = request["api_key"] as? String ?? ""
+        case "agentStructure":
+            guard let kind = request["kind"] as? String,
+                  let text = request["text"] as? String else {
+                return finish(["error": L("请选择单个 ChemDraw 结构或输入 SMILES。", "Choose one ChemDraw structure or enter a SMILES.")])
+            }
+            body["kind"] = kind
+            body["text"] = text
+            body["use_3d"] = false
+        case "agentPlan":
+            guard let messages = request["messages"] as? [[String: Any]],
+                  let structure = request["structure"] as? [String: Any],
+                  let kind = structure["kind"] as? String,
+                  let text = structure["text"] as? String else {
+                return finish(["error": L("规划参数无效。", "Invalid planning parameters.")])
+            }
+            body["messages"] = messages
+            body["structure"] = ["kind": kind, "text": text]
+            self.batchPreview = nil
         case "appendCubes":
             guard let id = request["id"] as? String, id.count == 32,
                   id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
@@ -564,11 +582,11 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         default:
             return finish(["error": L("不支持该操作。", "This operation is not supported.")])
         }
-        if action == "download" || action == "batchExplain" { body["progress"] = true }
+        if action == "download" || action == "batchExplain" || action == "agentPlan" { body["progress"] = true }
         guard let data = try? JSONSerialization.data(withJSONObject: body) else {
             return finish(["error": L("输入格式错误，请检查参数。", "Invalid input format; check the parameters.")])
         }
-        let explaining = action == "batchExplain"
+        let explaining = action == "batchExplain" || action == "agentPlan"
         if explaining { explainEpoch += 1 }
         let epoch = explainEpoch
         let onProgress: (([String: Any]) -> Void)?
@@ -577,7 +595,7 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         } else if explaining {
             onProgress = { [weak self] payload in
                 guard let self, self.explainEpoch == epoch else { return }
-                self.reply("insightProgress", payload)
+                self.reply(action == "agentPlan" ? "agentProgress" : "insightProgress", payload)
             }
         } else {
             onProgress = nil
@@ -607,6 +625,10 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
             if action == "batchPreview", let id = result["id"] as? String,
                let json = result["batch"] as? String {
+                self.batchPreview = (id, json)
+            }
+            if action == "agentPlan", let preview = result["preview"] as? [String: Any],
+               let id = preview["id"] as? String, let json = preview["batch"] as? String {
                 self.batchPreview = (id, json)
             }
             if action == "batchSubmit" {

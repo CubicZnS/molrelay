@@ -34,7 +34,7 @@ function displayModel(model,keepSelection=false) {
 }
 
 function drawViews() {
-  if (!molecule || !($("#create").open || $("#batchEditor").open)) return;
+  if (!molecule || !($("#create").open || $("#batchEditor").open || window.studioPlanOpen?.())) return;
   for (const canvas of [plane, space]) {
     const three = canvas === space;
     const w = canvas.clientWidth, h = canvas.clientHeight;

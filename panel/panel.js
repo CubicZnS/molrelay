@@ -27,7 +27,6 @@ let batchSummaries = new Map();
 const expandedBatches = new Set();
 const otherGroup = "__other__";
 let projectNames = Object.assign({}, window.__panelProjectNames || {});
-const dialog = $("dialog");
 const stateOrder = ["running","claimed","stale","returning","queued","waiting","blocked","succeeded","failed","cancelled"];
 let dialogOriginPoint = null;
 document.addEventListener("pointerdown", event => {
@@ -252,7 +251,7 @@ function row(job) {
     $("#append-hint").className = "";
     clearDownloadProgress();
     details();
-    dialog.showModal();
+    window.studioOpenTask(job.id);
   };
   return button;
 }
@@ -414,7 +413,8 @@ function render() {
       !jobs.length ? t("队列中还没有任务") : search ? t("没有匹配的任务") : t("暂无{tab}任务", {tab:t(tabs[filter])});
     $("#rows").append(element("div",empty,"empty"));
   }
-  if (dialog.open) details();
+  if (window.studioTaskOpen?.()) details();
+  window.studioSync?.();
 }
 
 function deviceStatus(selector, label, cls, text) {
@@ -482,7 +482,8 @@ function paintSnapshot(incoming) {
 window.relocalizePanel = function () {
   if (lastSnapshot !== null || slowRefresh) paintSnapshot(lastSnapshot ?? {});
   else render();
-  if (dialog.open) details();
+  if (window.studioTaskOpen?.()) details();
+  window.relocalizeStudio?.();
   if (typeof window.relocalizeActions === "function") window.relocalizeActions();
   if (typeof window.relocalizeBatch === "function") window.relocalizeBatch();
   if (typeof window.relocalizeInsight === "function") window.relocalizeInsight();
@@ -500,7 +501,6 @@ function refresh() {
   window.webkit.messageHandlers.refresh.postMessage(null);
 }
 $("input").oninput = render;
-$("#close").onclick = () => dialog.close();
 $("#refresh").onclick = refresh;
 document.addEventListener("visibilitychange",refresh);
 window.addEventListener("focus",refresh);

@@ -173,6 +173,24 @@ class PanelTest(unittest.TestCase):
         self.assertIn("opacity", fade)
         self.assertNotIn("transform", fade)
 
+    def test_studio_is_a_two_pane_workspace_not_a_task_dialog(self):
+        root = Path("panel")
+        html = (root / "index.html").read_text(encoding="utf-8")
+        script = (root / "panel.js").read_text(encoding="utf-8")
+        studio = (root / "studio.js").read_text(encoding="utf-8")
+        self.assertIn('id="studio"', html)
+        self.assertIn('id="studioTaskView"', html)
+        self.assertIn('id="studioPlanView"', html)
+        self.assertIn('id="studioList"', html)
+        self.assertIn('id="agentThread"', html)
+        self.assertIn('id="agentOpen"', html)
+        self.assertIn('src="studio.js"', html)
+        self.assertIn("window.studioOpenTask(job.id)", script)
+        self.assertNotIn("dialog.showModal();", script.replace("HTMLDialogElement", ""))
+        self.assertIn("window.studioOperatorResult", studio)
+        self.assertIn("window.agentProgress", studio)
+        self.assertIn("window.studioOpenInsight", studio)
+
 
 class QueueProbeTests(unittest.TestCase):
     def test_mini_reuse_and_deadline(self):

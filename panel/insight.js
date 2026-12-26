@@ -1,6 +1,6 @@
 "use strict";
 
-const insightDialog = $("#insight");
+const insightDialog = $("#studioInsight");
 const llmDialog = $("#llmDialog");
 let insightReply = null;
 let insightStream = null;
@@ -128,7 +128,7 @@ function renderInsight(reply) {
   $("#insightEvidenceCode").textContent = JSON.stringify(digest, null, 2);
   $("#insightEvidence").open = false;
   $("#insightLive").textContent = "";
-  if (!insightDialog.open) insightDialog.showModal();
+  if (!window.studioInsightOpen?.()) window.studioOpenInsight?.();
   syncInsightButtons();
   insightDialog.scrollTop = 0;
 }
@@ -187,15 +187,9 @@ $("#llmSave").onclick = () => {
   }
   send("llmConfig", {endpoint, model, api_key: $("#llmKey").value.trim()});
 };
-$("#insightClose").onclick = () => insightDialog.close();
-$("#insightDone").onclick = () => insightDialog.close();
+$("#insightClose").onclick = () => window.studioCloseInsight?.();
+$("#insightDone").onclick = () => window.studioCloseInsight?.();
 $("#insightCancel").onclick = requestCancelInsight;
-insightDialog.addEventListener("cancel", event => {
-  if (insightStream) {
-    event.preventDefault();
-    requestCancelInsight();
-  }
-});
 $("#insightAgain").onclick = () => {
   if (operation || !insightDialog.dataset.batch) return;
   beginInsightLive(insightDialog.dataset.batch);
@@ -222,7 +216,7 @@ function beginInsightLive(id) {
   reasoning.hidden = true;
   reasoning.open = false;
   $("#insightReasoningText").textContent = "";
-  if (!insightDialog.open) insightDialog.showModal();
+  if (!window.studioInsightOpen?.()) window.studioOpenInsight?.();
   syncInsightButtons();
   insightDialog.scrollTop = 0;
 }
@@ -288,7 +282,7 @@ window.insightOperatorResult = function (action, reply) {
     if (reply.cancelled) {
       insightStream = null;
       syncInsightButtons();
-      if (insightDialog.open) insightDialog.close();
+      window.studioCloseInsight?.();
       const receipt = $("#receipt");
       receipt.hidden = false;
       receipt.className = "";
@@ -299,14 +293,14 @@ window.insightOperatorResult = function (action, reply) {
     }
     if (reply.code === "llm_config_required") {
       insightStream = null;
-      if (insightDialog.open) insightDialog.close();
+      window.studioCloseInsight?.();
       setTimeout(() => openLLMDialog(pendingId), 0);
       return true;
     }
     if (reply.error) {
       insightStream = null;
       syncInsightButtons();
-      if (insightDialog.open) {
+      if (window.studioInsightOpen?.()) {
         $("#insightLive").textContent = "";
         $("#insightText").textContent = t("批次解读失败：{error}", {error: translateDiagnostic(reply.error)});
       }
@@ -354,6 +348,6 @@ window.insightOperatorResult = function (action, reply) {
 
 window.relocalizeInsight = function () {
   if (insightStream) return;
-  if (insightReply && insightDialog.open) renderInsight(insightReply);
+  if (insightReply && window.studioInsightOpen?.()) renderInsight(insightReply);
   if (llmSettingsReply) $("#llmKeyNote").textContent = llmKeyNote();
 };

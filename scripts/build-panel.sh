@@ -33,7 +33,7 @@ fi
 swiftc -O main.swift DrawingInput.swift ElectronCloud.swift -o "$CONTENTS/MacOS/MolRelay"
 cp Info.plist "$CONTENTS/"
 cp snapshot.py windows.py mini.py bridge.py "$RES/"
-cp atom.svg index.html panel.css panel.js actions.js research.js batch.js insight.js i18n.js "$RES/ui/"
+cp atom.svg index.html panel.css panel.js actions.js research.js batch.js insight.js studio.js i18n.js "$RES/ui/"
 cp -R vendor "$RES/ui/"
 mkdir "$RES/molrelay"
 cp ../molrelay/*.py "$RES/molrelay/"
