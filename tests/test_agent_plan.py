@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from molrelay import agent_plan, explain, operator_ui
+from molrelay.batches import Batch
 from molrelay.deck import Quantum
 from molrelay.drawing import drawing
 from molrelay.operator_ui import BatchDraft, batch_preview, handle
@@ -100,6 +101,92 @@ class AgentPlanTests(unittest.TestCase):
         self.assertIn("SCRF=(SMD,Solvent=Water)", preview["deck"])
         self.assertIn("Pop=NPA", preview["deck"])
         self.assertEqual(preview["summary"]["tasks"], ["optfreq", "sp"])
+
+    def test_plan_v2_can_vary_every_parameter_between_variants(self):
+        plan = {
+            "version": "plan-v2",
+            "label": "溶剂与基组筛选",
+            "summary": "比较两种溶剂和计算水平。",
+            "checks": ["不同水平不能直接排名。"],
+            "parallel": 2,
+            "variants": [
+                {
+                    "name": "水相 B3LYP",
+                    "options": {
+                        "task": "optfreq",
+                        "method": "B3LYP",
+                        "basis": "6-31G(d)",
+                        "solvent": "Water",
+                        "charge": 0,
+                        "multiplicity": 1,
+                    },
+                    "conformers": 2,
+                    "follow_basis": "Def2TZVP",
+                },
+                {
+                    "name": "甲苯 wB97XD",
+                    "options": {
+                        "task": "sp",
+                        "method": "wB97XD",
+                        "basis": "Def2SVP",
+                        "solvent": "Toluene",
+                        "charge": 0,
+                        "multiplicity": 1,
+                    },
+                    "conformers": 1,
+                    "follow_basis": None,
+                },
+            ],
+        }
+        parsed = agent_plan.parse_reply(json.dumps({"status": "ready", "plan": plan}))
+        self.assertIsInstance(parsed, agent_plan.ReadyReplyV2)
+        preview = agent_plan.validate_preview(self.model, "smiles", "CCO", parsed.plan)
+        self.assertEqual(preview["summary"]["steps"], 5)
+        self.assertEqual(preview["summary"]["budget"]["max_parallel"], 2)
+        batch = Batch.model_validate_json(preview["batch"])
+        self.assertEqual(
+            [step.key for step in batch.steps],
+            ["v1-c001", "v1-c001-sp", "v1-c002", "v1-c002-sp", "v2-c001"],
+        )
+        self.assertEqual(batch.steps[0].job.solvent, "Water")
+        self.assertEqual(batch.steps[0].job.method, "B3LYP")
+        self.assertEqual(batch.steps[-1].job.solvent, "Toluene")
+        self.assertEqual(batch.steps[-1].job.method, "wB97XD")
+        self.assertEqual(batch.steps[-1].job.basis, "Def2SVP")
+        self.assertEqual(
+            [step.job.task for step in batch.steps], ["optfreq", "sp", "optfreq", "sp", "sp"]
+        )
+        self.assertEqual(batch.steps[1].after, ["v1-c001"])
+        self.assertEqual(batch.steps[1].geometry_from, "v1-c001")
+
+    def test_plan_v2_keeps_the_total_step_and_shared_validation_limits(self):
+        plan = {
+            "version": "plan-v2",
+            "label": "too big",
+            "summary": "s",
+            "checks": [],
+            "variants": [
+                {"options": {"task": "optfreq"}, "conformers": 24, "follow_basis": "Def2TZVP"}
+            ]
+            * 3,
+            "parallel": 1,
+        }
+        parsed = agent_plan.parse_reply(json.dumps({"status": "ready", "plan": plan}))
+        with self.assertRaises(PlanError):
+            agent_plan.validate_preview(self.model, "smiles", "CCO", parsed.plan)
+        bad = {
+            **plan,
+            "variants": [
+                {"options": {"task": "optfreq", "solvent": "Water"}, "conformers": 1},
+                {
+                    "options": {"task": "optfreq", "solvent": "Water", "charge": 2},
+                    "conformers": 1,
+                },
+            ],
+        }
+        parsed = agent_plan.parse_reply(json.dumps({"status": "ready", "plan": bad}))
+        with self.assertRaises(PlanError):
+            agent_plan.validate_preview(self.model, "smiles", "CCO", parsed.plan)
 
     def test_all_quantum_options_reach_the_shared_validator(self):
         plan = copy.deepcopy(BASE_PLAN)

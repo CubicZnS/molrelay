@@ -29,6 +29,7 @@ from .planner import PlanError
 from .templates import COVERAGE, RECIPES
 
 VERSION = "plan-v1"
+VERSION_V2 = "plan-v2"
 MAX_MESSAGES = 24
 MAX_MESSAGE_CHARS = 60000
 
@@ -59,6 +60,31 @@ class PlanPayload(Strict):
 class ReadyReply(Strict):
     status: Literal["ready"]
     plan: PlanPayload
+
+
+class PlanVariant(Strict):
+    """One independent parameter set inside a free-form plan-v2 batch."""
+
+    name: str = Field(default="", max_length=40)
+    options: dict[str, Any]
+    conformers: int = Field(default=1, ge=1, le=24)
+    follow_basis: str | None = None
+
+
+class PlanPayloadV2(Strict):
+    """A plan that can vary every Quantum option between variants."""
+
+    version: Literal["plan-v2"]
+    label: str = Field(min_length=1, max_length=120)
+    summary: str = Field(min_length=1, max_length=2000)
+    checks: list[str] = Field(default_factory=list, max_length=12)
+    variants: list[PlanVariant] = Field(min_length=1, max_length=24)
+    parallel: int = Field(default=1, ge=1, le=8)
+
+
+class ReadyReplyV2(Strict):
+    status: Literal["ready"]
+    plan: PlanPayloadV2
 
 
 class NeedsInputReply(Strict):
@@ -124,7 +150,8 @@ def capabilities(model: dict, kind: str) -> dict:
     task_names = _literals(Quantum.model_fields["task"].annotation)
     basis_names = _literals(Quantum.model_fields["basis"].annotation)
     return {
-        "version": VERSION,
+        "version": VERSION_V2,
+        "legacy_version": VERSION,
         "structure": structure_context(model, kind),
         "quantum_options": {
             "task": {
@@ -161,9 +188,27 @@ def capabilities(model: dict, kind: str) -> dict:
             "conformer_seed": 1729,
             "max_jobs": "computed: number of generated conformers plus follow-up SP steps",
         },
+        "plan_v2": {
+            "top_level_fields": [
+                "version",
+                "label",
+                "summary",
+                "checks",
+                "variants",
+                "parallel",
+            ],
+            "variant_fields": ["name", "options", "conformers", "follow_basis"],
+            "variants": {"minimum": 1, "maximum": 24},
+            "total_steps": {
+                "maximum": 100,
+                "formula": "sum(conformers * (1 + (follow_basis is not null)))",
+            },
+            "variation": "each variant.options is an independent full quantum_options object; every field may differ",
+        },
         "defaults": defaults,
         "constraints": [
-            "Use only fields in quantum_options inside plan.options; never atoms or version.",
+            "Use only fields in quantum_options inside plan.options (plan-v1) or each variant.options (plan-v2); never atoms or version.",
+            "Every variant is free to use a different task/method/basis/solvent/resources; no shared-setting restriction.",
             "charge must equal structure.charge; multiplicity must be 1 for this graph entry.",
             "ts, irc-forward and irc-reverse require a reviewed XYZ and are rejected on this entry.",
             "final_basis is required exactly for task=refine and must differ from basis.",
@@ -184,8 +229,10 @@ _INSTRUCTIONS = "\n".join(  # noqa: FLY002 - one rule per line keeps the prompt 
         "必须遵守：",
         (
             "1. 使用 <capabilities> 中 quantum_options 的全部字段、允许值与范围；不要编造"
-            "未提供的字段。你可以选择该接口支持的任何方法、基组、溶剂、资源、任务类型、"
-            "NPA、cube、构象数、追加 SP 基组与并行上限。"
+            "未提供的字段。现在每个 variant 的 options 都可以独立选择全部参数（task、"
+            "method、basis、final_basis、solvent、charge、multiplicity、cores、memory_gb、"
+            "npa、cubes）；不同 variant 可以自由使用不同的溶剂、基组、方法或任务类型。"
+            "不要再假设所有构象必须共享同一组参数。"
         ),
         (
             "2. 结构由用户确认，不可改写。不得输出或猜测原子坐标、SMILES、键级、立体化学、"
@@ -196,27 +243,38 @@ _INSTRUCTIONS = "\n".join(  # noqa: FLY002 - one rule per line keeps the prompt 
             "charge 必须等于 structure.charge（若省略将按结构电荷填入）。task 为 ts、"
             "irc-forward 或 irc-reverse 时本地校验会拒绝。"
         ),
-        "4. 目标明确且参数齐全时，只输出一个 JSON 代码块，格式为：",
+        "4. 目标明确且参数齐全时，只输出一个 JSON 代码块，使用 plan-v2：",
         (
-            '{"status":"ready","plan":{"version":"plan-v1","label":"简短批次名",'
+            '{"status":"ready","plan":{"version":"plan-v2","label":"简短批次名",'
             '"summary":"给用户看的 2–4 句计划说明","checks":["提交前应确认的科学限制"],'
-            '"options":{"task":"optfreq","method":"B3LYP","basis":"6-31G(d)"},'
-            '"conformers":4,"follow_basis":null,"parallel":1}}'
+            '"variants":['
+            '{"name":"水相 B3LYP","options":{"task":"optfreq","method":"B3LYP",'
+            '"basis":"6-31G(d)","solvent":"Water"},"conformers":4,'
+            '"follow_basis":"Def2TZVP"},'
+            '{"name":"乙腈 wB97XD","options":{"task":"optfreq","method":"wB97XD",'
+            '"basis":"6-31G(d)","solvent":"Acetonitrile"},"conformers":4,'
+            '"follow_basis":null}'
+            '],"parallel":2}}'
         ),
         (
             "5. 若信息不足或目标无法用这些字段表达，只输出："
             '{"status":"needs_input","question":"最少的必要问题"}。不要瞎猜。'
         ),
         (
-            "6. plan 只能有 version、label、summary、checks、options、conformers、"
-            "follow_basis、parallel 这 8 个字段；options 只放 quantum_options 字段。"
-            "未给出的字段使用该对象的 defaults。"
+            "6. plan-v2 顶层只能有 version、label、summary、checks、variants、parallel。"
+            "每个 variant 只能有 name（可选，≤40 字）、options、conformers（1–24）、"
+            "follow_basis；options 只放 quantum_options 字段。未给出的字段使用 defaults。"
         ),
         (
-            "7. summary 用简体中文；checks 写 1–4 条科学限制（如非全局最低点、优化后需核对"
+            "7. 每个 variant 生成 conformers 个候选构象；follow_basis 非空时每个候选再生成"
+            "一个 geometry-derived SP，所以每个 variant 的步数为 conformers × (follow_basis "
+            "非空 ? 2 : 1)。全部 variant 合计最多 100 步，超过会被拒绝。variants 最多 24 项。"
+        ),
+        (
+            "8. summary 用简体中文；checks 写 1–4 条科学限制（如非全局最低点、优化后需核对"
             "频率或收敛）。不要编造数值结果。"
         ),
-        "8. 只返回这一个 JSON 代码块。不要 Markdown 标题，不要额外文字。",
+        "9. 只返回这一个 JSON 代码块。不要 Markdown 标题，不要额外文字。",
     ]
 )
 
@@ -260,7 +318,7 @@ def _json_candidates(text: str) -> list[str]:
     return candidates
 
 
-def parse_reply(text: str) -> ReadyReply | NeedsInputReply:
+def parse_reply(text: str) -> ReadyReply | ReadyReplyV2 | NeedsInputReply:
     """Parse the model's single JSON block without trusting its prose."""
     for candidate in reversed(_json_candidates(text)):
         try:
@@ -274,6 +332,9 @@ def parse_reply(text: str) -> ReadyReply | NeedsInputReply:
             if status == "needs_input":
                 return TypeAdapter(NeedsInputReply).validate_python(data)
             if status == "ready":
+                plan = data.get("plan")
+                if isinstance(plan, dict) and plan.get("version") == "plan-v2":
+                    return TypeAdapter(ReadyReplyV2).validate_python(data)
                 return TypeAdapter(ReadyReply).validate_python(data)
         except ValidationError as exc:
             raise PlanError("模型返回的 plan-v1 字段无效：" + _error_summary(exc)) from exc
@@ -289,10 +350,14 @@ def _error_summary(error: ValidationError) -> str:
     return "；".join(parts)[:1200]
 
 
-def validate_preview(model: dict, kind: str, source_text: str, plan: PlanPayload) -> dict:
+def validate_preview(
+    model: dict, kind: str, source_text: str, plan: PlanPayload | PlanPayloadV2
+) -> dict:
     """Run the strict deterministic path and return the exact batch preview."""
     from .operator_ui import BatchDraft, batch_preview
 
+    if isinstance(plan, PlanPayloadV2):
+        return validate_variant_preview(model, kind, source_text, plan)
     allowed = set(Quantum.model_fields) - {"atoms", "version"}
     extra = sorted(set(plan.options) - allowed)
     if extra:
@@ -324,6 +389,81 @@ def validate_preview(model: dict, kind: str, source_text: str, plan: PlanPayload
         raise PlanError("方案参数未通过本地校验：" + str(exc)[:600]) from exc
     preview["draft"] = draft.model_dump(exclude={"text"})
     return preview
+
+
+def validate_variant_preview(
+    model: dict, kind: str, source_text: str, plan: PlanPayloadV2
+) -> dict:
+    """Build a free-form plan-v2 batch: every variant has independent options."""
+    from .batchcli import batch_summary, build_batch, conformers_from_model
+    from .batches import Batch, Budget
+    from .deck import deck
+    from .templates import qualified_recipe
+
+    allowed = set(Quantum.model_fields) - {"atoms", "version"}
+    estimated = sum(
+        variant.conformers * (2 if variant.follow_basis else 1) for variant in plan.variants
+    )
+    if estimated > 100:
+        raise PlanError(
+            f"方案合计最多 100 步，这个方案会生成 {estimated} 步，请减少变体或构象数。"
+        )
+    steps = []
+    for index, variant in enumerate(plan.variants, 1):
+        extra = sorted(set(variant.options) - allowed)
+        if extra:
+            raise PlanError("options 含不支持的字段：" + "、".join(extra))
+        options = dict(variant.options)
+        options.setdefault("charge", model.get("charge", 0))
+        try:
+            candidates = conformers_from_model(model, variant.conformers, 1729, options)
+            prefixed = [(f"v{index}-{key}", job) for key, job in candidates]
+            built = build_batch(
+                prefixed,
+                label=plan.label,
+                max_parallel=plan.parallel,
+                follow_basis=variant.follow_basis,
+            )
+        except ValidationError as exc:
+            raise PlanError("方案参数未通过本地校验：" + _error_summary(exc)) from exc
+        except PlanError:
+            raise
+        except (ValueError, TypeError, KeyError) as exc:
+            raise PlanError("方案参数未通过本地校验：" + str(exc)[:600]) from exc
+        steps.extend(built.steps)
+    if len(steps) > 100:
+        raise PlanError("方案合计最多 100 步，请减少变体或构象数。")
+    try:
+        batch = Batch(
+            label=plan.label,
+            budget=Budget(max_jobs=len(steps), max_parallel=plan.parallel),
+            steps=steps,
+        )
+    except ValidationError as exc:
+        raise PlanError("批次方案未通过本地校验：" + _error_summary(exc)) from exc
+    rows = [
+        {
+            "key": step.key,
+            "task": step.job.task,
+            "method": step.job.method,
+            "basis": step.job.basis,
+            "final_basis": step.job.final_basis,
+            "after": step.after,
+            "geometry_from": step.geometry_from,
+            "cubes": step.job.cubes,
+            "atoms": len(step.job.atoms),
+        }
+        for step in batch.steps
+    ]
+    summary = {**batch_summary(batch), "preview": rows}
+    return {
+        "id": batch.id,
+        "batch": batch.model_dump_json(),
+        "summary": summary,
+        "structure": model,
+        "deck": deck(batch.steps[0].job),
+        "template": qualified_recipe(batch.steps[0].job),
+    }
 
 
 def _save_plan(record: dict) -> Path:

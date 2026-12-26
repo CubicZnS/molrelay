@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from molrelay import explain, operator_ui
+from molrelay import explain, local_results, operator_ui
 from molrelay.deck import Quantum
 from molrelay.planner import PlanError
 
@@ -202,6 +202,74 @@ class ResultDiscussionTests(unittest.TestCase):
                 self.root,
             )
         self.assertEqual(missing.get("code"), "llm_config_required")
+
+    def _write_downloaded_result(self, job_id=None):
+        job_id = job_id or self.job_id
+        folder = self.root / "Downloads" / f"MolRelay-{job_id}"
+        folder.mkdir(parents=True)
+        (folder / "summary.json").write_text(json.dumps(make_summary(self.q)), encoding="utf-8")
+        local_results.remember_download(job_id, folder)
+        return folder
+
+    def test_result_open_uses_downloaded_result_and_saved_discussion(self):
+        folder = self._write_downloaded_result()
+        record = {
+            "text": "本地初始解读",
+            "reasoning_text": "先看本地摘要。",
+            "model": "m",
+            "elapsed_seconds": 0.01,
+            "usage": {},
+        }
+        events = []
+        target = {"kind": "job", "id": self.job_id}
+        with (
+            patch.object(operator_ui.explain, "read_api_key", return_value="k"),
+            patch.object(operator_ui.explain, "analyze_digest", return_value=record) as analyze,
+        ):
+            reply = operator_ui.handle(
+                {"action": "resultOpen", "target": target}, self.root, events.append
+            )
+        self.assertEqual(reply["digest"]["target"], target)
+        self.assertEqual(reply["local_paths"], [str(folder)])
+        self.assertEqual(reply["analysis"]["text"], "本地初始解读")
+        analyze.assert_called_once()
+        self.assertEqual([event["phase"] for event in events], ["digest", "done"])
+        state = local_results.load_discussion(target)
+        self.assertIsNotNone(state)
+        self.assertEqual(state["local_paths"], [str(folder)])
+
+        with patch.object(
+            operator_ui.explain, "analyze_digest", side_effect=AssertionError("no LLM")
+        ):
+            again = operator_ui.handle({"action": "resultOpen", "target": target}, self.root)
+        self.assertEqual(again["state"]["initial"]["text"], "本地初始解读")
+        self.assertEqual(again["state"]["target"], target)
+
+    def test_result_open_remote_required_when_no_local_copy_or_state(self):
+        target = {"kind": "job", "id": "e" * 32}
+        reply = operator_ui.handle({"action": "resultOpen", "target": target}, self.root)
+        self.assertEqual(reply, {"remote_required": True})
+
+    def test_followup_is_saved_and_restored(self):
+        self._write_downloaded_result()
+        record = {"text": "初始", "reasoning_text": "", "model": "m", "usage": {}}
+        with (
+            patch.object(operator_ui.explain, "read_api_key", return_value="k"),
+            patch.object(operator_ui.explain, "analyze_digest", return_value=record),
+        ):
+            opened = operator_ui.result_open({"target": {"kind": "job", "id": self.job_id}})
+        state = local_results.load_discussion({"kind": "job", "id": self.job_id})
+        history = [*state["history"], {"role": "user", "content": "为什么？"}]
+        answer = {"text": "回答", "reasoning_text": "想", "model": "m", "usage": {}}
+        with (
+            patch.object(operator_ui.explain, "read_api_key", return_value="k"),
+            patch.object(operator_ui.explain, "analyze_discussion", return_value=answer),
+        ):
+            operator_ui.result_followup({"digest": opened["digest"], "history": history})
+        saved = local_results.load_discussion({"kind": "job", "id": self.job_id})
+        self.assertEqual(saved["turns"][0]["question"], "为什么？")
+        self.assertEqual(saved["turns"][0]["text"], "回答")
+        self.assertEqual(saved["history"][-1], {"role": "assistant", "content": "回答"})
 
 
 if __name__ == "__main__":

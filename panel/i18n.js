@@ -594,6 +594,9 @@ const EN = {
   "请先输入一个追问。": "Enter a follow-up question first.",
   "这个任务还没有成功回传的结果，暂时不能与 AI 讨论。可在下方展开任务详情查看状态和参数。": "This task has no returned result yet, so it cannot be discussed with AI. Expand task details below to see its status and settings.",
   "任务详情 · 参数 · 下载": "Task details · settings · downloads",
+  "变体 {n}": "Variant {n}",
+  "{n} 个构象": "{n} conformers",
+  "本地结果：{path}": "Local result: {path}",
 };
 
 let panelLanguage = (() => {

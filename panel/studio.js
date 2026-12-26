@@ -467,28 +467,48 @@ function agentPlanCard(message, index) {
   const preview = message.preview;
   const card = element("section", null, "agent-plan");
   const top = element("div", null, "agent-plan-top");
-  top.append(element("h3", plan.label), element("code", "plan-v1 · " + t("已通过本地校验")));
+  top.append(element("h3", plan.label), element("code", (plan.version || "plan-v1") + " · " + t("已通过本地校验")));
   card.append(top, element("p", plan.summary, "agent-plan-summary"));
   if (plan.checks && plan.checks.length) {
     const ul = element("ul", null, "agent-checks");
     for (const line of plan.checks) ul.append(element("li", line));
     card.append(ul);
   }
-  const params = document.createElement("dl");
-  params.className = "agent-params";
-  for (const key of Object.keys(plan.options || {})) {
-    const div = document.createElement("div");
-    div.append(element("dt", t(AGENT_PARAM_LABELS[key] || key)), element("dd", agentOptionValue(key, plan.options[key])));
-    params.append(div);
+  const optionGrid = (options) => {
+    const params = document.createElement("dl");
+    params.className = "agent-params";
+    for (const key of Object.keys(options || {})) {
+      const div = document.createElement("div");
+      div.append(element("dt", t(AGENT_PARAM_LABELS[key] || key)), element("dd", agentOptionValue(key, options[key])));
+      params.append(div);
+    }
+    return params;
+  };
+  if (Array.isArray(plan.variants)) {
+    const wrap = element("div", null, "agent-variants");
+    plan.variants.forEach((variant, vi) => {
+      const box = element("div", null, "agent-variant");
+      const head = element("div", null, "agent-variant-head");
+      head.append(element("b", t("变体 {n}", {n: vi + 1})));
+      if (variant.name) head.append(element("span", variant.name, "agent-variant-name"));
+      head.append(element("small", t("{n} 个构象", {n: variant.conformers}) +
+        (variant.follow_basis ? " · " + t("追加 SP 基组") + " " + variant.follow_basis : "")));
+      box.append(head, optionGrid(variant.options));
+      wrap.append(box);
+    });
+    card.append(wrap);
+    card.append(element("p", t("并行上限") + " " + plan.parallel, "agent-meta"));
+  } else {
+    const params = optionGrid(plan.options);
+    const extra = document.createElement("div");
+    extra.append(
+      element("dt", t("构象数")), element("dd", String(plan.conformers)),
+      element("dt", t("追加 SP 基组")), element("dd", agentOptionValue("follow_basis", plan.follow_basis)),
+      element("dt", t("并行上限")), element("dd", String(plan.parallel))
+    );
+    params.append(extra);
+    card.append(params);
   }
-  const extra = document.createElement("div");
-  extra.append(
-    element("dt", t("构象数")), element("dd", String(plan.conformers)),
-    element("dt", t("追加 SP 基组")), element("dd", agentOptionValue("follow_basis", plan.follow_basis)),
-    element("dt", t("并行上限")), element("dd", String(plan.parallel))
-  );
-  params.append(extra);
-  card.append(params);
 
   if (preview) {
     const area = element("div", null, "agent-preview");

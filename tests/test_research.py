@@ -1,9 +1,11 @@
 """Self-authored graph fixtures and synthetic logs, no remote execution."""
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from rdkit import Chem
 from rdkit.Chem import rdDistGeom
@@ -218,6 +220,9 @@ def synthetic(q):
 class TemplateTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(
+            patch.dict(os.environ, {"MOLRELAY_SETTINGS_DIR": str(self.root / "settings")})
+        )
 
     def test_catalog_and_preflight(self):
         self.assertEqual({r["id"] for r in catalog()["templates"]}, set(TASKS))

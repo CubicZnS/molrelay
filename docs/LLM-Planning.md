@@ -4,10 +4,10 @@
 确认后走现有的 `batch-v1` 提交。没有新增 controller/worker 路由，没有新增网络端点，
 也没有把模型放进 Operator / Worker 权限链。
 
-> 状态：本地 operator + 面板已实现，187 项单测通过；真实 deepseek-flash 调用一次得到
-> 8 步批次方案（4 个 Ethanol Opt+Freq + 4 个 geometry-derived Def2TZVP SP），并对一个
-> 单任务证据摘要做过一次真实追问。没有因此提交新的 Windows 作业；§9 的 Windows
-> 端到端验收仍未完成。
+> 状态：本地 operator + 面板已实现，192 项单测通过；真实 deepseek-flash 调用得到过
+> plan-v1（8 步乙醇）与 plan-v2（两种溶剂/基组的独立 variants），并做过真实结果追问。
+> build 45 起，下载后的结果可无口令从本地读取，讨论记录会保存并在下次打开时恢复。
+> 没有因此提交新的 Windows 作业；§9 的 Windows 端到端验收仍未完成。
 
 ## 工作台与入口
 
@@ -45,6 +45,27 @@
 - 流式期间点另一条记录会取消当前生成，取消完成后自动打开新记录的结果讨论。
 - 初始解读后可选「重新解读」；`结果讨论` 的标题与内容用语都改用讨论文案。
 
+## 本地结果与持久讨论（build 45）
+
+- 成功「下载结果」后，`operator_ui.download` 会把实际目录（用户选的父目录下的
+  `MolRelay-<job id>`）写进 `~/Library/Application Support/MolRelay/local-results.json`；
+  若该 job 属于批次，同时抓取并保存该批次的 view 快照。重复下载覆盖同一 job 的路径。
+  也自动探测 `~/Downloads/MolRelay-<job id>`（以及 Desktop）作为旧下载的兜底。
+- 点击记录时，JS 先用新 Operator action `resultOpen`（在 controller 认证之前处理，不需要
+  口令）: 若已有 discussions 记录就直接返回 state；否则用本地 summary.json 构建 digest
+  （单任务）或读保存的 batch view + 已下载的 summary 构建 digest（批次），再走
+  `_explain_digest`；没有任何本地结果才返回 `{remote_required:true}`，此时才退回旧的
+  `jobExplain`/`batchExplain` 并显示一次 Operator 口令框。
+- 聊天记录保存到 `~/Library/Application Support/MolRelay/discussions/<kind>-<id>.json`
+  （`result-discussion-state-v1`：target、digest、initial、history、turns、saved、
+  local_paths）。初始解读成功时 `local_results.save_initial`；每次追问成功
+  `save_followup` 追加 turn 与 history。重新打开结果直接显示已存 thread（含 reasoning
+  与追问），不再调用模型/controller/口令；「重新解读」带 force 重建。
+- 已下载的原始目录只读——不会改写 summary、日志或检查点；JSON 中只存引用路径与摘要。
+- 本地 digest 的 step 状态、coverage 来自下载当时保存的 view 快照；没有下载的步骤没有
+  summary，不会凭空补数。单任务的 digest 仍标 `target={kind:job,id}`，批次标
+  `target={kind:batch,id}`。
+
 ## 规划流程
 
 1. 在规划区域的「确认结构」中选择 ChemDraw MOL/CDXML（原生文件选择）、粘贴结构（MOL/
@@ -66,7 +87,7 @@
    「让模型修正」把本地错误发回对话继续。流式期间有「停止生成」：Swift 作废后续进度、
    结束进程树（先 SIGTERM，再 SIGKILL），不会保存半截方案记录。
 
-## `plan-v1` 模型回复
+## `plan-v1` / `plan-v2` 模型回复
 
 模型只能返回一个 JSON 代码块：
 
@@ -85,6 +106,29 @@
 
 信息不足时是 `{"status":"needs_input","question":"…"}`。字段严格：有未知顶层字段、
 未知 options 字段、错误类型或超范围都会拒绝，而不会静默取默认值。
+
+**`plan-v2`（build 45 起主用）：把「多构象同参数」的限制拿掉。** 每个 `variant` 都可
+独立设置全部 `quantum_options`（可换溶剂、基组、方法、task、final_basis、资源等）；
+`conformers` 和 `follow_basis` 也按 variant 分别选择。一个例子：
+
+```json
+{"status":"ready","plan":{"version":"plan-v2","label":"溶剂与基组筛选",
+ "summary":"水相 B3LYP 与乙腈 wB97XD 比较","checks":["不同水平不可直接比能"],
+ "variants":[
+  {"name":"水相 B3LYP","options":{"task":"optfreq","method":"B3LYP","basis":"6-31G(d)","solvent":"Water"},
+   "conformers":2,"follow_basis":"Def2TZVP"},
+  {"name":"乙腈 wB97XD","options":{"task":"optfreq","method":"wB97XD","basis":"Def2SVP","solvent":"Acetonitrile"},
+   "conformers":2,"follow_basis":null}
+ ],"parallel":2}}
+```
+
+variant 最多 24 个，`name` 可选（≤40 字），variant 只可有 name/options/conformers/
+follow_basis；plan-v2 顶层只可有 version/label/summary/checks/variants/parallel。
+合计步数 `Σ conformers×(follow_basis?2:1)` 必须 ≤100。每个 variant 各自经
+`conformers_from_model` → `build_batch` → `preflight` → `Quantum` 校验，再合成
+一个 `Batch`；step key 为 `v1-c001` / `v1-c001-sp` / `v2-c001` 等，各自独立。
+旧的 plan-v1 仍能被 parse_reply/validate_preview 接受。
+
 
 模型拿到的参数面与手工批次界面使用同一套 `Quantum` 字段：
 
@@ -133,8 +177,8 @@
 
 ## 本地验证（2026-12-26）
 
-- `python -m unittest discover -s tests`：187 tests OK（新增 10 个 plan-v1 合约测试、
-  5 个结果讨论 / digest 测试、1 个面板双栏静态测试）；`ruff check .`、
+- `python -m unittest discover -s tests`：192 tests OK（12 个 plan-v1/v2 合约测试、
+  8 个结果讨论/digest/本地持久化测试、1 个面板双栏静态测试）；`ruff check .`、
   `ruff format --check .`、`mypy molrelay`、`compileall`、Swift `-typecheck` 通过。
 - 合成 UI（无头 Chrome，stubbed WK bridge）：`AI 研究规划` 进入双栏；从主账本点击任务
   不弹 dialog；选择结构 → 确认 → 发送 → reasoning/text 流式显示 → plan 预览 8 步 →
@@ -147,6 +191,13 @@
 - 真实 `resultFollowup`：对已有水单任务证据摘要 + 初始解读追问「为什么只有 1 步？能不能据此
   说全局最低点？」，3.81 s 流式返回；模型引用 step、scientific_status 与 conformer 限制，
   明确拒绝「全局最低点」结论。无 controller 调用。
+- 真实 plan-v2 调用（`deepseek-flash`）：要求比较水相 B3LYP/6-31G(d)+Def2TZVP SP 与乙腈
+  wB97XD/Def2SVP，模型返回 2 个独立 variant（各 2 个构象）→ 6 步 preview、parallel 2，
+  2.15 s；对应 variant 的 solvent/method/basis 各自不同，没有提交队列。
+- 本地持久化：下载测试确认 `local_results.local_path` 指向首次下载目录；resultOpen 用本地
+  summary 生成 digest 后，第二次 resultOpen 不调用模型而返回 saved state；followup 后
+  turns/history 重载成功；无本地内容时返回 remote_required。无头 Chrome 确认恢复 state 时
+  追问输入可用、显示本地结果路径，且可继续追问发送 resultFollowup。
 
 ## 范围与未完成
 

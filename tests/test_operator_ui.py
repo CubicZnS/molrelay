@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -34,6 +35,9 @@ class OperatorTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.catalog = self.root / "catalog.sqlite"
+        self.enterContext(
+            patch.dict(os.environ, {"MOLRELAY_SETTINGS_DIR": str(self.root / "settings")})
+        )
 
     def test_scientific_request(self):
         reply = preview(
@@ -130,6 +134,9 @@ class OperatorTest(unittest.TestCase):
             download(op, body.id, target)
         self.assertEqual(list(target.iterdir()), [])
         first = Path(download(op, body.id, target)["saved"])
+        from molrelay import local_results
+
+        self.assertEqual(local_results.local_path(body.id), first)
         second = Path(download(op, body.id, target)["saved"])
         self.assertNotEqual(first, second)
         self.assertEqual((first / "job.chk").read_bytes(), b"synthetic-checkpoint")

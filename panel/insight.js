@@ -171,6 +171,9 @@ function renderInsight(reply) {
     meta.append(element("span", t("模型用时 {n} 秒", {n: elapsed.toFixed(1)})));
   }
   if (batch.state === "open") meta.append(element("span", t("批次尚未结束；这是当前快照。")));
+  if (Array.isArray(reply.local_paths) && reply.local_paths.length) {
+    meta.append(element("span", t("本地结果：{path}", {path: reply.local_paths[0]})));
+  }
   const body = $("#insightTable").querySelector("tbody");
   const steps = [...(digest.steps || [])].sort((a, b) => {
     const left = a.delta_g_kj_mol == null ? Infinity : a.delta_g_kj_mol;
@@ -218,6 +221,26 @@ function renderInsight(reply) {
   renderInsightFollowups();
   syncInsightButtons();
   insightDialog.scrollTop = 0;
+}
+
+function restoreInsightState(state) {
+  const digest = state && state.digest;
+  if (!digest) return;
+  const target = state.target && state.target.id
+    ? state.target : (digest.target && digest.target.id ? digest.target : {kind: "batch", id: digest.batch.id});
+  insightTarget = {kind: target.kind === "job" ? "job" : "batch", id: target.id};
+  const initial = state.initial && typeof state.initial === "object" ? state.initial : {text: ""};
+  insightReply = {digest, analysis: initial, saved: state.saved || "", local_paths: state.local_paths || []};
+  insightHistory = Array.isArray(state.history) && state.history.length
+    ? state.history.map(row => ({role: row.role, content: row.content}))
+    : [{role: "assistant", content: initial.text || ""}];
+  insightTurns = (Array.isArray(state.turns) ? state.turns : []).map(turn => ({
+    question: turn.question || "", text: turn.text || "", reasoning: turn.reasoning || "",
+    streaming: false, error: null, cancelled: false, meta: {model: turn.model, elapsed_seconds: turn.elapsed_seconds, usage: turn.usage},
+  }));
+  insightStream = null;
+  insightFollowStream = null;
+  renderInsight(insightReply);
 }
 
 function showInsightError(message) {
@@ -276,7 +299,7 @@ $("#insightCancel").onclick = requestCancelInsight;
 $("#insightFollowCancel").onclick = requestCancelInsight;
 $("#insightAgain").onclick = () => {
   if (operation || !insightTarget) return;
-  startResultDiscussion(insightTarget);
+  startResultDiscussion(insightTarget, true);
 };
 $("#insightConfig").onclick = () => {
   openLLMDialog(null);
@@ -325,11 +348,11 @@ function beginInsightLive(target) {
   insightDialog.scrollTop = 0;
 }
 
-function startResultDiscussion(target) {
+function startResultDiscussion(target, fresh = false) {
   if (operation || !target || !target.id) return;
   window.insightPending = target.id;
   beginInsightLive(target);
-  send(target.kind === "job" ? "jobExplain" : "batchExplain", {id: target.id});
+  send("resultOpen", {target: {kind: target.kind, id: target.id}, force: Boolean(fresh)});
 }
 
 window.openResultDiscussionForJob = function (jobId) {
@@ -393,7 +416,7 @@ function requestCancelInsight() {
   const initial = Boolean(insightStream);
   const follow = Boolean(insightFollowStream);
   if (!initial && !follow) return;
-  if (!["batchExplain", "jobExplain", "resultFollowup"].includes(operation)) return;
+  if (!["batchExplain", "jobExplain", "resultFollowup", "resultOpen"].includes(operation)) return;
   if (initial) {
     const cancel = $("#insightCancel");
     if (cancel.disabled) return;
@@ -440,7 +463,7 @@ window.insightProgress = function (payload) {
     renderInsightFollowups();
     return;
   }
-  if (!["batchExplain", "jobExplain"].includes(operation) || !insightStream) return;
+  if (!["batchExplain", "jobExplain", "resultOpen"].includes(operation) || !insightStream) return;
   const stream = insightStream;
   if (payload.phase === "digest" && payload.digest) {
     stream.digest = payload.digest;
@@ -473,7 +496,24 @@ window.insightProgress = function (payload) {
 };
 
 window.insightOperatorResult = function (action, reply) {
-  if (action === "batchExplain" || action === "jobExplain") {
+  if (action === "resultOpen" && reply.state) {
+    window.insightPending = null;
+    insightStream = null;
+    restoreInsightState(reply.state);
+    return true;
+  }
+  if (action === "resultOpen" && reply.remote_required) {
+    window.insightPending = null;
+    insightStream = null;
+    const target = insightTarget ? {kind: insightTarget.kind, id: insightTarget.id} : null;
+    setTimeout(() => {
+      if (!target || operation) return;
+      beginInsightLive(target);
+      send(target.kind === "job" ? "jobExplain" : "batchExplain", {id: target.id});
+    }, 0);
+    return true;
+  }
+  if (action === "batchExplain" || action === "jobExplain" || action === "resultOpen") {
     window.insightPending = null;
     setTimeout(render, 0);
     if (reply.cancelled) {

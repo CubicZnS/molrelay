@@ -155,7 +155,7 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     }
 
     private func cancelExplain() {
-        let cancellable: Set<String> = ["batchExplain", "jobExplain", "resultFollowup", "agentPlan"]
+        let cancellable: Set<String> = ["batchExplain", "jobExplain", "resultFollowup", "resultOpen", "agentPlan"]
         guard operating, cancellable.contains(activeAction) else { return }
         explainEpoch += 1
         let task = explainProcess
@@ -469,6 +469,14 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
             body["digest"] = digest
             body["history"] = history
+        case "resultOpen":
+            guard let target = request["target"] as? [String: Any],
+                  let kind = target["kind"] as? String,
+                  let id = target["id"] as? String else {
+                return finish(["error": L("结果引用无效。", "Invalid result reference.")])
+            }
+            body["target"] = ["kind": kind, "id": id]
+            body["force"] = (request["force"] as? Bool) ?? false
         case "llmSettings":
             break
         case "llmConfig":
@@ -594,11 +602,11 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         default:
             return finish(["error": L("不支持该操作。", "This operation is not supported.")])
         }
-        if action == "download" || action == "batchExplain" || action == "jobExplain" || action == "resultFollowup" || action == "agentPlan" { body["progress"] = true }
+        if action == "download" || action == "batchExplain" || action == "jobExplain" || action == "resultFollowup" || action == "resultOpen" || action == "agentPlan" { body["progress"] = true }
         guard let data = try? JSONSerialization.data(withJSONObject: body) else {
             return finish(["error": L("输入格式错误，请检查参数。", "Invalid input format; check the parameters.")])
         }
-        let explaining = action == "batchExplain" || action == "jobExplain" || action == "resultFollowup" || action == "agentPlan"
+        let explaining = action == "batchExplain" || action == "jobExplain" || action == "resultFollowup" || action == "resultOpen" || action == "agentPlan"
         if explaining { explainEpoch += 1 }
         let epoch = explainEpoch
         let onProgress: (([String: Any]) -> Void)?

@@ -405,7 +405,7 @@ See [ChemDraw research plan §9](docs/ChemDraw-Research-Plan.md) for staged work
 and acceptance gates. Do not mark this milestone implemented until the contract,
 regression tests and independent Windows qualification are complete.
 
-**First local slice (2026-12-26, panel 2.0 build 44).** `molrelay/agent_plan.py`
+**First local slice (2026-12-26, panel 2.0 build 45).** `molrelay/agent_plan.py`
 implements the strict `plan-v1` reply (`ready` with a proposal, or `needs_input`):
 the model receives capability JSON containing every `Quantum` parameter field plus
 batch `conformers` / `follow_basis` / `parallel` / `label`, and a structure summary
@@ -414,4 +414,10 @@ with no coordinates or SMILES. `agentPlan` validates through the shared
 contacting the controller. The panel's two-pane studio (`panel/studio.js`) keeps a
 fixed left task list; task details, downloads/review, batch reading and streaming
 planner output live in the right pane. See [LLM-Planning.md](docs/LLM-Planning.md).
-This does not complete the Windows end-to-end qualification.
+Build 45 adds `plan-v2` variants with independent full `Quantum` options (solvent,
+basis, method, task and resources may differ; total ≤100 steps), plus a persistent
+local result index (`local-results.json`) and saved discussion state under
+`discussions/`. `resultOpen` first restores a discussion or builds the digest
+from the downloaded summary/view; only a miss falls back to controller fetch.
+See [LLM-Planning.md](docs/LLM-Planning.md). This does not complete the Windows
+end-to-end qualification.

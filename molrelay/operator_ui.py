@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, TypeAdapter, ValidationError
 
-from . import explain
+from . import explain, local_results
 from .client import Client, Rejected, download_result
 from .contracts import Id, Recovery, RecoveryAll, Strict, Submission, digest
 from .deck import Quantum, deck
@@ -715,6 +715,7 @@ def batch_explain(
     if not summaries:
         raise PlanError("该批次还没有成功回传的结果可供解读。")
     digest = explain.build_digest(view, summaries)
+    digest["target"] = {"kind": "batch", "id": batch_id}
     if progress is not None:
         progress({"phase": "digest", "digest": digest})
     return _explain_digest(digest, progress)
@@ -751,6 +752,7 @@ def _explain_digest(digest: dict, progress: Callable[..., None] | None = None) -
         finally:
             flush()
     saved = _save_explanation(digest, record)
+    local_results.save_initial(digest, record, str(saved))
     if progress is not None:
         progress({"phase": "done", "saved": str(saved)})
     return {"digest": digest, "analysis": record, "saved": str(saved)}
@@ -868,9 +870,42 @@ def result_followup(request: dict, progress: Callable[..., None] | None = None) 
     else:
         record = explain.analyze_discussion(digest, history, settings, api_key)
     saved = _save_explanation(digest, record)
+    local_results.save_followup(digest, history, record, str(saved))
     if progress is not None:
         progress({"phase": "done", "saved": str(saved)})
     return {"analysis": record, "saved": str(saved)}
+
+
+def result_open(request: dict, progress: Callable[..., None] | None = None) -> dict:
+    """Open a result discussion: saved state first, then local files, then remote."""
+    target = request.get("target")
+    if not isinstance(target, dict):
+        raise PlanError("结果引用无效。")
+    kind, target_id = target.get("kind"), target.get("id")
+    if (
+        kind not in {"job", "batch"}
+        or not isinstance(target_id, str)
+        or not re.fullmatch(r"[0-9a-f]{32}", target_id)
+    ):
+        raise PlanError("结果引用无效。")
+    target = {"kind": kind, "id": target_id}
+    if request.get("force") is not True:
+        state = local_results.load_discussion(target)
+        if state is not None:
+            return {"state": state}
+    found = local_results.local_digest(target)
+    if found is None:
+        return {"remote_required": True}
+    digest, paths = found
+    if progress is not None:
+        progress({"phase": "digest", "digest": digest})
+    result = _explain_digest(digest, progress)
+    result["local_paths"] = [str(path) for path in paths]
+    if result.get("analysis") is not None:
+        local_results.save_initial(
+            digest, result["analysis"], result.get("saved"), [str(path) for path in paths]
+        )
+    return result
 
 
 def agent_structure(request: dict) -> dict:
@@ -1168,6 +1203,19 @@ def download(
         if dest.exists():
             raise FileExistsError
         work.rename(dest)
+        try:
+            info = api.request(f"/jobs/{job_id}")
+            batch = info.get("batch") if isinstance(info, dict) else None
+            view = api.request(f"/batches/{batch}") if batch else None
+            local_results.remember_download(
+                job_id,
+                dest,
+                batch=batch if isinstance(batch, str) else None,
+                step=info.get("step") if isinstance(info, dict) else None,
+                view=view if isinstance(view, dict) else None,
+            )
+        except (Rejected, OSError, ValueError, KeyError, TypeError):
+            pass
         return {"saved": str(dest), **response}
 
 
@@ -1214,6 +1262,8 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return agent_plan(request, progress)
         if action == "resultFollowup":
             return result_followup(request, progress)
+        if action == "resultOpen":
+            return result_open(request, progress)
         origin = (resources / "controller.txt").read_text(encoding="ascii").strip()
         if not re.fullmatch(r"https://[a-zA-Z0-9.-]+\.ts\.net:8443", origin):
             raise PlanError("未配置受信任的控制端地址。")
@@ -1288,6 +1338,8 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return {"error": "任务结果讨论未完成。请检查网络和模型设置后重试。"}
         if action == "resultFollowup":
             return {"error": "结果讨论未完成。请检查网络和模型设置后重试。"}
+        if action == "resultOpen":
+            return {"error": "无法打开这个结果讨论。请再试一次。"}
         if action == "agentPlan":
             return {"error": "研究规划未完成。请检查网络和模型设置后重试。"}
         if action == "llmConfig":
