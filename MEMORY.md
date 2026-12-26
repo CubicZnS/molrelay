@@ -216,3 +216,11 @@
 - 删除 `panel/index.html` 的 `.insight-guide` 块、`insight.js` 对 `#insightGuide` 的填充/清理、panel.css 的 .insight-guide 样式。digest.reading_guide 仍保留在证据 JSON 里给模型使用（不再显示）。
 - SYSTEM_PROMPT 改为四个固定标题：## 结论 / ## 主要发现 / ## 质量与限制 / ## 下一步（删除 ## 怎么看这批结果，## 一句话结论→## 结论）；test_explain 加断言。
 - 168 tests、ruff、mypy、compileall；headless 流式 dialog 测试仍过（guide 0）。build 32 安装并重启（backup /tmp/MolRelay-build31-backup-1798274160.app，pid 45372）。旧分析仍是旧格式；重新点「解读」生成新格式。
+
+
+## 2026-12-26 傍晚 · 新建计算任务输入框与右侧底部对齐（panel 2.0 build 33）
+
+- 用户截图要求：左边输入框始终与右边“计算参数”栏下方平齐、两侧视觉重心一致；内容显示不全时内部滚动。
+- panel.css 仅对 #create：`.compose-grid{align-items:stretch}`, `.compose-copy{display:flex;flex-direction:column}`, `#source{flex:1 1 auto;resize:none;overflow-y:auto}`。不再可拖拽改变高度，右列变高时自动填满；输入框内部滚动（80行测试 scrollHeight 1666 > clientHeight 296）。headless: .compose-copy bottom == .compose-side bottom 703.2，source bottom 670.9 与 #settings bottom 673.9 基本齐平（identity 提示在源框下方保持原位置）。无 JS exception。
+- 首次 build33 的 build-panel.sh 在 `ssh mac-mini` 取 Tailscale serve 地址时超时失败，脚本接着 rm 旧 app 导致短暂无 app；立即从 /tmp/MolRelay-build32-backup-1798274335.app 恢复并重启。后用临时 PATH ssh wrapper（`exec /usr/bin/ssh -J win "$@"`）重试 build 成功（build_rc 0），校验 bundle 后 cp 安装 build33，pid 45915。教训：安装前必须 test -d 候选并 set -e，build 失败不能 rm 旧 app。
+- 168 tests、ruff、mypy、compileall 通过（只改 CSS/Info 无新测试）。

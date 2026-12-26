@@ -268,6 +268,10 @@ dialog fieldset { min-width: 0; margin: 0; padding: 24px 40px 28px; border: 0; }
 #reader label.check { display: flex; align-items: center; gap: 7px; }
 #source, #batchText { display: block; width: 100%; min-height: 80px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 0; background: var(--paper-high); font: .83rem/1.55 var(--mono); resize: vertical; }
 #source:focus, #batchText:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent-soft); }
+/* Keep the single-task input aligned to the bottom of the calculation column. */
+#create .compose-grid { align-items: stretch; }
+#create .compose-copy { display: flex; flex-direction: column; }
+#create #source { flex: 1 1 auto; resize: none; overflow-y: auto; }
 #import { margin-bottom: 10px; padding: 6px 12px; border: 1px solid var(--ink); background: transparent; font-size: .75rem; }
 #identity, #batchIdentity { min-height: 1.3em; margin: 8px 0; color: var(--muted); font: .68rem/1.5 var(--mono); overflow-wrap: anywhere; }
 .views { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin-top: 12px; }
