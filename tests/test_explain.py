@@ -108,6 +108,9 @@ class ExplainTests(unittest.TestCase):
         messages = explain.build_messages(digest)
         self.assertEqual([item["role"] for item in messages], ["system", "user"])
         self.assertIn("conformer_v1.status=complete", messages[0]["content"])
+        self.assertIn("## 结论", messages[0]["content"])
+        self.assertNotIn("## 怎么看这批结果", messages[0]["content"])
+        self.assertNotIn("## 一句话结论", messages[0]["content"])
         self.assertIn("<evidence>", messages[1]["content"])
         self.assertIn('"c001"', messages[1]["content"])
 

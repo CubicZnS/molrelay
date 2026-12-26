@@ -316,7 +316,7 @@ OpenAI-compatible chat/completions JSON body; default is DeepSeek. `MOLRELAY_LLM
 the Keychain for CLI use. The model receives only the digest (no logs, checkpoints or geometries);
 outputs are stored under `~/Library/Application Support/MolRelay/analyses/<batch>/<stamp>/` as
 `digest.json`, `analysis.json`, `analysis.md`. The panel dialog shows the answer, a 20-row-style
-step table from the digest, the reading guide and collapsible evidence JSON; the language switch
+step table from the digest and collapsible evidence JSON; the language switch
 also relocalizes it.
 CLI: `python -m molrelay batch explain <fetched-dir> --out <new-dir>` writes `digest.json`; without
 `--digest-only`, it also calls the configured endpoint and writes `llm-analysis.json` and

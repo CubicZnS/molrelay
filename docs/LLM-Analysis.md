@@ -81,8 +81,8 @@
 系统提示（`SYSTEM_PROMPT`）要求：只用 `<evidence>` 的数字；区分 succeeded 与
 scientific_status=normal；`conformer_v1.status != complete` 不得给总体布居；
 `eligible_subset` 是 条件性结果；不得称“全局最低点”；默认 g=1 不得用采样数当简并度；
-引用 step key；不提出自动重算或自动提交。模型输出为简体中文 Markdown，固定五节：
-一句话结论、怎么看这批结果、主要发现、质量与限制、下一步。
+引用 step key；不提出自动重算或自动提交。模型输出为简体中文 Markdown，固定四节：
+结论、主要发现、质量与限制、下一步。界面不再显示原先的阅读规则蓝框（`reading_guide` 仍保留在证据中供模型使用）。
 
 `analyze_digest` 记录模型名、接口、`prompt_sha256`、`digest_sha256`、usage 与文本；
 不会把 API Key 写入记录或报告。面板把文本以安全 DOM 方式渲染（不使用 innerHTML），
@@ -118,7 +118,7 @@ reasoning 文本，不是本机程序日志，也不保证完整或正确；`ana
 随后才是原生 Operator 口令框。口令通过后，本地 bridge 通过 stdout 的 `{"progress": ...}` 行
 （与下载进度同一通道）推送；Swift 将其转给页面的 `insightProgress`，不是新的 HTTP 路由：
 
-- `{"phase":"digest","digest":…}`：证据摘要已就绪，立即填好 20 行步骤表、reading guide 和证据；
+- `{"phase":"digest","digest":…}`：证据摘要已就绪，立即填好 20 行步骤表和证据；
 - `{"phase":"reasoning","text":"…"}`：`chat_completion_stream` 收到的 `reasoning_content` 增量；
   面板会展开「思考过程」折叠块并实时追加；
 - `{"phase":"text","text":"…"}`：正式答案的 `delta.content` 增量，实时以 Markdown 段落渲染；

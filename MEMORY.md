@@ -208,3 +208,11 @@
 - operator_ui 新增 `_windows_relay(origin)` 上下文：固定 `ssh -N -T -oBatchMode=yes -oStrictHostKeyChecking=yes -oConnectTimeout=10 -oExitOnForwardFailure=yes -oServerAliveInterval=15 -J win -L 127.0.0.1:<free>:<mini-tailscale-ip>:8443 mac-mini`；等待 loopback 端口就绪（≤6s）后只在下载期间临时重定向 `socket.getaddrinfo((host,8443))` 到本地端口（TLS SNI/证书仍用原 hostname），finally 恢复并 terminate→wait→kill ssh。`handle` 的 download 分支包在 with 中；就绪时 reply 带 `via:"windows-relay"`，JS 提示「经 Windows 中转」，失败/超时回退原直连；`MOLRELAY_DISABLE_WINDOWS_RELAY=1` 禁用。
 - 验证：`_windows_relay` 0.74s 就绪，Client(错误 token).request('/nodes') 得 401（隧道+证书通）；20MiB 经 ssh -J 实测 5.35s (~3.9MB/s)。新增 disable 测试，168 tests/ruff/mypy/compileall OK。build31 已装并重启 pid 35570（backup /tmp/MolRelay-build30-backup-1798256002.app）。
 - 另：用户 11:22 发起的 c014 全量下载在原直连路径上于 11:30:21 已完成（`~/Desktop/MolRelay-aabe5c772ff4e48a402aa13729785d9e`，11MB，analysis 已生成）；在切口令时它刚下完。现在后续「下载结果」自动优先走 Windows 中转。
+
+
+## 2026-12-26 下午 · 精简批次解读版式（panel 2.0 build 32）
+
+- 用户截图要求：删掉蓝色 reading guide 框；正文“一句话结论”改为“结论”；删掉“怎么看这批结果”一节。
+- 删除 `panel/index.html` 的 `.insight-guide` 块、`insight.js` 对 `#insightGuide` 的填充/清理、panel.css 的 .insight-guide 样式。digest.reading_guide 仍保留在证据 JSON 里给模型使用（不再显示）。
+- SYSTEM_PROMPT 改为四个固定标题：## 结论 / ## 主要发现 / ## 质量与限制 / ## 下一步（删除 ## 怎么看这批结果，## 一句话结论→## 结论）；test_explain 加断言。
+- 168 tests、ruff、mypy、compileall；headless 流式 dialog 测试仍过（guide 0）。build 32 安装并重启（backup /tmp/MolRelay-build31-backup-1798274160.app，pid 45372）。旧分析仍是旧格式；重新点「解读」生成新格式。

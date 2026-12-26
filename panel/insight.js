@@ -88,8 +88,6 @@ function renderInsight(reply) {
     meta.append(element("span", t("模型用时 {n} 秒", {n: elapsed.toFixed(1)})));
   }
   if (batch.state === "open") meta.append(element("span", t("批次尚未结束；这是当前快照。")));
-  const guide = $("#insightGuide");
-  guide.replaceChildren(...(digest.reading_guide || []).map(text => element("li", t(text))));
   const body = $("#insightTable").querySelector("tbody");
   const steps = [...(digest.steps || [])].sort((a, b) => {
     const left = a.delta_g_kj_mol == null ? Infinity : a.delta_g_kj_mol;
@@ -215,7 +213,6 @@ function beginInsightLive(id) {
   $("#insightTitle").textContent = t("批次解读 · {name}", {name: groupName(id)});
   $("#insightMeta").replaceChildren(element("span", t("正在读取批次结果…")));
   $("#insightLive").textContent = t("正在读取批次结果并准备证据摘要…");
-  $("#insightGuide").replaceChildren();
   $("#insightTable").querySelector("tbody").replaceChildren();
   $("#insightText").textContent = "";
   $("#insightSaved").textContent = "";
