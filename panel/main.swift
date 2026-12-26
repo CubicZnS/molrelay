@@ -24,6 +24,9 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     private var view: DrawingView!
     private var loading = false
     private var operating = false
+    private var activeAction = ""
+    private var explainEpoch = 0
+    private var explainProcess: Process?
     private var preview: (id: String, submission: String, receipt: String, summary: String)?
     private var batchPreview: (id: String, json: String)?
     private var drawing: (ref: String, draft: [String:Any])?
@@ -44,6 +47,7 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         config.userContentController.add(self, name: "operator")
         config.userContentController.add(self, name: "language")
         config.userContentController.add(self, name: "names")
+        config.userContentController.add(self, name: "cancelExplain")
         let initialLanguage = UserDefaults.standard.string(forKey: "panelLanguage") == "en" ? "en" : "zh"
         let storedNames = UserDefaults.standard.dictionary(forKey: "panelProjectNames") as? [String: String] ?? [:]
         let namesData = (try? JSONSerialization.data(withJSONObject: storedNames)) ?? Data("{}".utf8)
@@ -137,13 +141,31 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         } else if message.name == "operator", !operating,
                   let request = message.body as? [String: Any] {
             operating = true
+            activeAction = request["action"] as? String ?? ""
             perform(request)
+        } else if message.name == "cancelExplain" {
+            cancelExplain()
+        }
+    }
+
+    private func cancelExplain() {
+        guard operating, activeAction == "batchExplain" else { return }
+        explainEpoch += 1
+        let task = explainProcess
+        explainProcess = nil
+        finish(["cancelled": true])
+        guard let task, task.isRunning else { return }
+        task.terminate()
+        let pid = task.processIdentifier
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) {
+            if task.isRunning { kill(pid, SIGKILL) }
         }
     }
 
     private func run(
         _ name: String, input: Data?, limited: Bool = false,
         progress: (([String: Any]) -> Void)? = nil,
+        started: ((Process) -> Void)? = nil,
         completion: @escaping ([String: Any]?) -> Void
     ) {
         let script = resources.appendingPathComponent(name)
@@ -159,6 +181,7 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             task.standardInput = stdin
             do {
                 try task.run()
+                if let started { DispatchQueue.main.async { started(task) } }
                 if limited {
                     DispatchQueue.global().asyncAfter(deadline: .now() + 15) {
                         if task.isRunning { task.terminate() }
@@ -207,6 +230,7 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
     private func finish(_ result: [String: Any]) {
         operating = false
+        activeAction = ""
         reply("operatorResult", result)
     }
 
@@ -508,15 +532,34 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         guard let data = try? JSONSerialization.data(withJSONObject: body) else {
             return finish(["error": L("输入格式错误，请检查参数。", "Invalid input format; check the parameters.")])
         }
+        let explaining = action == "batchExplain"
+        if explaining { explainEpoch += 1 }
+        let epoch = explainEpoch
         let onProgress: (([String: Any]) -> Void)?
         if action == "download" {
             onProgress = { [weak self] payload in self?.reply("downloadProgress", payload) }
-        } else if action == "batchExplain" {
-            onProgress = { [weak self] payload in self?.reply("insightProgress", payload) }
+        } else if explaining {
+            onProgress = { [weak self] payload in
+                guard let self, self.explainEpoch == epoch else { return }
+                self.reply("insightProgress", payload)
+            }
         } else {
             onProgress = nil
         }
-        run("bridge.py", input: data, limited: action == "preview", progress: onProgress) { result in
+        let onStarted: ((Process) -> Void)? = explaining ? { [weak self] task in
+            guard let self else { return }
+            if self.explainEpoch == epoch && self.operating {
+                self.explainProcess = task
+            } else {
+                task.terminate()
+            }
+        } : nil
+        run("bridge.py", input: data, limited: action == "preview",
+            progress: onProgress, started: onStarted) { result in
+            if explaining {
+                guard self.explainEpoch == epoch else { return }
+                self.explainProcess = nil
+            }
             guard var result else {
                 return self.finish(["error": self.L("操作未确认，请核对队列或本机环境。", "Operation not confirmed; check the queue or local environment.")])
             }

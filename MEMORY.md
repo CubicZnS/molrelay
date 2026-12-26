@@ -192,3 +192,11 @@
 - UI：panel.js 点击「解读」→ beginInsightLive(id) 立即 showModal（在 Operator 口令前）；insightProgress 先 render digest stub，再实时展开 #insightReasoning / 更新 #insightText；#insightLive 显示「正在读取…」「模型正在思考…」「模型正在生成解读…」。renderInsight 保留 reasoning open 状态（流结束后不自动收起）；错误/取消/缺 Key 关闭。llmConfig 重试会 beginInsightLive 再 batchExplain。
 - 验证：167 tests（新增流式 SSE parser、on_delta 测试、operator_ui progress 测试）；ruff/mypy/compileall OK；Swift 编译通过；headless Chrome 验证 click 即 open、digest 后 20 行、reasoning 实时显示并有 12 字、final 后保持 open，exceptions=[]；真实流式调用首 reasoning 增量 0.49s、共 19.74s，8860 字符 reasoning / 3636 字符正文，usage 14691。
 - 构建 29（备份 /tmp/MolRelay-build28-backup-1798254744.app）已安装并重启，pid 33386。build 28 的 try/catch 提示仍保留。未做：单任务解读、追问、计费；未新开 controller route。
+
+
+## 2026-12-26 · 取消解读（panel 2.0 build 30）
+
+- 需求：流式解读时可取消，停止并清除进程。UI 在流式期间只显示 footer「取消解读」（隐藏关闭/重新解读/模型设置/顶部关闭；Esc 也触发），点击后禁用按钮、live 文案「正在取消解读…」，向专用 WK message handler `cancelExplain` 发 null。
+- Swift: `activeAction` + `explainEpoch` + `explainProcess`；cancelExplain 仅 operating && activeAction==batchExplain 时生效：epoch++、finish(["cancelled":true])（→operatorResult→JS 清 insightStream、恢复按钮、关 dialog、#receipt「已取消解读。」）、task.terminate()、1s 后 isRunning 则 SIGKILL。`run` 新增 started 回调；started 若 epoch 已失效即 terminate（覆盖取消先于启动回调的竞态）。progress/completion 都用 epoch guard；取消不调用 _save_explanation，不落半截 analysis。
+- 验证：167 tests OK、ruff/check/format、mypy、compileall、swiftc；headless Chrome：点击立即开窗→digest→reasoning→text→final 后点「重新解读」→「取消解读」发消息、live 文字、operatorResult(cancelled) 后 dialog 关闭、operation=null、receipt「已取消解读。」；exceptions=[]。
+- 构建 build 30（备份 `/tmp/MolRelay-build29-backup-1798255241.app`），安装并重启 pid 34221。未新开 controller route；取消后需重新点「解读」从头开始（不会延续半截）。

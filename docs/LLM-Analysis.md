@@ -134,6 +134,22 @@ bridge 侧把增量按 80 ms 时间片合并（避免每 token 一次 IPC），�
 实测（2026-12-26）：20 步乙二醇摘要流式调用 deepseek-flash，首条 reasoning 增量约 0.49 s
 到达，总耗时 19.74 s（该次 8,860 字符 reasoning、3,636 字符正文）。
 
+## 取消解读（build 30）
+
+流式解读进行中，对话框底部只显示「取消解读」（其他按钮暂时隐藏，Esc 也触发取消）；按钮调用
+专用 WKScriptMessageHandler `cancelExplain`（无需口令）。Swift `cancelExplain()` 仅当
+`operating && activeAction == "batchExplain"` 时生效：
+
+1. `explainEpoch += 1`，使排队中的 `insightProgress` 与旧任务的 completion 在各自 epoch 检查处
+   直接返回，不再写回界面；
+2. 立即 `finish(["cancelled": true])` → `operatorResult` → 前端清 `insightStream`、恢复按钮、
+   关闭解读窗口并在 #receipt 显示「已取消解读。」；
+3. 对保存的 `Process` 发 SIGTERM，等 1 秒仍存活则 `kill(pid, SIGKILL)`；进程死掉即关闭
+   urllib 的 SSE 连接。若取消发生在 Process 启动回调到达前，epoch 不匹配的 `started` 回调会
+   直接 terminate 新进程。
+
+取消不写 `analyses/`：只有 analyze_digest 完整返回且 `_save_explanation` 之后才有记录，半截文本
+不落盘。取消后可再次点击「解读」重新开始。
 ## 限制
 
 - 这是解释层，不是新的科学计算或自动决策。LLM 可能出错，报告始终带“仅供参考”提示；

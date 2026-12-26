@@ -131,6 +131,7 @@ function renderInsight(reply) {
   $("#insightEvidence").open = false;
   $("#insightLive").textContent = "";
   if (!insightDialog.open) insightDialog.showModal();
+  syncInsightButtons();
   insightDialog.scrollTop = 0;
 }
 
@@ -190,6 +191,13 @@ $("#llmSave").onclick = () => {
 };
 $("#insightClose").onclick = () => insightDialog.close();
 $("#insightDone").onclick = () => insightDialog.close();
+$("#insightCancel").onclick = requestCancelInsight;
+insightDialog.addEventListener("cancel", event => {
+  if (insightStream) {
+    event.preventDefault();
+    requestCancelInsight();
+  }
+});
 $("#insightAgain").onclick = () => {
   if (operation || !insightDialog.dataset.batch) return;
   beginInsightLive(insightDialog.dataset.batch);
@@ -218,7 +226,28 @@ function beginInsightLive(id) {
   reasoning.open = false;
   $("#insightReasoningText").textContent = "";
   if (!insightDialog.open) insightDialog.showModal();
+  syncInsightButtons();
   insightDialog.scrollTop = 0;
+}
+
+function syncInsightButtons() {
+  const streaming = Boolean(insightStream);
+  for (const id of ["insightClose", "insightDone", "insightAgain", "insightConfig"]) {
+    const node = document.getElementById(id);
+    if (node) node.hidden = streaming;
+  }
+  const cancel = document.getElementById("insightCancel");
+  cancel.hidden = !streaming;
+  cancel.textContent = t("取消解读");
+}
+
+function requestCancelInsight() {
+  if (!insightStream || operation !== "batchExplain") return;
+  const cancel = $("#insightCancel");
+  if (cancel.disabled) return;
+  cancel.disabled = true;
+  $("#insightLive").textContent = t("正在取消解读…");
+  window.webkit.messageHandlers.cancelExplain.postMessage(null);
 }
 
 window.insightProgress = function (payload) {
@@ -261,7 +290,14 @@ window.insightOperatorResult = function (action, reply) {
     setTimeout(render, 0);
     if (reply.cancelled) {
       insightStream = null;
+      syncInsightButtons();
       if (insightDialog.open) insightDialog.close();
+      const receipt = $("#receipt");
+      receipt.hidden = false;
+      receipt.className = "";
+      delete receipt.dataset.receiptKind;
+      delete receipt.dataset.receiptId;
+      receipt.textContent = t("已取消解读。");
       return true;
     }
     if (reply.code === "llm_config_required") {
@@ -272,6 +308,7 @@ window.insightOperatorResult = function (action, reply) {
     }
     if (reply.error) {
       insightStream = null;
+      syncInsightButtons();
       if (insightDialog.open) {
         $("#insightLive").textContent = "";
         $("#insightText").textContent = t("批次解读失败：{error}", {error: translateDiagnostic(reply.error)});

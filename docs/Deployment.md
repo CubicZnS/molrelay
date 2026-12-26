@@ -146,7 +146,7 @@ API Key 写入 macOS 登录钥匙串（不会回显，也不进仓库/日志）�
 
 build 27 起，对话框会显示模型用时，并在「思考过程（模型返回的 reasoning）」折叠栏里显示
 API 返回的原始 `reasoning_content`（deepseek-flash 会产生；不返回该字段的模型自动隐藏）。
-它不是本机程序日志，仅供参考；`analysis.json` / `analysis.md` 也会保留这段文本。 build 29 起点「解读」就立即打开对话框，随后通过本地 bridge 的 progress 行实时追加「思考过程」和正文（DeepSeek SSE），完成后再用完整记录重绘。
+它不是本机程序日志，仅供参考；`analysis.json` / `analysis.md` 也会保留这段文本。 build 29 起点「解读」就立即打开对话框，随后通过本地 bridge 的 progress 行实时追加「思考过程」和正文（DeepSeek SSE），完成后再用完整记录重绘。 build 30 在流式期间显示「取消解读」：终止本地 bridge 进程、作废后续进度、关闭窗口且不保存半截文本（Esc 也可取消）。
 
 离线索引来自 [chemicals 1.5.2](https://pypi.org/project/chemicals/1.5.2/) 的六张标识符表，排除校验位无效、缺失结构或结构标识冲突的记录。它不是完整的 [CAS REGISTRY](https://www.cas.org/cas-data/cas-registry)。名称快捷表覆盖 20 种常见物质，其他条目按 CAS 号检索。多组分、结构不明、立体化学未指定或元素不受支持时，请核实计算对象后再提供结构。
 
