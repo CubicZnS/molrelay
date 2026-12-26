@@ -662,7 +662,9 @@ def chat_completion(
     try:
         data = json.loads(raw.decode("utf-8"))
         choice = data["choices"][0]
-        text = (choice["message"].get("content") or "").strip()
+        message = choice["message"]
+        text = (message.get("content") or "").strip()
+        reasoning = str(message.get("reasoning_content") or "").strip()
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise ExplainError("大模型接口返回了无法解析的响应。") from exc
     if not text:
@@ -672,11 +674,13 @@ def chat_completion(
         "model": data.get("model") or model,
         "usage": data.get("usage"),
         "finish_reason": choice.get("finish_reason"),
+        "reasoning_text": reasoning,
     }
 
 
 def analyze_digest(digest: dict, settings: dict[str, str], api_key: str) -> dict:
     messages = build_messages(digest)
+    started = time.perf_counter()
     try:
         reply = chat_completion(
             messages,
@@ -700,6 +704,8 @@ def analyze_digest(digest: dict, settings: dict[str, str], api_key: str) -> dict
         ).hexdigest(),
         "usage": reply.get("usage"),
         "finish_reason": reply.get("finish_reason"),
+        "elapsed_seconds": round(time.perf_counter() - started, 2),
+        "reasoning_text": reply.get("reasoning_text") or "",
         "text": reply["text"],
     }
 
@@ -719,4 +725,15 @@ def analysis_markdown(digest: dict, record: dict) -> str:
         record["text"],
         "",
     ]
+    reasoning = str(record.get("reasoning_text") or "").strip()
+    if reasoning:
+        lines += [
+            "<details>",
+            "<summary>模型思考过程（reasoning_content，仅供参考）</summary>",
+            "",
+            reasoning,
+            "",
+            "</details>",
+            "",
+        ]
     return "\n".join(lines)

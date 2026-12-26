@@ -151,7 +151,13 @@ class ExplainTests(unittest.TestCase):
                 {
                     "model": "returned-model",
                     "choices": [
-                        {"message": {"content": "## 一句话结论\nok"}, "finish_reason": "stop"}
+                        {
+                            "message": {
+                                "content": "## 一句话结论\nok",
+                                "reasoning_content": "先看证据。",
+                            },
+                            "finish_reason": "stop",
+                        }
                     ],
                     "usage": {"total_tokens": 20},
                 },
@@ -166,6 +172,7 @@ class ExplainTests(unittest.TestCase):
                 api_key="secret",
             )
         self.assertEqual(reply["text"], "## 一句话结论\nok")
+        self.assertEqual(reply["reasoning_text"], "先看证据。")
         self.assertEqual(reply["model"], "returned-model")
         self.assertEqual(reply["usage"], {"total_tokens": 20})
         self.assertEqual(seen["payload"]["model"], "m")
@@ -188,12 +195,15 @@ class ExplainTests(unittest.TestCase):
                 "model": "m",
                 "usage": {},
                 "finish_reason": "stop",
+                "reasoning_text": "先看证据。",
             },
         ):
             record = explain.analyze_digest(
                 digest, {"endpoint": "https://api.example.com", "model": "m"}, "k"
             )
         self.assertEqual(record["text"], "结果 OK")
+        self.assertEqual(record["reasoning_text"], "先看证据。")
+        self.assertIsInstance(record["elapsed_seconds"], float)
         self.assertEqual(
             record["prompt_sha256"],
             hashlib.sha256(
@@ -202,6 +212,7 @@ class ExplainTests(unittest.TestCase):
         )
         self.assertEqual(len(record["digest_sha256"]), 64)
         self.assertIn("结果 OK", explain.analysis_markdown(digest, record))
+        self.assertIn("先看证据。", explain.analysis_markdown(digest, record))
 
     def test_cli_digest_only_does_not_need_a_key(self):
         root = self.partial()

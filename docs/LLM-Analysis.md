@@ -88,6 +88,15 @@ scientific_status=normal；`conformer_v1.status != complete` 不得给总体布�
 不会把 API Key 写入记录或报告。面板把文本以安全 DOM 方式渲染（不使用 innerHTML），
 并显示整张证据摘要的 JSON 原样。
 
+build 27 起，`analyze_digest` 还记录 `elapsed_seconds` 和模型响应中的
+`message.reasoning_content`（`reasoning_text`，如果接口返回）。面板在解读正文下方以默认折叠的
+「思考过程（模型返回的 reasoning）」显示它，并在 meta 行显示模型用时。这是 API 的原始
+reasoning 文本，不是本机程序日志，也不保证完整或正确；`analysis.json` / `analysis.md` 同样
+保留它（Markdown 中放在 `<details>` 里）。不返回 reasoning_content 的模型该块隐藏。
+
+- 2026-12-26 实测：DeepSeek `deepseek-flash` 返回 2324 字符 reasoning（636 reasoning tokens），
+  用时 9.12 s（提示词改为明确 state 语义后，回答不再把 incomplete 说成尚未结束）。
+
 ## 已做的验证（2026-12-25）
 
 - 合成测试：部分批次 → `incomplete` + `eligible_subset`、完整批次 → complete；设置地址/模型校验；
@@ -100,6 +109,8 @@ scientific_status=normal；`conformer_v1.status != complete` 不得给总体布�
   `symmetry_diagnostics` 发现 c014/c003/c017 同构、c018 为其镜像等，提示权重不能直接当物理布居。
 - 无头 Chrome 打开内置面板 HTML：批次栏「解读」→ 发送 `batchExplain` → 结果对话框显示 20 行
   数据表、五节解读、证据 JSON、已保存路径；模型设置读取/保存；中英文切换。
+- 2026-12-26：带 reasoning_content 的响应、`elapsed_seconds` 字段和无 reasoning 模型的隐藏
+  分支通过测试与无头 Chrome 检查；build 27 已安装。
 
 ## 限制
 

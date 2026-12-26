@@ -82,6 +82,10 @@ function renderInsight(reply) {
   meta.append(element("code", batch.id));
   const model = reply.analysis && reply.analysis.model;
   if (model) meta.append(element("span", "LLM · " + model));
+  const elapsed = Number(reply.analysis && reply.analysis.elapsed_seconds);
+  if (Number.isFinite(elapsed)) {
+    meta.append(element("span", t("模型用时 {n} 秒", {n: elapsed.toFixed(1)})));
+  }
   if (batch.state === "open") meta.append(element("span", t("批次尚未结束；这是当前快照。")));
   const guide = $("#insightGuide");
   guide.replaceChildren(...(digest.reading_guide || []).map(text => element("li", t(text))));
@@ -116,6 +120,10 @@ function renderInsight(reply) {
     return row;
   }));
   renderInsightMarkdown($("#insightText"), reply.analysis.text || "");
+  const reasoning = String(reply.analysis.reasoning_text || "").trim();
+  $("#insightReasoning").hidden = !reasoning;
+  $("#insightReasoning").open = false;
+  $("#insightReasoningText").textContent = reasoning;
   $("#insightSaved").textContent = reply.saved ? t("已保存：{path}", {path: reply.saved}) : "";
   $("#insightEvidenceCode").textContent = JSON.stringify(digest, null, 2);
   $("#insightEvidence").open = false;

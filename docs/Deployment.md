@@ -134,7 +134,7 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 ### 追加生成电子结构文件（panel 2.0 build 25）
 
 已成功回传但请求时 `cubes=none` 的任务，任务详情底部有电子结构文件选择框（电子密度 / HOMO-LUMO / 两者）和「追加生成」按钮。点击前需已下载该任务的结果文件夹（含 job.fchk / request.json / summary.json）；输入 Operator 口令后，它复用该 job.fchk 在 Windows 上直接 cubegen（不重跑 SCF），用与在线路径相同的校验，然后把 cube 和 `electronic.json` 追加写回该下载文件夹。不会覆盖已有 cube，不改队列状态。已请求过 cube 的任务没有此按钮。
-### 批次大模型解读（panel 2.0 build 26）
+### 批次大模型解读（panel 2.0 build 26，build 27 显示思考过程）
 有批次的折叠栏右侧新增「解读」按钮。输入 Operator 口令后，本机读取该批次的步骤摘要，生成
 确定性的证据摘要（覆盖、issues、conformer-v1、合格子集的条件性视图、启发式对称诊断），
 再发给已配置的 OpenAI 兼容 `chat/completions` 接口。结果在对话框中分行展示，也保存在
@@ -143,6 +143,10 @@ scripts\gaussian-worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443 --name wi
 API Key 写入 macOS 登录钥匙串（不会回显，也不进仓库/日志）。只发送摘要，不发送原始日志、
 检查点或几何。模型文本仅供参考，不会改动队列、结果或科学状态。完整数据与限制见
 [批次解读](LLM-Analysis.md)。CLI：`batch explain <fetched-dir> --out <dir> [--digest-only]`。
+
+build 27 起，对话框会显示模型用时，并在「思考过程（模型返回的 reasoning）」折叠栏里显示
+API 返回的原始 `reasoning_content`（deepseek-flash 会产生；不返回该字段的模型自动隐藏）。
+它不是本机程序日志，仅供参考；`analysis.json` / `analysis.md` 也会保留这段文本。
 
 离线索引来自 [chemicals 1.5.2](https://pypi.org/project/chemicals/1.5.2/) 的六张标识符表，排除校验位无效、缺失结构或结构标识冲突的记录。它不是完整的 [CAS REGISTRY](https://www.cas.org/cas-data/cas-registry)。名称快捷表覆盖 20 种常见物质，其他条目按 CAS 号检索。多组分、结构不明、立体化学未指定或元素不受支持时，请核实计算对象后再提供结构。
 

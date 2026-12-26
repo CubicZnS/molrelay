@@ -183,9 +183,9 @@ button.primary:disabled { opacity: .5; cursor: wait; transform: none; box-shadow
 .insight-text li { margin: 3px 0; }
 .insight-text code { padding: 1px 4px; background: rgba(25,27,30,.06); font: .8em/1.4 var(--mono); }
 .insight-saved { margin-top: 12px; font: .66rem/1.5 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
-#insightEvidence { margin-top: 16px; border-top: 1px solid var(--line-soft); padding-top: 10px; font-size: .72rem; }
-#insightEvidence summary { cursor: pointer; color: var(--muted); }
-#insightEvidence pre { max-height: 320px; overflow: auto; margin-top: 8px; padding: 10px; background: var(--paper); font: .62rem/1.5 var(--mono); white-space: pre; }
+#insightEvidence, #insightReasoning { margin-top: 16px; border-top: 1px solid var(--line-soft); padding-top: 10px; font-size: .72rem; }
+#insightEvidence summary, #insightReasoning summary { cursor: pointer; color: var(--muted); }
+#insightEvidence pre, #insightReasoning pre { max-height: 320px; overflow: auto; margin-top: 8px; padding: 10px; background: var(--paper); font: .62rem/1.5 var(--mono); white-space: pre-wrap; }
 .insight-disclaimer { margin-top: 14px; font-size: .68rem; line-height: 1.6; color: var(--muted); }
 #llmDialog { width: min(42rem, 95vw); }
 #llmDialog fieldset { display: flex; flex-direction: column; gap: 10px; }

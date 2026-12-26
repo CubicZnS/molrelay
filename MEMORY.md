@@ -170,3 +170,9 @@
 - 真实解读要点：16 normal 的 eligible_subset 最低区 5 组 0–0.4385 kJ/mol，其余 7.86–12.02 kJ/mol；对称性诊断显示 c003/c014/c017 同构、c018 对映（各 ~19.7% 表观权重不可直接当布居），c007/c016/c020、c010/c011、c001/c009/c012 也同构；c002/c006/c008 的 density cube 34.72 e vs 34 e 被 review；c013 interrupted。下一步由人工复核，不自动重算。
 - 未做：单任务解读、追问会话、流式、计费；未新开 controller route。
 - 初次点击后观察到模型把 batch.state=incomplete 误说成“尚未结束/只是快照”。已在 SYSTEM_PROMPT 第 9 条、READING_GUIDE 和 EN 翻译明确：open 才表示仍有步骤，incomplete 表示已结束但有缺项。已热替换已安装 bundle 的 explain.py/i18n.js 并 ad-hoc re-sign（build 仍 26，进程未重启以不关闭用户弹窗）。
+## 2026-12-26 · LLM 解读显示模型思考过程（panel 2.0 build 27）
+- 用户希望像 DSH 那样看到解读「思考过程」。DeepSeek API 的 `choices[0].message.reasoning_content` 已实际返回（deepseek-flash），原 `chat_completion` 丢弃了它。
+- `explain.chat_completion` 新增 `reasoning_text`（无则为空）；`analyze_digest` 记录 `elapsed_seconds`（time.perf_counter 包住模型调用）并带 reasoning_text；`analysis_markdown` 在有 reasoning 时用 `<details>` 附上。
+- 面板：`#insightReasoning` 可折叠 details（summary 「思考过程（模型返回的 reasoning）」，免责声明：API 原文、非本机日志、可能不完整），`#insightReasoningText` 用 textContent；meta 行显示 `模型用时 {n} 秒`；EN 翻译齐全。旧分析无 reasoning 时隐藏该块。
+- 实测一次：elapsed 9.12s, reasoning 2324 chars / 636 reasoning tokens, text 3127 chars；提示词 state 语义修正后回答为“已结束但不完整”，不再说尚未结束。代码 164 tests, ruff check/format, mypy, compileall 通过。
+- 构建 2.0 build 27（备份 `/tmp/MolRelay-build26-backup-1798253815.app`），已安装 `~/Applications/MolRelay.app` 并重启（pid 31217）。再次点「解读」即可看到 reasoning 折叠块与用时。
