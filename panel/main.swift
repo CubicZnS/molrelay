@@ -31,6 +31,7 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     private var batchPreview: (id: String, json: String)?
     private var drawing: (ref: String, draft: [String:Any])?
     private var lastDownload: (id: String, folder: URL)?
+    private var cloud: ElectronCloud?
     private var attempts: [String:String] = [:]
     private let resources = Bundle.main.resourceURL!
     private var language: String {
@@ -43,6 +44,9 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        if FileManager.default.fileExists(atPath: resources.appendingPathComponent("electron-cloud/index.html").path) {
+            config.userContentController.add(self, name: "cubeFiles")
+        }
         config.userContentController.add(self, name: "refresh")
         config.userContentController.add(self, name: "operator")
         config.userContentController.add(self, name: "language")
@@ -113,7 +117,9 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame else { return }
-        if message.name == "refresh", !loading {
+        if message.name == "cubeFiles", let id = message.body as? String, CubeResults.valid(id) {
+            reply("receiveCubeFiles", ["id": id, "files": CubeResults.find(id)?.files ?? []])
+        } else if message.name == "refresh", !loading {
             loading = true
             run("snapshot.py", input: nil) { data in
                 self.loading = false
@@ -288,6 +294,36 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let cancel = ["cancelled": true]
         var body: [String: Any] = ["action": action]
         switch action {
+        case "chooseCubes", "openCube":
+            guard let id = request["id"] as? String, CubeResults.valid(id) else {
+                return finish(["error": L("任务 ID 无效。", "Invalid task ID.")])
+            }
+            if action == "chooseCubes" {
+                let picker = NSOpenPanel()
+                picker.canChooseFiles = false
+                picker.canChooseDirectories = true
+                picker.message = L("选择该任务的 MolRelay 结果文件夹。", "Choose this task’s MolRelay result folder.")
+                guard picker.runModal() == .OK, let folder = picker.url else { return finish(cancel) }
+                guard let results = CubeResults(folder, id: id) else {
+                    return finish(["error": L("任务不匹配或没有完整的 Cube 文件。", "Wrong task or missing Cube files.")])
+                }
+                UserDefaults.standard.set(folder, forKey: "cubeFolder." + id)
+                return finish(["id": id, "files": results.files])
+            }
+            guard let name = request["name"] as? String, let results = CubeResults.find(id),
+                  let row = results.files.first(where: { $0["name"] as? String == name }),
+                  let text = results.read(name) else {
+                return finish(["error": L("文件缺失、已更改或超过 64 MB，请重新下载。", "File missing, changed or over 64 MB. Download again.")])
+            }
+            let warning = row["review"] as? Bool == true ? L(" · 需复核", " · Review required") : ""
+            let title = "Electron Cloud · " + name + " · " + String(id.prefix(8)) + warning
+            cloud?.close()
+            cloud = ElectronCloud(resources: resources, title: title, name: name, text: text) { [weak self] error in
+                if let error {
+                    self?.finish(["error": (self?.L("电子云加载失败：", "Electron Cloud failed: ") ?? "") + error])
+                } else { self?.finish(["opened": name]) }
+            }
+            return
         case "invalidate":
             preview = nil
             if request["discard"] as? Bool == true { drawing = nil }
@@ -589,13 +625,19 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
             if action == "download", let path = result.removeValue(forKey: "saved") as? String {
                 let folder = URL(fileURLWithPath:path)
-                if let id = request["id"] as? String { self.lastDownload = (id,folder) }
+                if let id = request["id"] as? String {
+                    self.lastDownload = (id,folder)
+                    if CubeResults(folder, id: id) != nil {
+                        UserDefaults.standard.set(folder, forKey: "cubeFolder." + id)
+                    }
+                }
                 NSWorkspace.shared.activateFileViewerSelecting([folder])
             }
             if action == "appendCubes", let id = request["id"] as? String,
                let path = result["saved"] as? String {
                 let folder = URL(fileURLWithPath: path)
                 self.lastDownload = (id, folder)
+                UserDefaults.standard.set(folder, forKey: "cubeFolder." + id)
                 NSWorkspace.shared.activateFileViewerSelecting([folder])
             }
             self.finish(result)

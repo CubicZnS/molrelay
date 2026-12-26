@@ -221,6 +221,14 @@ dialog fieldset { min-width: 0; margin: 0; padding: 24px 40px 28px; border: 0; }
 .error { color: var(--rust) !important; }
 
 /* Details dialog */
+#cloud { border-block: 1px solid var(--line); padding: 12px 0; margin-bottom: 12px; font-size: .8rem; }
+.cloud-heading, #cloud-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cloud-heading { justify-content: space-between; }
+#cloud-files:not(:empty) { margin-top: 10px; }
+#cloud-files button { font-weight: 600; }
+#cloud-files .review { color: var(--rust); }
+#cloud-status { color: var(--muted); margin: 7px 0 0; font-size: .74rem; }
+#cloud-status:empty { display: none; }
 .detail-body { padding: 6px 40px 28px; }
 #detail dl { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); margin: 0; }
 #detail dt, #detail dd { padding: 8px 0; border-bottom: 1px solid var(--line-soft); }

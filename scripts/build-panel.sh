@@ -17,7 +17,19 @@ trap 'rm -rf "$BUILD"' EXIT
 CONTENTS="$BUILD/MolRelay.app/Contents"
 RES="$CONTENTS/Resources"
 mkdir -p "$CONTENTS/MacOS" "$RES/ui" "$BUILD/Icon.iconset"
-swiftc -O main.swift DrawingInput.swift -o "$CONTENTS/MacOS/MolRelay"
+CLOUD="${MOLRELAY_ELECTRON_CLOUD:-$PWD/../../电子云可视化}"
+if [ -f "$CLOUD/tools/build-molrelay.mjs" ]; then
+    mkdir "$RES/electron-cloud"
+    npm install --prefix "$BUILD/cloud-deps" --prefer-offline --no-audit --no-fund --ignore-scripts \
+        three@0.161.0 esbuild@0.27.7
+    node "$CLOUD/tools/build-molrelay.mjs" "$BUILD/cloud-deps" "$RES/electron-cloud"
+elif [ -n "${MOLRELAY_ELECTRON_CLOUD:-}" ]; then
+    echo "Missing Electron Cloud tools/build-molrelay.mjs" >&2
+    exit 1
+else
+    echo "Building without Electron Cloud (sibling checkout unavailable)" >&2
+fi
+swiftc -O main.swift DrawingInput.swift ElectronCloud.swift -o "$CONTENTS/MacOS/MolRelay"
 cp Info.plist "$CONTENTS/"
 cp snapshot.py windows.py mini.py bridge.py "$RES/"
 cp atom.svg index.html panel.css panel.js actions.js research.js batch.js insight.js i18n.js "$RES/ui/"

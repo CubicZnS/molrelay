@@ -224,3 +224,10 @@
 - panel.css 仅对 #create：`.compose-grid{align-items:stretch}`, `.compose-copy{display:flex;flex-direction:column}`, `#source{flex:1 1 auto;resize:none;overflow-y:auto}`。不再可拖拽改变高度，右列变高时自动填满；输入框内部滚动（80行测试 scrollHeight 1666 > clientHeight 296）。headless: .compose-copy bottom == .compose-side bottom 703.2，source bottom 670.9 与 #settings bottom 673.9 基本齐平（identity 提示在源框下方保持原位置）。无 JS exception。
 - 首次 build33 的 build-panel.sh 在 `ssh mac-mini` 取 Tailscale serve 地址时超时失败，脚本接着 rm 旧 app 导致短暂无 app；立即从 /tmp/MolRelay-build32-backup-1798274335.app 恢复并重启。后用临时 PATH ssh wrapper（`exec /usr/bin/ssh -J win "$@"`）重试 build 成功（build_rc 0），校验 bundle 后 cp 安装 build33，pid 45915。教训：安装前必须 test -d 候选并 set -e，build 失败不能 rm 旧 app。
 - 168 tests、ruff、mypy、compileall 通过（只改 CSS/Info 无新测试）。
+
+## Panel 2.0 build 34 · Electron Cloud
+
+Use the sibling 电子云可视化 project for Cube rendering. Rebuild its index.html and then
+the panel after changing the viewer. The Mac app embeds an offline copy, passes one
+local file to a separate WebView and preserves review flags from electronic.json.
+Desktop results can include appended cubes even when the original request was cubes=none.

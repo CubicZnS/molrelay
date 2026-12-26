@@ -205,7 +205,7 @@ function showReview({review:r,attempt,structure}) {
       root.append(p);
     }
     for (const issue of e.issues||[]) root.append(element("p",translateDiagnostic(issue),"error"));
-    root.append(element("p",t("cube 为 Gaussian cubegen 原生文本文件，只回传文件与积分检查，不渲染等值面。")));
+    root.append(element("p",t("Cube 为 Gaussian cubegen 原生文件，下载后可用 Electron Cloud 查看。")));
   }
   const note=element("textarea"), save=element("button",t("追加复核意见"));
   note.setAttribute("aria-label",t("人工复核意见"));

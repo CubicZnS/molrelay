@@ -2,17 +2,27 @@
 
 ## MacBook 运行面板
 
-Open `~/Applications/MolRelay.app` (panel 1.2) to monitor the existing three-host setup,
+Open `~/Applications/MolRelay.app` (panel 2.0) to monitor the existing three-host setup,
 preview a Gaussian job, submit it and download verified results.
 Use ChemDraw → Edit → Copy As → SMILES or import a single MOL / restricted CDXML.
 Inspect the synchronized 2D and 3D views, confirm the deck and review individual
 Gaussian sections after download. See [examples](examples/chemdraw) and
 [qualification limits](docs/M2-Validation.md).
 
+In a completed task, download the result or append cubes, then click **电子密度**, **HOMO** or
+**LUMO** under **电子云可视化**. The offline viewer opens the selected file directly. Use
+**选择结果目录** for an older download outside Desktop or Downloads. See
+[Electron Cloud integration](docs/Electronic-Structure.md#electron-cloud).
+
 For a first installation on the MacBook run `./scripts/build-panel.sh` after `./scripts/setup.sh`.
 The script needs Swift, RDKit in the default local Python environment, and
 the configured `mac-mini` SSH alias to pin the existing Tailscale Serve HTTPS origin.
-It extracts a local CAS index from a digest-checked chemicals 1.5.2 wheel
+To include the viewer, keep [Electron Cloud](https://github.com/CubicZnS/electron-cloud)
+in the sibling directory `电子云可视化` or set `MOLRELAY_ELECTRON_CLOUD` to its absolute
+path. Use a checkout with `tools/build-molrelay.mjs` and run `node tools/build.mjs` there
+after editing fragments. The viewer build uses Node.js and npm. Without the sibling or
+an explicit path, the panel builds without the viewer.
+The panel build extracts a local CAS index from a digest-checked chemicals 1.5.2 wheel
 (downloaded from PyPI or supplied via an absolute `MOLRELAY_CATALOG_WHEEL` path).
 For an update, build into a temporary directory, quit MolRelay and replace the existing
 `~/Applications/MolRelay.app` with the verified bundle.

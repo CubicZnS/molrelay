@@ -35,7 +35,8 @@ function readOptions() {
   return options;
 }
 function hint(message, error=false) {
-  const target = operation === "recover" ? $("#recover-hint")
+  const target = ["openCube","chooseCubes"].includes(operation) ? $("#cloud-status")
+    : operation === "recover" ? $("#recover-hint")
     : operation === "cancel" ? $("#cancel-hint")
     : operation === "appendCubes" ? $("#append-hint")
     : ["download","note"].includes(operation) ? $("#download p") : $("#hint");
@@ -132,6 +133,8 @@ function busy(value) {
   $("#cancel-button").disabled = value;
   $("#append-cube").disabled = value;
   $("#append-mode").disabled = value;
+  $("#cloud-folder").disabled = value;
+  for (const button of $("#cloud-files").children) button.disabled = value || button.dataset.large === "true";
 }
 function send(action, payload={}) {
   if (operation) return;
@@ -141,7 +144,7 @@ function send(action, payload={}) {
   operation = action;
   busy(true);
   if (action === "download") beginDownloadProgress();
-  hint(t({note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",recover:"正在恢复任务…",recoverAll:"正在一键恢复…",cancel:"正在取消并清理…",appendCubes:"正在追加生成电子结构文件…",batchExplain:"正在读取结果并请大模型解读…",llmSettings:"正在读取模型设置…",llmConfig:"正在保存模型设置…",import:"请选择 XYZ 文件…"}[action]));
+  hint(t({openCube:"正在加载电子云…",chooseCubes:"请选择结果目录…",note:"正在追加复核意见…",catalog:"正在读取模板…",pasteDrawing:"正在解析剪贴板…",selectDrawing:"请选择单分子文件…",conformer:"正在核对构象…",preview:"正在本机生成输入…",submit:"正在提交到 Mac mini…",download:"正在准备下载并校验文件…",recover:"正在恢复任务…",recoverAll:"正在一键恢复…",cancel:"正在取消并清理…",appendCubes:"正在追加生成电子结构文件…",batchExplain:"正在读取结果并请大模型解读…",llmSettings:"正在读取模型设置…",llmConfig:"正在保存模型设置…",import:"请选择 XYZ 文件…"}[action]));
   window.webkit.messageHandlers.operator.postMessage({action,...payload});
 }
 function recoverAllText() {
@@ -271,7 +274,14 @@ function operatorResult(reply) {
     input.before(element("p",t("已追加 · {note}", {note:input.value.trim()})));
     input.value="";
     hint(t("复核意见已单独保存，原判定未修改。"));
+  } else if (action==="chooseCubes") {
+    operation = null;
+    receiveCubeFiles(reply);
+    return;
+  } else if (action==="openCube") {
+    hint(t("已打开 {file}", {file:reply.opened}));
   } else if (action==="download") {
+    requestCubeFiles();
     hint(t(reply.via === "windows-relay" ? "已校验并保存，已在访达中显示（经 Windows 中转）。" : "已校验并保存，已在访达中显示。"));
     showReview(reply);
   } else if (action==="recover") {
@@ -284,6 +294,7 @@ function operatorResult(reply) {
     $("input[type=search]").value = "";
     refresh();
   } else if (action==="appendCubes") {
+    requestCubeFiles();
     hint(t("已追加生成并校验 {files}。", {files: (reply.files || []).join("、")}));
   } else if (action==="cancel") {
     const receipt = $("#receipt");
@@ -365,6 +376,7 @@ function beginDrop() {
   busy(true);
   hint(t("正在本机检查分子…"));
 }
+$("#cloud-folder").onclick = () => send("chooseCubes",{id:selected});
 $("#download button").onclick = () => send("download",{id:selected});
 $("#recover-button").onclick = () => {
   const job = jobs.find(item => item.id === selected);

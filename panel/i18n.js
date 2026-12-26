@@ -2,6 +2,14 @@
 // MolRelay panel bilingual copy. Chinese is the source language and lookup key.
 // English entries are the complete display copy used by the language switch.
 const EN = {
+  "电子云可视化": "Electron Cloud",
+  "电子密度": "Electron density",
+  "选择结果目录": "Choose result folder",
+  "请先下载或追加生成 Cube，已有文件可选择结果目录。": "Download results or generate cubes first, or select an existing result folder.",
+  "超过 64 MB": "Over 64 MB",
+  "正在加载电子云…": "Loading Electron Cloud…",
+  "请选择结果目录…": "Choose a result folder…",
+  "已打开 {file}": "Opened {file}",
   "MolRelay · 运行台": "MolRelay · Run ledger",
   "运行台": "Run ledger",
   "刷新": "Refresh",
@@ -244,7 +252,7 @@ const EN = {
   "轨道 {n}": "orbital {n}",
   " · 轨道 {n}": " · orbital {n}",
   "校验通过": "Check passed",
-  "cube 为 Gaussian cubegen 原生文本文件，只回传文件与积分检查，不渲染等值面。": "Cubes are native Gaussian cubegen text files; only files and integral checks are delivered — no isosurface rendering.",
+  "Cube 为 Gaussian cubegen 原生文件，下载后可用 Electron Cloud 查看。": "Native Gaussian cubegen files can be viewed with Electron Cloud after download.",
   "追加复核意见": "Add review note",
   "人工复核意见": "Reviewer note",
   "人工复核意见 · 保存在本次下载目录，不更改原判定": "Reviewer note · saved in this download folder; the original verdict is unchanged",

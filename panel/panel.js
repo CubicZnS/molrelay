@@ -114,11 +114,41 @@ function jobName(text) {
   return node;
 }
 
+let localCubes = [];
+function requestCubeFiles() {
+  window.webkit?.messageHandlers?.cubeFiles?.postMessage(selected);
+}
+function receiveCubeFiles({id, files}) {
+  if (id !== selected) return;
+  localCubes = files;
+  $("#cloud-status").className = "";
+  $("#cloud-status").textContent = files.length ? "" : t("请先下载或追加生成 Cube，已有文件可选择结果目录。");
+  renderCubeButtons();
+}
+function renderCubeButtons() {
+  const container = $("#cloud-files");
+  container.replaceChildren();
+  for (const {name, review, large} of localCubes) {
+    const label = name === "density.cube" ? t("电子密度") :
+      name.slice(0, -5).toUpperCase().replace("ALPHA_", "α ").replace("BETA_", "β ");
+    const suffix = large ? t("超过 64 MB") : review ? t("需复核") : "";
+    const button = element("button", label + (suffix ? " · " + suffix : ""), "quiet");
+    button.title = name;
+    button.classList.toggle("review", review);
+    button.dataset.large = String(large);
+    button.disabled = large || !!operation;
+    button.onclick = () => send("openCube", {id:selected, name});
+    container.append(button);
+  }
+}
+
 function details() {
   const job = jobs.find(item => item.id === selected);
   setFormulaTitle($("#title"), job?.name ?? t("任务详情"));
   const detail = $("#detail");
   $("#download").hidden = job?.state !== "succeeded";
+  $("#cloud").hidden = job?.state !== "succeeded" || !window.webkit?.messageHandlers?.cubeFiles;
+  if (!$("#cloud").hidden) renderCubeButtons();
   $("#recover").hidden = !job || job.state === "succeeded";
   $("#canceljob").hidden = !job || ["succeeded","failed","cancelled"].includes(job.state);
   $("#appendcubes").hidden = !job || job.state !== "succeeded" || job.cubes !== "none";
@@ -183,6 +213,9 @@ function row(job) {
   button.onclick = () => {
     if (job.id !== selected) $("#review").hidden = true;
     selected = job.id;
+    localCubes = [];
+    $("#cloud-status").textContent = "";
+    if (job.state === "succeeded") requestCubeFiles();
     $("#download p").textContent = t("校验文件后保存到所选文件夹");
     $("#download p").className = "";
     $("#recover-hint").textContent = t("旧任务将标记为失败，并用相同输入新建一个任务重新排队。");

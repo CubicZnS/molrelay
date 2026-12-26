@@ -329,3 +329,17 @@ Build 29 adds local NDJSON progress on the same bridge protocol (no HTTP change)
 Build 30 adds buildExplain cancellation: a dedicated cancelExplain WK message increments an in-main explanation epoch (invalidating queued progress/old completions), finishes operatorResult with {cancelled:true}, and terminates the tracked bridge Process (SIGTERM, SIGKILL after 1 s); a started callback with a stale epoch terminates late starts. The dialog hides other footer buttons during streaming, offers 取消解读 (and Esc), closes on cancellation, shows 已取消解读。 and saves no partial analysis.
 
 Build 31: operator_ui.handle download wraps download() in _windows_relay(origin). It starts the fixed /usr/bin/ssh -N -T -J win -L 127.0.0.1:<free port>:<resolved Mac mini Tailscale IPv4>:8443 mac-mini; after a loopback readiness probe (<=6 s) it temporarily redirects socket.getaddrinfo for the pinned controller hostname+8443 to 127.0.0.1:<port> so HTTPS SNI/cert verification is unchanged. The context always restores getaddrinfo and terminates (SIGKILL fallback) the ssh process. Reply carries via=windows-relay; timeout/OSError yields None and falls back to the direct Client path. MOLRELAY_DISABLE_WINDOWS_RELAY=1 disables the attempt. No controller/worker contract change; download_result/fetch_files validation is untouched.
+
+## Electron Cloud viewer (panel 2.0 build 34)
+
+The optional viewer is a build-time snapshot of the companion project. Its offline build
+bundles three.js and addons in a separate resource directory. The isolated WKWebView
+has no panel message handlers, no network access via fetch and no result-folder access.
+The panel requests a list with cubeFiles(id), then openCube(id, name) rechecks provenance,
+electronic metadata, size and the local filename allowlist. chooseCubes(id) opens a native
+folder picker. Paths stay native. No controller, worker or credential changes.
+
+Run the synthetic folder checks on macOS with
+`swiftc panel/ElectronCloud.swift tests/ElectronCloudTests.swift -o /tmp/molrelay-cloud-check && /tmp/molrelay-cloud-check`.
+For integration, open a downloaded task, verify density and both orbital labels, then
+reopen the task after restart and check that an unrelated folder is rejected.
