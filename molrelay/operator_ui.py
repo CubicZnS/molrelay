@@ -717,6 +717,10 @@ def batch_explain(
     digest = explain.build_digest(view, summaries)
     if progress is not None:
         progress({"phase": "digest", "digest": digest})
+    return _explain_digest(digest, progress)
+
+
+def _explain_digest(digest: dict, progress: Callable[..., None] | None = None) -> dict:
     api_key = explain.read_api_key()
     if not api_key:
         return {"error": "尚未配置大模型 API Key。", "code": "llm_config_required"}
@@ -750,6 +754,123 @@ def batch_explain(
     if progress is not None:
         progress({"phase": "done", "saved": str(saved)})
     return {"digest": digest, "analysis": record, "saved": str(saved)}
+
+
+def job_explain(api: Client, job_id: str, progress: Callable[..., None] | None = None) -> dict:
+    """Build a one-step evidence digest for a standalone result discussion."""
+    info = api.request(f"/jobs/{job_id}")
+    if not isinstance(info, dict) or not isinstance(info.get("job"), dict):
+        raise PlanError("控制端没有返回该任务的信息。")
+    if info.get("state") != "succeeded":
+        raise PlanError("这个任务还没有成功回传的结果，暂时不能讨论。")
+    result = api.request(f"/jobs/{job_id}/result")
+    try:
+        summary = json.loads(result["files"]["summary.json"]["text"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise PlanError("该任务的 summary.json 无法读取，暂时不能讨论。") from exc
+    if not isinstance(summary, dict):
+        raise PlanError("该任务的 summary.json 无效，暂时不能讨论。")
+    q = info["job"]
+    scientific = info.get("scientific_status")
+    view = {
+        "id": job_id,
+        "version": "batch-v1",
+        "label": f"单任务 · {job_id[:8]}",
+        "state": "complete" if scientific == "normal" else "incomplete",
+        "cancelled": False,
+        "created": info.get("created"),
+        "updated": info.get("updated"),
+        "budget": {"max_jobs": 1, "max_parallel": 1},
+        "counts": {info.get("state"): 1},
+        "missing": []
+        if scientific == "normal"
+        else [
+            {
+                "key": "job",
+                "state": info.get("state"),
+                "reason": scientific or info.get("error") or "not normal",
+            }
+        ],
+        "steps": [
+            {
+                "key": "job",
+                "job_id": job_id,
+                "state": info.get("state"),
+                "after": info.get("after") or [],
+                "geometry_from": None,
+                "blocked_reason": info.get("blocked_reason"),
+                "error": info.get("error"),
+                "worker": info.get("worker"),
+                "scientific_status": scientific,
+                "task": q.get("task"),
+                "method": q.get("method"),
+                "basis": q.get("basis"),
+                "final_basis": q.get("final_basis"),
+                "updated": info.get("updated"),
+            }
+        ],
+    }
+    digest = explain.build_digest(view, {"job": summary})
+    digest["target"] = {"kind": "job", "id": job_id}
+    if progress is not None:
+        progress({"phase": "digest", "digest": digest})
+    return _explain_digest(digest, progress)
+
+
+def result_followup(request: dict, progress: Callable[..., None] | None = None) -> dict:
+    """Continue an evidence-bound discussion from the local panel digest."""
+    from .agent_plan import validate_messages
+
+    digest = request.get("digest")
+    if not isinstance(digest, dict) or digest.get("version") != explain.VERSION:
+        raise PlanError("证据摘要无效，请重新打开这个结果。")
+    batch = digest.get("batch")
+    if not isinstance(batch, dict) or not isinstance(digest.get("steps"), list):
+        raise PlanError("证据摘要无效，请重新打开这个结果。")
+    try:
+        size = len(json.dumps(digest, ensure_ascii=False, allow_nan=False).encode("utf-8"))
+    except (TypeError, ValueError) as exc:
+        raise PlanError("证据摘要无效，请重新打开这个结果。") from exc
+    if size > 800000:
+        raise PlanError("证据摘要过大，无法继续讨论。")
+    history = validate_messages(request.get("history"))
+    api_key = explain.read_api_key()
+    if not api_key:
+        return {"error": "尚未配置大模型 API Key。", "code": "llm_config_required"}
+    settings = explain.load_llm_settings()
+    on_delta = None
+    if progress is not None:
+        pending: dict = {"field": "", "parts": [], "last": time.monotonic()}
+
+        def flush() -> None:
+            if pending["parts"]:
+                progress({"phase": pending["field"], "text": "".join(pending["parts"])})
+                pending["parts"] = []
+                pending["last"] = time.monotonic()
+
+        def send_delta(field: str, text: str) -> None:
+            if not text:
+                return
+            if pending["field"] and pending["field"] != field:
+                flush()
+            pending["field"] = field
+            pending["parts"].append(text)
+            if time.monotonic() - pending["last"] >= 0.08:
+                flush()
+
+        on_delta = send_delta
+        try:
+            record = explain.analyze_discussion(
+                digest, history, settings, api_key, on_delta=on_delta
+            )
+        finally:
+            flush()
+    else:
+        record = explain.analyze_discussion(digest, history, settings, api_key)
+    saved = _save_explanation(digest, record)
+    if progress is not None:
+        progress({"phase": "done", "saved": str(saved)})
+    return {"analysis": record, "saved": str(saved)}
 
 
 def agent_structure(request: dict) -> dict:
@@ -1091,6 +1212,8 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return agent_structure(request)
         if action == "agentPlan":
             return agent_plan(request, progress)
+        if action == "resultFollowup":
+            return result_followup(request, progress)
         origin = (resources / "controller.txt").read_text(encoding="ascii").strip()
         if not re.fullmatch(r"https://[a-zA-Z0-9.-]+\.ts\.net:8443", origin):
             raise PlanError("未配置受信任的控制端地址。")
@@ -1098,6 +1221,8 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
         receipts = Path.home() / "Library/Application Support/MolRelay/previews"
         if action == "batchExplain":
             return batch_explain(api, request["id"], progress)
+        if action == "jobExplain":
+            return job_explain(api, request["id"], progress)
         if action == "batchSubmit":
             from .batches import Batch
 
@@ -1159,6 +1284,10 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return {"error": "追加生成未完成。请检查下载目录后重试。"}
         if action == "batchExplain":
             return {"error": "批次解读未完成。请检查网络和模型设置后重试。"}
+        if action == "jobExplain":
+            return {"error": "任务结果讨论未完成。请检查网络和模型设置后重试。"}
+        if action == "resultFollowup":
+            return {"error": "结果讨论未完成。请检查网络和模型设置后重试。"}
         if action == "agentPlan":
             return {"error": "研究规划未完成。请检查网络和模型设置后重试。"}
         if action == "llmConfig":

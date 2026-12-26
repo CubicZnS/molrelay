@@ -186,6 +186,35 @@ button.primary:disabled { opacity: .5; cursor: wait; transform: none; box-shadow
 #insightEvidence summary, #insightReasoning summary { cursor: pointer; color: var(--muted); }
 #insightEvidence pre, #insightReasoning pre { max-height: 320px; overflow: auto; margin-top: 8px; padding: 10px; background: var(--paper); font: .62rem/1.5 var(--mono); white-space: pre-wrap; }
 .insight-disclaimer { margin-top: 14px; font-size: .68rem; line-height: 1.6; color: var(--muted); }
+
+/* Evidence-bound follow-up conversation and the collapsed task parameters. */
+.insight-discussion { margin-top: 20px; padding-top: 14px; border-top: 2px solid var(--ink); }
+.insight-discussion h3 { margin-bottom: 8px; font: 600 1.35rem/1.2 var(--serif); }
+.insight-followups { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 14px; }
+.insight-turn { font-size: .81rem; line-height: 1.7; }
+.insight-turn.user { align-self: flex-end; max-width: min(40rem, 92%); }
+.insight-question { padding: 8px 12px; border: 1px solid var(--ink); background: var(--accent-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.insight-turn.assistant { padding-left: 12px; border-left: 2px solid var(--line); }
+.turn-role { margin-bottom: 3px; color: var(--muted); font: .6rem/1.4 var(--mono); }
+.insight-turn .insight-text { margin-top: 3px; font-size: .81rem; }
+.insight-turn .turn-reasoning { margin: 5px 0; font-size: .68rem; color: var(--muted); }
+.insight-turn .turn-reasoning summary { cursor: pointer; }
+.insight-turn .turn-reasoning pre { max-height: 220px; overflow: auto; padding: 8px; background: var(--paper); font: .62rem/1.5 var(--mono); white-space: pre-wrap; }
+.insight-turn .turn-meta { margin: 3px 0 0; color: var(--muted); font: .59rem/1.4 var(--mono); }
+.insight-turn .turn-error { padding: 7px 9px; border-left: 3px solid var(--rust); background: var(--rust-soft); color: var(--rust); font-size: .72rem; }
+.insight-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; align-items: stretch; }
+#insightInput { min-height: 3.2rem; max-height: 10rem; padding: 8px 10px; border: 1px solid var(--line); background: var(--paper-high); font-size: .8rem; resize: vertical; }
+#insightInput:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent-soft); }
+#insightInput:disabled { opacity: .55; }
+.insight-form-actions { display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
+#insightFollowHint { grid-column: 1 / -1; min-height: 1.2em; margin: 0; font-size: .68rem; line-height: 1.5; color: var(--muted); }
+#insightFollowHint.error { color: var(--rust); }
+.insight-task-details { margin: 12px 0 18px; border: 1px solid var(--line); background: var(--paper-high); }
+.insight-task-details > summary { padding: 10px 12px; cursor: pointer; font-size: .76rem; font-weight: 600; }
+.insight-task-details #close { display: none; }
+.insight-task-details > div > .dialog-header { padding: 20px 30px 10px; border-bottom: 1px solid var(--line-soft); }
+.insight-task-details > div > .detail-body { padding: 0 30px 20px; }
+.insight-task-details > div > #download, .insight-task-details > div > #recover, .insight-task-details > div > #canceljob, .insight-task-details > div > #appendcubes { padding: 14px 30px 20px; }
 #llmDialog { width: min(42rem, 95vw); }
 #insightCancel:not([hidden]) { border-color: var(--rust); color: var(--rust); }
 #llmDialog fieldset { display: flex; flex-direction: column; gap: 10px; }

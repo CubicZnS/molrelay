@@ -11,6 +11,18 @@ legacyTaskDialog.remove();
 const legacyInsightDialog = $("#insight");
 while (legacyInsightDialog.firstChild) $("#studioInsight").append(legacyInsightDialog.firstChild);
 legacyInsightDialog.remove();
+// The old task dialog becomes the collapsed "task details" fold of the result discussion.
+const taskDetailFold = document.createElement("details");
+taskDetailFold.id = "insightTaskDetails";
+taskDetailFold.className = "insight-task-details";
+const taskDetailSummary = element("summary", t("任务详情 · 参数 · 下载"));
+taskDetailSummary.dataset.i18n = "任务详情 · 参数 · 下载";
+taskDetailFold.append(taskDetailSummary);
+const taskDetailFoldBody = document.createElement("div");
+taskDetailFoldBody.id = "insightTaskDetailsBody";
+while (studioTaskView.firstChild) taskDetailFoldBody.append(studioTaskView.firstChild);
+taskDetailFold.append(taskDetailFoldBody);
+$("#insightMeta").after(taskDetailFold);
 $("#close").onclick = () => window.studioCloseTask();
 
 let studioView = "";
@@ -18,6 +30,7 @@ let studioExpandedBatches = new Set();
 let studioStructureWaiting = false;
 let studioSubmitWaiting = false;
 let studioSubmitMessage = null;
+let studioPendingSelection = null;
 let studioInsightReturn = "empty";
 
 let agentStructure = null;
@@ -135,7 +148,7 @@ function studioShow(view) {
   $("#studioInsight").hidden = view !== "insight";
   $("#studioEmpty").hidden = view !== "empty";
   studioRenderList();
-  if (view === "task") details();
+  if (view === "task" || view === "insight") details();
   if (typeof refreshStudioInsightButton === "function") refreshStudioInsightButton();
   if (view === "plan") {
     agentMountInspector();
@@ -158,11 +171,11 @@ function studioClearSelection() {
   studioRenderList();
 }
 
-window.studioTaskOpen = () => studioView === "task" && !studioRoot.hidden;
+window.studioTaskOpen = () => (studioView === "task" || studioView === "insight") && !studioRoot.hidden;
 window.studioPlanOpen = () => studioView === "plan" && !studioRoot.hidden;
 window.studioInsightOpen = () => studioView === "insight" && !studioRoot.hidden;
 window.studioOpenInsight = function () {
-  if (studioView !== "insight") studioInsightReturn = studioView || "empty";
+  if (studioView !== "insight") studioInsightReturn = studioView || "plan";
   studioShow("insight");
 };
 window.studioCloseInsight = function () {
@@ -173,6 +186,13 @@ window.studioCloseInsight = function () {
 function studioSelectJob(id) {
   const job = jobs.find(item => item.id === id);
   if (!job) return;
+  if (operation) {
+    studioPendingSelection = id;
+    if (["batchExplain", "jobExplain", "resultFollowup"].includes(operation)) requestCancelInsight();
+    setTimeout(studioResumePendingSelection, 100);
+    return;
+  }
+  studioPendingSelection = null;
   if (job.id !== selected) $("#review").hidden = true;
   selected = job.id;
   localCubes = [];
@@ -188,18 +208,29 @@ function studioSelectJob(id) {
   $("#append-hint").className = "";
   clearDownloadProgress();
   details();
-  studioShow("task");
+  taskDetailFold.open = false;
+  if (window.studioInsightOpen?.()) studioShow("insight");
+  else window.studioOpenInsight?.();
+  window.openResultDiscussionForJob(job.id);
+}
+
+function studioResumePendingSelection() {
+  if (!studioPendingSelection) return;
+  if (operation) {
+    setTimeout(studioResumePendingSelection, 150);
+    return;
+  }
+  const id = studioPendingSelection;
+  studioPendingSelection = null;
+  studioSelectJob(id);
 }
 
 window.studioOpenTask = function (id) {
-  if (!jobs.some(item => item.id === id)) return;
-  selected = id;
-  details();
-  studioShow("task");
+  if (jobs.some(item => item.id === id)) studioSelectJob(id);
 };
 
 window.studioCloseTask = function () {
-  if (studioView === "task") studioOpenPlan();
+  if (studioView === "task" || studioView === "insight") studioOpenPlan();
 };
 
 const studioInsightButton = document.createElement("button");
@@ -214,7 +245,7 @@ studioInsightButton.onclick = () => {
   beginInsightLive(job.batch);
   send("batchExplain", {id: job.batch});
 };
-studioTaskView.querySelector(".dialog-header").append(studioInsightButton);
+taskDetailFold.querySelector(".dialog-header").append(studioInsightButton);
 function refreshStudioInsightButton() {
   const job = jobs.find(item => item.id === selected);
   studioInsightButton.hidden = !job?.batch;

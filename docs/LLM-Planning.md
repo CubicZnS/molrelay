@@ -4,26 +4,46 @@
 确认后走现有的 `batch-v1` 提交。没有新增 controller/worker 路由，没有新增网络端点，
 也没有把模型放进 Operator / Worker 权限链。
 
-> 状态：本地 operator + 面板已实现，182 项单测通过；真实 deepseek-flash 调用一次得到
-> 8 步批次方案（4 个 Ethanol Opt+Freq + 4 个 geometry-derived Def2TZVP SP）。没有因此
-> 提交新的 Windows 作业；§9 的 Windows 端到端验收仍未完成。
+> 状态：本地 operator + 面板已实现，187 项单测通过；真实 deepseek-flash 调用一次得到
+> 8 步批次方案（4 个 Ethanol Opt+Freq + 4 个 geometry-derived Def2TZVP SP），并对一个
+> 单任务证据摘要做过一次真实追问。没有因此提交新的 Windows 作业；§9 的 Windows
+> 端到端验收仍未完成。
 
 ## 工作台与入口
 
-应用启动直接就是 Codex 式双栏，不是旧总览上的临时抽屉（build 43）：
+应用启动直接就是 Codex 式双栏，不是旧总览上的临时抽屉（build 44）：
 
 - 顶部保留 MolRelay 标题、语言/模型设置/刷新，以及 MacBook / Mac mini / Windows 三主机状态；
   标题和三机状态比旧总览更紧凑。
 - 下面固定两栏：左栏是当前任务/批次记录（可搜索、可折叠批次）和「新研究规划」；默认右栏是
-  流式研究规划对话。点击左侧任一任务，右栏换成它的详情；任务参数、分段结果、复核、
-  下载/取消/恢复、电子结构文件都在右栏，左栏全程保留。
-- 点「新研究规划」或「新对话」会清掉旧任务选中态（所有任务都不高亮）再开新对话；任务详情
-  右上角关闭也回到规划对话。
+  流式研究规划对话。点击左侧任一任务，右栏打开它的**结果讨论**（不是直接铺开任务详情）——
+  先基于确定性证据自动给一份初始解读，再可围绕它继续追问。
+- 任务参数、分段结果、复核、下载/取消/恢复、电子结构文件都收在讨论顶部的
+  「任务详情 · 参数 · 下载」折叠里，默认收起；点开才显示原来的完整详情和操作按钮。
+- 点「新研究规划」或「新对话」会清掉旧任务选中态（所有任务都不高亮）再开新对话；
+  讨论右上角关闭也回到规划对话。
 - 批次「解读」也从对话框移到右栏（`studioInsight`）；关闭后回到进入解读之前的视图。
 - 旧的运行台总览仍可通过左栏「运行台」回到：保留手工新建计算、新建研究批次、一键恢复和
-  原计算记录页；从总览点击任务仍直接进入双栏详情。
-- 工作台是 `panel/studio.js` 的真 DOM 视图；任务详情原有的 DOM 内容由脚本原样搬进右栏，
+  原计算记录页；从总览点击任务仍直接进入结果讨论。
+- 工作台是 `panel/studio.js` 的真 DOM 视图；任务详情原有的 DOM 内容由脚本原样搬进折叠，
   所有已有的按钮和校验逻辑保留。
+
+## 结果讨论（build 44）
+
+点击左栏一个有结果的记录（单任务或批次步骤）会把右栏切到「结果讨论」。
+
+- 单任务先走新的 Operator action `jobExplain`；`operator_ui.job_explain` 把 `/jobs/{id}` 与它的
+  `summary.json` 包装成一步的 `batch-explain-v1` 证据摘要（steps key=`job`、budget 1、
+  `target={kind:job,id}`），再由同一路径生成初始解读。批次步骤则用该批次的 `batchExplain`。
+- 初始解读沿用 `batch-explain-v1` 的证据摘要与固定四段回答。讲解完在下方「继续与 AI 讨论」
+  里可以输入新问题；`resultFollowup` 把已有对话历史加上这份 digest 发给
+  `explain.analyze_discussion`（单独的讨论系统提示：仍只依证据、不得改数字/状态、
+  引用 step key、不能建议自动重算）。历史只含 user/assistant，≤24 条；digest ≤800KB。
+- 后续追问不再需要 Operator 口令，也不会访问 controller 或重取结果；它们只用已载入的
+  digest、之前的模型文字和问题。每次回答仍存一份 `analyses/<目标 id>/<时间>/` 记录。
+- 没有成功回传结果的记录不会调用模型：显示「暂无可讨论的结果」提示和折叠详情。
+- 流式期间点另一条记录会取消当前生成，取消完成后自动打开新记录的结果讨论。
+- 初始解读后可选「重新解读」；`结果讨论` 的标题与内容用语都改用讨论文案。
 
 ## 规划流程
 
@@ -107,14 +127,15 @@
 - 每次模型返回（含 invalid）存到 `~/Library/Application Support/MolRelay/plans/<时间>-<prompt哈希>/plan.json`（0600），
   包含实际发送的 messages、prompt/context 哈希、模型/用量、reasoning 原文、回复、解析结果和预览。
   记录里不含 API Key，也不保存结构源文件。
-- 取消复用 `cancelExplain` WKScriptMessageHandler；`activeAction` 为 `batchExplain` 或
-  `agentPlan` 时生效，epoch 保证取消后不会把迟到进度写回。
+- 取消复用 `cancelExplain` WKScriptMessageHandler；`activeAction` 为 `batchExplain`、
+  `jobExplain`、`resultFollowup` 或 `agentPlan` 时生效，epoch 保证取消后不会把迟到进度
+  写回。
 
 ## 本地验证（2026-12-26）
 
-- `python -m unittest discover -s tests`：182 tests OK（新增 10 个 plan-v1 合约测试、
-  1 个面板双栏静态测试）；`ruff check .`、`ruff format --check .`、`mypy molrelay`、
-  `compileall`、Swift `-typecheck` 通过。
+- `python -m unittest discover -s tests`：187 tests OK（新增 10 个 plan-v1 合约测试、
+  5 个结果讨论 / digest 测试、1 个面板双栏静态测试）；`ruff check .`、
+  `ruff format --check .`、`mypy molrelay`、`compileall`、Swift `-typecheck` 通过。
 - 合成 UI（无头 Chrome，stubbed WK bridge）：`AI 研究规划` 进入双栏；从主账本点击任务
   不弹 dialog；选择结构 → 确认 → 发送 → reasoning/text 流式显示 → plan 预览 8 步 →
   勾选 → `batchSubmit` 的 ID 与 preview 相同 → 成功回执；批次解读在右栏打开；
@@ -123,6 +144,9 @@
   返回一个 `plan-v1`：4 个候选构象、B3LYP/6-31G(d) 水相 Opt+Freq + Def2TZVP SP、
   parallel=2，本地验证得到 8 步 preview（max_jobs 8）。确认它只用已确认结构生成
   的是本机 `batch_preview`；没有新的 Windows 作业。
+- 真实 `resultFollowup`：对已有水单任务证据摘要 + 初始解读追问「为什么只有 1 步？能不能据此
+  说全局最低点？」，3.81 s 流式返回；模型引用 step、scientific_status 与 conformer 限制，
+  明确拒绝「全局最低点」结论。无 controller 调用。
 
 ## 范围与未完成
 

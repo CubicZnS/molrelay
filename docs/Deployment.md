@@ -160,9 +160,11 @@ TLS 的 SNI 和证书校验仍用原 hostname。隧道在约 1 秒内就绪（�
 自动回退到原来的直连下载。成功回执带 `via: "windows-relay"`，界面提示「经 Windows 中转」。
 可设 `MOLRELAY_DISABLE_WINDOWS_RELAY=1` 禁用中转。controller、worker 和下载校验流程不变。
 
-### AI 研究规划与双栏工作台（panel 2.0 build 43）
+### AI 研究规划与双栏工作台（panel 2.0 build 44）
 
-build 43 起，应用启动直接进入 Codex 式双栏：顶部是更紧凑的 MolRelay 标题与三主机状态，下面左栏是可搜索的任务/批次记录，右栏默认是流式研究规划对话；点击左侧任务在右栏显示详情、复核、下载、批次解读，不再弹 dialog。侧栏「运行台」可回到旧总览。点「新研究规划」/「新对话」会清除选中任务的高亮。规划先确认 ChemDraw MOL/CDXML/SMILES 结构（本地 `drawing()` 重校验并显示二维/三维），勾选核对后再输入自然语言。LLM 与 `batch-explain-v1` 共用 endpoint/model/API Key 设置，流式显示 reasoning 与正文，返回严格 `plan-v1` JSON；本地用同一 `BatchDraft`/`batch_preview` 校验并生成精确 preview，然后需要再勾选确认并输入 Operator 口令才提交。没有新增 controller 路由。计划记录保存在 `~/Library/Application Support/MolRelay/plans/`。完整参数面、拒绝规则、取消和验证见 [LLM-Planning.md](LLM-Planning.md)。build 43 只统一旧运行台工具栏中「AI 研究规划」按钮的边框、字号、内边距，使它与「一键恢复」「新建研究批次」同一 style；无功能变更。
+build 43 起，应用启动直接进入 Codex 式双栏：顶部是更紧凑的 MolRelay 标题与三主机状态，下面左栏是可搜索的任务/批次记录，右栏默认是流式研究规划对话；点击左侧任务在右栏显示结果讨论（build 44 起；更早构建直接显示详情），不再弹 dialog。侧栏「运行台」可回到旧总览。点「新研究规划」/「新对话」会清除选中任务的高亮。规划先确认 ChemDraw MOL/CDXML/SMILES 结构（本地 `drawing()` 重校验并显示二维/三维），勾选核对后再输入自然语言。LLM 与 `batch-explain-v1` 共用 endpoint/model/API Key 设置，流式显示 reasoning 与正文，返回严格 `plan-v1` JSON；本地用同一 `BatchDraft`/`batch_preview` 校验并生成精确 preview，然后需要再勾选确认并输入 Operator 口令才提交。没有新增 controller 路由。计划记录保存在 `~/Library/Application Support/MolRelay/plans/`。完整参数面、拒绝规则、取消和验证见 [LLM-Planning.md](LLM-Planning.md)。build 43 只统一旧运行台工具栏中「AI 研究规划」按钮的边框、字号、内边距，使它与「一键恢复」「新建研究批次」同一 style；无功能变更。
+
+build 44：点击左栏一条有结果的记录，右栏不再直接显示任务详情，而是该结果的 AI 讨论。单任务走 `jobExplain`（由 summary 构造一步 `batch-explain-v1` 证据摘要），批次步骤走整批 `batchExplain`；初始解读后可在「继续与 AI 讨论」多轮追问，`resultFollowup` 只带已载入的 digest、已有对话和问题，不需要再次输入 Operator 口令也不访问 controller。任务参数、复核、下载/取消/恢复等收在折叠的「任务详情 · 参数 · 下载」中；没有结果的任务显示「暂无可讨论的结果」并保留折叠详情。流式中点击另一条记录会取消当前生成并切到新记录。初始与追问都可停止，追问历史上限 24 条，回答只基于原证据。
 
 ### 状态说明
 

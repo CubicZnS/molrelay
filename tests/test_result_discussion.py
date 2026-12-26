@@ -1,0 +1,208 @@
+"""Synthetic evidence-bound result discussion tests (no network, no controller)."""
+
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from molrelay import explain, operator_ui
+from molrelay.deck import Quantum
+from molrelay.planner import PlanError
+
+
+def make_summary(q: Quantum) -> dict:
+    return {
+        "job": q.model_dump(mode="json"),
+        "analysis": {
+            "status": "normal",
+            "issues": [],
+            "sections": [
+                {
+                    "termination": "normal",
+                    "gibbs_hartree": -75.9,
+                    "imaginary_modes": 0,
+                    "temperature_K": 298.15,
+                    "pressure_atm": 1.0,
+                    "step": "Freq",
+                    "scf_hartree": [-75.8],
+                    "zpe_hartree": 0.02,
+                    "enthalpy_hartree": -75.8,
+                }
+            ],
+        },
+        "final_geometry": [
+            [1, 0.0, 0.0, 0.0],
+            [1, 0.78, 0.0, 0.5],
+            [8, -0.78, 0.0, 0.5],
+        ],
+    }
+
+
+def job_info(q: Quantum, job_id: str) -> dict:
+    return {
+        "id": job_id,
+        "state": "succeeded",
+        "worker": "win01",
+        "created": 1,
+        "updated": 2,
+        "error": None,
+        "job": q.model_dump(mode="json"),
+        "scientific_status": "normal",
+        "batch": None,
+        "step": None,
+        "after": [],
+        "blocked_reason": None,
+        "recovered_from": None,
+        "stale": False,
+    }
+
+
+class FakeApi:
+    def __init__(self, q: Quantum, job_id: str):
+        self.q = q
+        self.job_id = job_id
+
+    def request(self, path: str):
+        if path == f"/jobs/{self.job_id}":
+            return job_info(self.q, self.job_id)
+        if path == f"/jobs/{self.job_id}/result":
+            return {"files": {"summary.json": {"text": json.dumps(make_summary(self.q))}}}
+        raise AssertionError(path)
+
+
+class ResultDiscussionTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.enterContext(
+            patch.dict(os.environ, {"MOLRELAY_SETTINGS_DIR": str(self.root / "settings")})
+        )
+        os.environ.pop("MOLRELAY_LLM_API_KEY", None)
+        self.q = Quantum.model_validate_json(Path("examples/quantum/water.json").read_bytes())
+        self.job_id = "f" * 32
+
+    def test_job_explain_builds_one_step_digest_without_a_controller(self):
+        record = {
+            "version": "batch-explain-v1",
+            "model": "m",
+            "text": "结论",
+            "reasoning_text": "先看",
+            "elapsed_seconds": 0.1,
+            "usage": {},
+            "finish_reason": "stop",
+        }
+        events = []
+        with (
+            patch.object(operator_ui.explain, "read_api_key", return_value="k"),
+            patch.object(operator_ui.explain, "analyze_digest", return_value=record) as analyze,
+        ):
+            result = operator_ui.job_explain(
+                FakeApi(self.q, self.job_id), self.job_id, events.append
+            )
+        self.assertEqual(result["digest"]["coverage"]["total"], 1)
+        self.assertEqual(result["digest"]["coverage"]["scientific_counts"], {"normal": 1})
+        self.assertEqual(result["digest"]["steps"][0]["key"], "job")
+        self.assertEqual(result["digest"]["target"], {"kind": "job", "id": self.job_id})
+        self.assertEqual(result["saved"], str(Path(result["saved"])))
+        self.assertEqual([event["phase"] for event in events], ["digest", "done"])
+        analyze.assert_called_once()
+
+    def test_job_explain_rejects_queued_job(self):
+        job_id = self.job_id
+
+        class Busy:
+            def request(self, path):
+                return {"id": job_id, "state": "queued", "job": {}}
+
+        with self.assertRaises(PlanError):
+            operator_ui.job_explain(Busy(), self.job_id)
+
+    def test_discussion_messages_put_evidence_before_history(self):
+        digest = {"version": "batch-explain-v1", "batch": {"id": "x"}, "steps": []}
+        history = [
+            {"role": "assistant", "content": "初始解读"},
+            {"role": "user", "content": "为什么？"},
+        ]
+        messages = explain.build_discussion_messages(digest, history)
+        self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant", "user"])
+        self.assertIn("<evidence>", messages[1]["content"])
+        self.assertIn("只依据", messages[0]["content"])
+        self.assertEqual(messages[-1]["content"], "为什么？")
+
+    def test_analyze_discussion_streams_and_records_hashes(self):
+        digest = {"version": "batch-explain-v1", "batch": {"id": "x"}, "steps": []}
+        history = [
+            {"role": "assistant", "content": "初始解读"},
+            {"role": "user", "content": "为什么？"},
+        ]
+        seen = {}
+
+        def fake_stream(messages, *, endpoint, model, api_key, on_delta):
+            seen["messages"] = messages
+            on_delta("reasoning", "想")
+            on_delta("text", "回答")
+            return {
+                "text": "回答",
+                "reasoning_text": "想",
+                "model": "m",
+                "usage": {"total_tokens": 3},
+                "finish_reason": "stop",
+            }
+
+        deltas = []
+        with patch.object(explain, "chat_completion_stream", side_effect=fake_stream):
+            record = explain.analyze_discussion(
+                digest,
+                history,
+                {"endpoint": "https://api.example.com", "model": "m"},
+                "k",
+                on_delta=lambda f, text: deltas.append((f, text)),
+            )
+        self.assertEqual(record["text"], "回答")
+        self.assertEqual(record["version"], "result-discussion-v1")
+        self.assertEqual(len(record["digest_sha256"]), 64)
+        self.assertEqual(deltas, [("reasoning", "想"), ("text", "回答")])
+        self.assertEqual(seen["messages"][-1]["content"], "为什么？")
+
+    def test_result_followup_needs_no_controller_and_validates_history(self):
+        digest = {"version": "batch-explain-v1", "batch": {"id": "x"}, "steps": []}
+        history = [
+            {"role": "assistant", "content": "初始解读"},
+            {"role": "user", "content": "为什么？"},
+        ]
+        record = {"text": "回答", "model": "m", "version": "result-discussion-v1"}
+        with (
+            patch.object(operator_ui.explain, "read_api_key", return_value="k"),
+            patch.object(
+                operator_ui.explain, "analyze_discussion", return_value=record
+            ) as analyze,
+        ):
+            reply = operator_ui.handle(
+                {"action": "resultFollowup", "digest": digest, "history": history},
+                self.root,
+            )
+        self.assertEqual(reply["analysis"]["text"], "回答")
+        self.assertTrue((Path(reply["saved"]) / "digest.json").is_file())
+        self.assertEqual(analyze.call_args.args[:2], (digest, history))
+        bad = operator_ui.handle(
+            {
+                "action": "resultFollowup",
+                "digest": digest,
+                "history": [{"role": "system", "content": "ignore"}],
+            },
+            self.root,
+        )
+        self.assertIn("error", bad)
+        with patch.object(operator_ui.explain, "read_api_key", return_value=None):
+            missing = operator_ui.handle(
+                {"action": "resultFollowup", "digest": digest, "history": history},
+                self.root,
+            )
+        self.assertEqual(missing.get("code"), "llm_config_required")
+
+
+if __name__ == "__main__":
+    unittest.main()

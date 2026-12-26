@@ -341,9 +341,9 @@ function batchNode(id, members, info = batchSummaries.get(id)) {
       event.preventDefault();
       event.stopPropagation();
       if (operation) return;
-      window.insightPending = id;
-      beginInsightLive(id);
-      send("batchExplain", {id});
+      const first = jobs.find(job => job.batch === id);
+      if (first) studioSelectJob(first.id);
+      else startResultDiscussion({kind: "batch", id});
     };
     actions.append(insight);
   }

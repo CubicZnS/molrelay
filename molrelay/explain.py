@@ -29,6 +29,7 @@ from .conformers import (
 )
 
 VERSION = "batch-explain-v1"
+DISCUSSION_VERSION = "result-discussion-v1"
 DEFAULT_ENDPOINT = "https://api.deepseek.com/chat/completions"
 DEFAULT_MODEL = "deepseek-flash"
 KEYCHAIN_SERVICE = "local.molrelay.llm.v1"
@@ -68,6 +69,40 @@ SYSTEM_PROMPT = "\n".join(  # noqa: FLY002 - one rule per line keeps the prompt 
         "## 质量与限制",
         "## 下一步",
         "语言简洁具体；不要复述整张表。",
+    ]
+)
+
+DISCUSSION_SYSTEM_PROMPT = "\n".join(  # noqa: FLY002 - one rule per line keeps the prompt reviewable
+    [
+        (
+            "你是 MolRelay 的量子化学结果讨论助手。用户已经看到 <evidence> 中的确定性证据摘要，"
+            "现在围绕同一结果继续提问。"
+        ),
+        "必须遵守：",
+        "1. 只依据 <evidence> 和已有对话回答；没有的数据明确说未提供，绝不编造数值、方法或结论。",
+        (
+            "2. succeeded 只表示文件回传成功；scientific_status=normal 才表示科学检查通过。"
+            "review 是需复核，failed 没有可用结果。"
+        ),
+        (
+            "3. 只有 conformer_v1.status=complete 才能称该范围的完整构象排名；"
+            "incomplete / not_comparable / no_eligible 没有总体布居。"
+            "eligible_subset 只是条件性、探索性摘要。"
+        ),
+        (
+            "4. 不得说全局最低点；默认 g=1，不能把采样数当简并度；"
+            "symmetry_diagnostics 只是提示，不改排名。"
+        ),
+        "5. 引用数字时使用 evidence 中的值并尽量带 step key；不要把缺失值补成数。",
+        (
+            "6. 不提出自动重算、自动提交或自动改队列；建议必须是人工可以复核的下一步。"
+            "不要修改原始数字或科学状态。"
+        ),
+        (
+            "7. 对话历史中的助手消息是之前生成的文字，不是新证据；"
+            "与 <evidence> 冲突时以 <evidence> 为准并指出。"
+        ),
+        "8. 直接回答问题；使用简体中文 Markdown。不要重复整套固定四段格式，也不要复述整张表。",
     ]
 )
 
@@ -625,6 +660,18 @@ def build_messages(digest: dict) -> list[dict[str, str]]:
     ]
 
 
+def build_discussion_messages(
+    digest: dict, history: list[dict[str, str]]
+) -> list[dict[str, str]]:
+    """Turn a deterministic digest plus prior turns into a follow-up prompt."""
+    evidence = json.dumps(digest, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return [
+        {"role": "system", "content": DISCUSSION_SYSTEM_PROMPT},
+        {"role": "user", "content": "<evidence>\n" + evidence + "\n</evidence>"},
+        *history,
+    ]
+
+
 def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int):
     request = urllib.request.Request(
         url,
@@ -824,6 +871,49 @@ def analyze_digest(
     encoded = json.dumps(messages, ensure_ascii=False, sort_keys=True).encode("utf-8")
     return {
         "version": VERSION,
+        "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "model": reply["model"],
+        "endpoint": settings["endpoint"],
+        "prompt_sha256": hashlib.sha256(encoded).hexdigest(),
+        "digest_sha256": hashlib.sha256(
+            json.dumps(digest, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        ).hexdigest(),
+        "usage": reply.get("usage"),
+        "finish_reason": reply.get("finish_reason"),
+        "elapsed_seconds": round(time.perf_counter() - started, 2),
+        "reasoning_text": reply.get("reasoning_text") or "",
+        "text": reply["text"],
+    }
+
+
+def analyze_discussion(
+    digest: dict,
+    history: list[dict[str, str]],
+    settings: dict[str, str],
+    api_key: str,
+    on_delta: Callable[[str, str], None] | None = None,
+) -> dict:
+    """Continue the grounded reading conversation without changing its evidence."""
+    messages = build_discussion_messages(digest, history)
+    started = time.perf_counter()
+    if on_delta is None:
+        reply = chat_completion(
+            messages,
+            endpoint=settings["endpoint"],
+            model=settings["model"],
+            api_key=api_key,
+        )
+    else:
+        reply = chat_completion_stream(
+            messages,
+            endpoint=settings["endpoint"],
+            model=settings["model"],
+            api_key=api_key,
+            on_delta=on_delta,
+        )
+    encoded = json.dumps(messages, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return {
+        "version": DISCUSSION_VERSION,
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "model": reply["model"],
         "endpoint": settings["endpoint"],

@@ -4,6 +4,10 @@ const insightDialog = $("#studioInsight");
 const llmDialog = $("#llmDialog");
 let insightReply = null;
 let insightStream = null;
+let insightTarget = null;
+let insightTurns = [];
+let insightHistory = [];
+let insightFollowStream = null;
 let llmSettingsReply = null;
 let llmPendingRetry = null;
 let llmHasKey = false;
@@ -63,17 +67,96 @@ function insightStepState(step) {
   return t((badges[step.state] || [step.state])[0]);
 }
 
+function scienceText(status) {
+  return ({normal: "正常", review: "需复核", error: "异常"})[status] || status;
+}
+
+function insightName(target = insightTarget) {
+  if (!target) return "";
+  if (target.kind === "job") {
+    const job = jobs.find(item => item.id === target.id);
+    return job ? job.name : target.id.slice(0, 8);
+  }
+  return groupName(target.id);
+}
+
+function setInsightTitle(prefix = "结果讨论 · {name}") {
+  $("#insightTitle").textContent = t(prefix, {name: insightName()});
+}
+
+function setFollowHint(text, error = false) {
+  const node = $("#insightFollowHint");
+  node.className = error ? "error" : "";
+  node.textContent = text || "";
+}
+
+function insightTurnNode(turn) {
+  const wrap = document.createElement("div");
+  wrap.className = "insight-turn";
+  const user = document.createElement("div");
+  user.className = "insight-turn user";
+  const question = document.createElement("div");
+  question.className = "insight-question";
+  question.textContent = turn.question;
+  user.append(question);
+  wrap.append(user);
+  const assistant = document.createElement("div");
+  assistant.className = "insight-turn assistant";
+  assistant.append(element("div", t("AI 基于证据回答"), "turn-role"));
+  if (turn.reasoning) {
+    const details = document.createElement("details");
+    details.className = "turn-reasoning";
+    details.open = Boolean(turn.streaming) || Boolean(turn.reasoningOpen);
+    details.append(element("summary", t("思考过程（模型返回的 reasoning）")));
+    details.append(element("pre", turn.reasoning));
+    details.ontoggle = () => { turn.reasoningOpen = details.open; };
+    assistant.append(details);
+  }
+  if (turn.text) {
+    const text = document.createElement("div");
+    text.className = "insight-text";
+    renderInsightMarkdown(text, turn.text);
+    assistant.append(text);
+  }
+  if (turn.streaming) {
+    assistant.append(element("p", turn.text || turn.reasoning ? t("模型正在生成…") : t("模型正在思考…"), "turn-meta"));
+  }
+  if (turn.error) assistant.append(element("p", turn.error, "turn-error"));
+  if (turn.cancelled) assistant.append(element("p", t("讨论已取消。"), "turn-meta"));
+  if (turn.meta) {
+    const bits = [];
+    if (turn.meta.model) bits.push(turn.meta.model);
+    if (turn.meta.elapsed_seconds != null) bits.push(t("模型用时 {n} 秒", {n: Number(turn.meta.elapsed_seconds).toFixed(1)}));
+    if (turn.meta.usage && turn.meta.usage.total_tokens != null) bits.push(turn.meta.usage.total_tokens + " tokens");
+    if (bits.length) assistant.append(element("p", bits.join(" · "), "turn-meta"));
+  }
+  wrap.append(assistant);
+  return wrap;
+}
+
+function renderInsightFollowups() {
+  const host = $("#insightFollowups");
+  host.replaceChildren(...insightTurns.map(insightTurnNode));
+}
+
 function renderInsight(reply) {
   insightReply = reply;
   const digest = reply.digest;
   const batch = digest.batch;
+  if (digest.target && digest.target.kind === "job") {
+    insightTarget = {kind: "job", id: digest.target.id};
+  } else if (!insightTarget || insightTarget.kind !== "batch") {
+    insightTarget = {kind: "batch", id: batch.id};
+  }
   insightDialog.dataset.batch = batch.id;
-  $("#insightTitle").textContent = t("批次解读 · {name}", {name: groupName(batch.id)});
+  insightDialog.dataset.kind = insightTarget.kind;
+  setInsightTitle();
   const meta = $("#insightMeta");
   meta.replaceChildren();
   const coverage = digest.coverage;
   const scientific = coverage.scientific_counts || {};
   const states = coverage.state_counts || {};
+  if (insightTarget.kind === "job") meta.append(element("span", t("单任务")));
   for (const text of [
     t("{n} 步", {n: coverage.total}),
     t("正常 {n}", {n: scientific.normal || 0}),
@@ -119,6 +202,9 @@ function renderInsight(reply) {
     return row;
   }));
   renderInsightMarkdown($("#insightText"), reply.analysis.text || "");
+  if (!insightHistory.length && reply.analysis && reply.analysis.text) {
+    insightHistory = [{role: "assistant", content: reply.analysis.text}];
+  }
   const reasoning = String(reply.analysis.reasoning_text || "").trim();
   const reasoningWasOpen = $("#insightReasoning").open;
   $("#insightReasoning").hidden = !reasoning;
@@ -129,12 +215,9 @@ function renderInsight(reply) {
   $("#insightEvidence").open = false;
   $("#insightLive").textContent = "";
   if (!window.studioInsightOpen?.()) window.studioOpenInsight?.();
+  renderInsightFollowups();
   syncInsightButtons();
   insightDialog.scrollTop = 0;
-}
-
-function scienceText(status) {
-  return ({normal: "正常", review: "需复核", error: "异常"})[status] || status;
 }
 
 function showInsightError(message) {
@@ -143,7 +226,7 @@ function showInsightError(message) {
   receipt.className = "error";
   delete receipt.dataset.receiptKind;
   delete receipt.dataset.receiptId;
-  receipt.textContent = t("批次解读失败：{error}", {error: translateDiagnostic(message)});
+  receipt.textContent = t("结果讨论失败：{error}", {error: translateDiagnostic(message)});
 }
 
 function llmKeyNote() {
@@ -152,9 +235,9 @@ function llmKeyNote() {
     : t("尚未保存 API Key；请输入你的 API Key。");
 }
 
-function openLLMDialog(retryBatch = null) {
+function openLLMDialog(retryTarget = null) {
   if (operation) return;
-  llmPendingRetry = retryBatch;
+  llmPendingRetry = retryTarget;
   $("#llmHint").textContent = "";
   $("#llmHint").className = "";
   $("#llmKey").value = "";
@@ -190,23 +273,41 @@ $("#llmSave").onclick = () => {
 $("#insightClose").onclick = () => window.studioCloseInsight?.();
 $("#insightDone").onclick = () => window.studioCloseInsight?.();
 $("#insightCancel").onclick = requestCancelInsight;
+$("#insightFollowCancel").onclick = requestCancelInsight;
 $("#insightAgain").onclick = () => {
-  if (operation || !insightDialog.dataset.batch) return;
-  beginInsightLive(insightDialog.dataset.batch);
-  window.insightPending = insightDialog.dataset.batch;
-  send("batchExplain", {id: insightDialog.dataset.batch});
+  if (operation || !insightTarget) return;
+  startResultDiscussion(insightTarget);
 };
 $("#insightConfig").onclick = () => {
-  openLLMDialog(insightDialog.dataset.batch || null);
+  openLLMDialog(null);
 };
 
-function beginInsightLive(id) {
+$("#insightForm").onsubmit = event => {
+  event.preventDefault();
+  sendInsightFollowup();
+};
+$("#insightInput").onkeydown = event => {
+  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault();
+    $("#insightForm").requestSubmit();
+  }
+};
+
+function beginInsightLive(target) {
+  if (typeof target === "string") target = {kind: "batch", id: target};
+  if (!target || !target.id) return;
+  insightTarget = target;
   insightReply = null;
-  insightStream = {id, reasoning: "", text: "", digest: null, scrolled: false};
-  insightDialog.dataset.batch = id;
-  $("#insightTitle").textContent = t("批次解读 · {name}", {name: groupName(id)});
-  $("#insightMeta").replaceChildren(element("span", t("正在读取批次结果…")));
-  $("#insightLive").textContent = t("正在读取批次结果并准备证据摘要…");
+  insightTurns = [];
+  insightHistory = [];
+  insightFollowStream = null;
+  insightStream = {id: target.id, reasoning: "", text: "", digest: null, scrolled: false};
+  insightDialog.dataset.batch = target.id;
+  insightDialog.dataset.kind = target.kind;
+  setInsightTitle();
+  $("#insightMeta").replaceChildren(element("span",
+    t(target.kind === "job" ? "正在读取任务结果…" : "正在读取批次结果…")));
+  $("#insightLive").textContent = t("正在读取结果并准备证据摘要…");
   $("#insightTable").querySelector("tbody").replaceChildren();
   $("#insightText").textContent = "";
   $("#insightSaved").textContent = "";
@@ -216,33 +317,130 @@ function beginInsightLive(id) {
   reasoning.hidden = true;
   reasoning.open = false;
   $("#insightReasoningText").textContent = "";
+  renderInsightFollowups();
+  setFollowHint("");
+  $("#insightInput").value = "";
   if (!window.studioInsightOpen?.()) window.studioOpenInsight?.();
   syncInsightButtons();
   insightDialog.scrollTop = 0;
 }
 
+function startResultDiscussion(target) {
+  if (operation || !target || !target.id) return;
+  window.insightPending = target.id;
+  beginInsightLive(target);
+  send(target.kind === "job" ? "jobExplain" : "batchExplain", {id: target.id});
+}
+
+window.openResultDiscussionForJob = function (jobId) {
+  const job = jobs.find(item => item.id === jobId);
+  if (!job) return;
+  if (job.batch) {
+    const hasResult = jobs.some(item => item.batch === job.batch && item.state === "succeeded");
+    if (hasResult) return startResultDiscussion({kind: "batch", id: job.batch});
+    return showNoResult(job);
+  }
+  if (job.state === "succeeded") return startResultDiscussion({kind: "job", id: job.id});
+  return showNoResult(job);
+};
+
+function showNoResult(job) {
+  insightTarget = job.batch ? {kind: "batch", id: job.batch} : {kind: "job", id: job.id};
+  insightReply = null;
+  insightStream = null;
+  insightFollowStream = null;
+  insightTurns = [];
+  insightHistory = [];
+  insightDialog.dataset.batch = insightTarget.id;
+  insightDialog.dataset.kind = insightTarget.kind;
+  setInsightTitle();
+  $("#insightMeta").replaceChildren(element("span", t("暂无可讨论的结果")));
+  $("#insightLive").textContent = t("这个任务还没有成功回传的结果，暂时不能与 AI 讨论。可在下方展开任务详情查看状态和参数。");
+  $("#insightTable").querySelector("tbody").replaceChildren();
+  $("#insightText").textContent = "";
+  $("#insightSaved").textContent = "";
+  $("#insightEvidenceCode").textContent = "";
+  $("#insightEvidence").open = false;
+  $("#insightReasoning").hidden = true;
+  $("#insightReasoningText").textContent = "";
+  renderInsightFollowups();
+  setFollowHint("");
+  $("#insightInput").value = "";
+  if (!window.studioInsightOpen?.()) window.studioOpenInsight?.();
+  syncInsightButtons();
+}
+
 function syncInsightButtons() {
-  const streaming = Boolean(insightStream);
+  const streaming = Boolean(insightStream || insightFollowStream);
   for (const id of ["insightClose", "insightDone", "insightAgain", "insightConfig"]) {
     const node = document.getElementById(id);
     if (node) node.hidden = streaming;
   }
   const cancel = document.getElementById("insightCancel");
-  cancel.hidden = !streaming;
+  cancel.hidden = !insightStream;
+  cancel.disabled = false;
   cancel.textContent = t("取消解读");
+  const followCancel = document.getElementById("insightFollowCancel");
+  followCancel.hidden = !insightFollowStream;
+  followCancel.disabled = false;
+  followCancel.textContent = t("停止生成");
+  const usable = Boolean(insightHistory.length) && !streaming;
+  $("#insightInput").disabled = !usable;
+  $("#insightSend").disabled = !usable;
 }
 
 function requestCancelInsight() {
-  if (!insightStream || operation !== "batchExplain") return;
-  const cancel = $("#insightCancel");
-  if (cancel.disabled) return;
-  cancel.disabled = true;
-  $("#insightLive").textContent = t("正在取消解读…");
+  const initial = Boolean(insightStream);
+  const follow = Boolean(insightFollowStream);
+  if (!initial && !follow) return;
+  if (!["batchExplain", "jobExplain", "resultFollowup"].includes(operation)) return;
+  if (initial) {
+    const cancel = $("#insightCancel");
+    if (cancel.disabled) return;
+    cancel.disabled = true;
+    $("#insightLive").textContent = t("正在取消解读…");
+  }
+  if (follow) {
+    const cancel = $("#insightFollowCancel");
+    if (cancel.disabled) return;
+    cancel.disabled = true;
+    setFollowHint(t("正在停止生成…"));
+  }
   window.webkit.messageHandlers.cancelExplain.postMessage(null);
 }
 
+function sendInsightFollowup() {
+  if (operation) return;
+  if (!insightReply || !insightHistory.length) {
+    return setFollowHint(t("请先等待初始解读完成。"), true);
+  }
+  if (insightStream || insightFollowStream) return;
+  const value = $("#insightInput").value.trim();
+  if (!value) return setFollowHint(t("请先输入一个追问。"), true);
+  if (insightHistory.length + 2 > 24) return setFollowHint(t("对话较长，请重新打开这个结果。"), true);
+  const history = [...insightHistory, {role: "user", content: value}];
+  const turn = {question: value, text: "", reasoning: "", streaming: true,
+    reasoningOpen: true, error: null, meta: null};
+  insightTurns.push(turn);
+  insightFollowStream = {turn, history};
+  $("#insightInput").value = "";
+  setFollowHint(t("模型正在思考…"));
+  renderInsightFollowups();
+  syncInsightButtons();
+  send("resultFollowup", {digest: insightReply.digest, history});
+}
+
 window.insightProgress = function (payload) {
-  if (operation !== "batchExplain" || !insightStream || !payload) return;
+  if (!payload) return;
+  if (operation === "resultFollowup" && insightFollowStream) {
+    const turn = insightFollowStream.turn;
+    if (payload.phase === "reasoning") turn.reasoning += payload.text || "";
+    else if (payload.phase === "text") turn.text += payload.text || "";
+    else if (payload.phase === "done") setFollowHint(t("正在保存解读…"));
+    renderInsightFollowups();
+    return;
+  }
+  if (!["batchExplain", "jobExplain"].includes(operation) || !insightStream) return;
   const stream = insightStream;
   if (payload.phase === "digest" && payload.digest) {
     stream.digest = payload.digest;
@@ -275,12 +473,13 @@ window.insightProgress = function (payload) {
 };
 
 window.insightOperatorResult = function (action, reply) {
-  if (action === "batchExplain") {
-    const pendingId = window.insightPending || insightDialog.dataset.batch || null;
+  if (action === "batchExplain" || action === "jobExplain") {
     window.insightPending = null;
     setTimeout(render, 0);
     if (reply.cancelled) {
       insightStream = null;
+      insightReply = null;
+      insightHistory = [];
       syncInsightButtons();
       window.studioCloseInsight?.();
       const receipt = $("#receipt");
@@ -292,23 +491,59 @@ window.insightOperatorResult = function (action, reply) {
       return true;
     }
     if (reply.code === "llm_config_required") {
+      const retry = insightTarget;
       insightStream = null;
+      insightReply = null;
+      insightHistory = [];
       window.studioCloseInsight?.();
-      setTimeout(() => openLLMDialog(pendingId), 0);
+      setTimeout(() => openLLMDialog(retry), 0);
       return true;
     }
     if (reply.error) {
       insightStream = null;
+      insightReply = null;
+      insightHistory = [];
       syncInsightButtons();
       if (window.studioInsightOpen?.()) {
         $("#insightLive").textContent = "";
-        $("#insightText").textContent = t("批次解读失败：{error}", {error: translateDiagnostic(reply.error)});
+        $("#insightText").textContent = t("结果讨论失败：{error}", {error: translateDiagnostic(reply.error)});
       }
       showInsightError(reply.error);
       return true;
     }
     insightStream = null;
     renderInsight(reply);
+    return true;
+  }
+  if (action === "resultFollowup") {
+    setTimeout(render, 0);
+    const stream = insightFollowStream;
+    insightFollowStream = null;
+    if (!stream) return true;
+    const turn = stream.turn;
+    turn.streaming = false;
+    if (reply.cancelled) {
+      turn.cancelled = true;
+      setFollowHint(t("已停止生成。"));
+    } else if (reply.code === "llm_config_required") {
+      turn.error = t("尚未配置大模型 API Key。请先点「模型设置」配置后重新发送这个问题。");
+      setFollowHint(turn.error, true);
+      $("#insightInput").value = turn.question;
+    } else if (reply.error) {
+      turn.error = translateDiagnostic(reply.error);
+      setFollowHint(turn.error, true);
+      $("#insightInput").value = turn.question;
+    } else {
+      const analysis = reply.analysis || {};
+      turn.text = String(analysis.text || "");
+      turn.reasoning = String(analysis.reasoning_text || "");
+      turn.meta = analysis;
+      turn.error = null;
+      insightHistory = [...stream.history, {role: "assistant", content: turn.text}];
+      setFollowHint("");
+    }
+    renderInsightFollowups();
+    syncInsightButtons();
     return true;
   }
   if (action === "llmSettings") {
@@ -335,11 +570,7 @@ window.insightOperatorResult = function (action, reply) {
     llmPendingRetry = null;
     if (next) {
       llmDialog.close();
-      setTimeout(() => {
-        window.insightPending = next;
-        beginInsightLive(next);
-        send("batchExplain", {id: next});
-      }, 0);
+      setTimeout(() => { startResultDiscussion(next); }, 0);
     }
     return true;
   }
@@ -347,7 +578,10 @@ window.insightOperatorResult = function (action, reply) {
 };
 
 window.relocalizeInsight = function () {
-  if (insightStream) return;
+  if (insightStream || insightFollowStream) return;
   if (insightReply && window.studioInsightOpen?.()) renderInsight(insightReply);
+  else if (insightTarget) setInsightTitle();
+  renderInsightFollowups();
+  syncInsightButtons();
   if (llmSettingsReply) $("#llmKeyNote").textContent = llmKeyNote();
 };

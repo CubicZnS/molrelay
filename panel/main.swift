@@ -155,7 +155,8 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     }
 
     private func cancelExplain() {
-        guard operating, activeAction == "batchExplain" || activeAction == "agentPlan" else { return }
+        let cancellable: Set<String> = ["batchExplain", "jobExplain", "resultFollowup", "agentPlan"]
+        guard operating, cancellable.contains(activeAction) else { return }
         explainEpoch += 1
         let task = explainProcess
         explainProcess = nil
@@ -441,15 +442,19 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
             }
             body["passphrase"] = secret
-        case "batchExplain":
+        case "batchExplain", "jobExplain":
             guard let id = request["id"] as? String, id.count == 32,
                   id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
-                return finish(["error": L("批次 ID 无效。", "Invalid batch ID.")])
+                return finish(["error": L("任务 ID 无效。", "Invalid task ID.")])
             }
             body["id"] = id
-            guard let secret = authorize(L("大模型解读", "LLM batch reading"),
-                id: id + "\n" + L("读取批次摘要并发送给已配置的大模型接口；不会提交或改动队列。",
-                                  "Read the batch digest and send it to the configured LLM endpoint; the queue is not changed.")) else {
+            let job = action == "jobExplain"
+            guard let secret = authorize(job ? L("与 AI 讨论任务结果", "Discuss task result with AI") : L("大模型解读", "LLM batch reading"),
+                id: id + "\n" + (job
+                    ? L("读取任务摘要并发送给已配置的大模型接口；不会提交或改动队列。",
+                        "Read the task digest and send it to the configured LLM endpoint; the queue is not changed.")
+                    : L("读取批次摘要并发送给已配置的大模型接口；不会提交或改动队列。",
+                        "Read the batch digest and send it to the configured LLM endpoint; the queue is not changed."))) else {
                 return finish(cancel)
             }
             guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
@@ -457,6 +462,13 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
             }
             body["passphrase"] = secret
+        case "resultFollowup":
+            guard let digest = request["digest"] as? [String: Any],
+                  let history = request["history"] as? [[String: Any]] else {
+                return finish(["error": L("结果讨论参数无效。", "Invalid result discussion parameters.")])
+            }
+            body["digest"] = digest
+            body["history"] = history
         case "llmSettings":
             break
         case "llmConfig":
@@ -582,11 +594,11 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         default:
             return finish(["error": L("不支持该操作。", "This operation is not supported.")])
         }
-        if action == "download" || action == "batchExplain" || action == "agentPlan" { body["progress"] = true }
+        if action == "download" || action == "batchExplain" || action == "jobExplain" || action == "resultFollowup" || action == "agentPlan" { body["progress"] = true }
         guard let data = try? JSONSerialization.data(withJSONObject: body) else {
             return finish(["error": L("输入格式错误，请检查参数。", "Invalid input format; check the parameters.")])
         }
-        let explaining = action == "batchExplain" || action == "agentPlan"
+        let explaining = action == "batchExplain" || action == "jobExplain" || action == "resultFollowup" || action == "agentPlan"
         if explaining { explainEpoch += 1 }
         let epoch = explainEpoch
         let onProgress: (([String: Any]) -> Void)?
