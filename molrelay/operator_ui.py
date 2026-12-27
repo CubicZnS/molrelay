@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, TypeAdapter, ValidationError
@@ -469,6 +469,52 @@ def cancel_job(api: Client, job_id: str) -> dict:
     except OSError:
         pass
     return {"id": job_id, "state": reply.get("state"), "cleanup": cleanup}
+
+
+def cancel_batch(api: Client, batch_id: str) -> dict:
+    """Cancel every unfinished step of one batch, then clean its win01 attempt."""
+    batch_id = TypeAdapter(Id).validate_python(batch_id)
+    view = api.request(f"/batches/{batch_id}")
+    if not isinstance(view, dict) or not isinstance(view.get("steps"), list):
+        raise PlanError("控制端没有返回该批次的步骤。")
+    active = [
+        step
+        for step in view["steps"]
+        if isinstance(step, dict) and step.get("state") in ("waiting", "queued", "running")
+    ]
+    if not active:
+        raise PlanError("这个批次没有未完成的步骤可停止。")
+    reply = api.request(f"/batches/{batch_id}/cancel", Strict())
+    cleanup: dict[str, Any] = {
+        "ok": True,
+        "attempts": 0,
+        "removed": 0,
+        "killed": 0,
+        "pending": 0,
+        "errors": [],
+    }
+    previews = Path.home() / "Library/Application Support/MolRelay/previews"
+    for step in active:
+        job_id = step.get("job_id")
+        if not isinstance(job_id, str):
+            continue
+        try:
+            (previews / (job_id + ".json")).unlink()
+        except OSError:
+            pass
+        if step.get("worker") == _WIN01:
+            row = _windows_cleanup(job_id)
+            for key in ("attempts", "removed", "killed", "pending"):
+                cleanup[key] += int(row.get(key, 0))
+            cleanup["errors"].extend(str(item)[:200] for item in row.get("errors") or [])
+            cleanup["ok"] = cleanup["ok"] and bool(row.get("ok"))
+    return {
+        "id": batch_id,
+        "state": "cancelled",
+        "cancelled_steps": len(active),
+        "counts": reply.get("counts") if isinstance(reply, dict) else None,
+        "cleanup": cleanup,
+    }
 
 
 def _windows_python(source: str, timeout: int = 60):
@@ -1295,6 +1341,8 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return recover_all(api, request.get("labels"))
         if action == "cancel":
             return cancel_job(api, request["id"])
+        if action == "batchCancel":
+            return cancel_batch(api, request["id"])
         if action == "appendCubes":
             return append_cubes(api, request["id"], request["mode"], request["folder"])
         if action == "download":
@@ -1330,6 +1378,8 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return {"error": "一键恢复未完成。请刷新队列后重试。"}
         if action == "cancel":
             return {"error": "取消任务未确认，请刷新队列核对。"}
+        if action == "batchCancel":
+            return {"error": "停止批次未确认，请刷新队列核对。"}
         if action == "appendCubes":
             return {"error": "追加生成未完成。请检查下载目录后重试。"}
         if action == "batchExplain":

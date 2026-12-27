@@ -442,6 +442,22 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
             }
             body["passphrase"] = secret
+        case "batchCancel":
+            guard let id = request["id"] as? String, id.count == 32,
+                  id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
+                return finish(["error": L("批次 ID 无效。", "Invalid batch ID.")])
+            }
+            body["id"] = id
+            guard let secret = authorize(L("一键停止批次", "Stop whole batch"),
+                id: id + "\n" + L("将取消此批次所有等待、排队和运行中的步骤，并终止 win01 的进程、删除未完成尝试的文件。已回传的结果保留；不可恢复。",
+                                "This cancels every waiting, queued and running step in this batch, stops the win01 process and deletes unfinished attempts. Returned results are kept; this cannot be undone.")) else {
+                return finish(cancel)
+            }
+            guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
+                  secret.first != " ", secret.last != " " else {
+                return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
+            }
+            body["passphrase"] = secret
         case "batchExplain", "jobExplain":
             guard let id = request["id"] as? String, id.count == 32,
                   id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {

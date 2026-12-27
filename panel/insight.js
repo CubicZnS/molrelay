@@ -71,6 +71,74 @@ function scienceText(status) {
   return ({normal: "正常", review: "需复核", error: "异常"})[status] || status;
 }
 
+let insightBatchNotice = "";
+const INSIGHT_BATCH_ACTIVE = ["waiting", "queued", "running", "claimed", "stale", "returning"];
+
+function insightBatchIsActive(job) {
+  return Boolean(job) && INSIGHT_BATCH_ACTIVE.includes(job.state);
+}
+
+function renderInsightBatchRoster() {
+  const box = $("#insightBatchBox");
+  if (!box) return;
+  const isBatch = Boolean(insightTarget && insightTarget.kind === "batch");
+  box.hidden = !isBatch;
+  if (!isBatch) return;
+  const members = jobs.filter(job => job.batch === insightTarget.id);
+  const counts = stateCounts(members);
+  const order = ["running", "claimed", "queued", "waiting", "blocked", "succeeded", "failed", "cancelled", "stale", "returning"];
+  const countText = order.filter(state => counts[state]).map(state => {
+    return t((badges[state] || [state])[0]) + " " + counts[state];
+  }).join(" · ");
+  $("#insightBatchSummary").textContent = t("{n} 步", {n: members.length}) +
+    (countText ? " · " + countText : "") + " · " + t("含未完成步骤");
+  $("#insightBatchStopHint").textContent = insightBatchNotice;
+  const keys = new Map();
+  for (const step of (insightReply?.digest?.steps || [])) {
+    if (step.job_id && step.key) keys.set(step.job_id, step.key);
+  }
+  const keyOf = job => keys.get(job.id) || (typeof job.step === "string" ? job.step : "");
+  const ordered = [...members].sort((a, b) =>
+    keyOf(a).localeCompare(keyOf(b), undefined, {numeric: true}) || a.id.localeCompare(b.id));
+  const host = $("#insightBatchRows");
+  host.replaceChildren();
+  if (!ordered.length) {
+    host.append(element("p", t("队列里还没有这个批次的步骤。"), "insight-batch-empty"));
+  } else {
+    const head = element("div", null, "insight-batch-row insight-batch-columns");
+    for (const text of [t("步骤"), t("任务 / ID"), t("状态"), t("节点"), t("提交"), t("更新")]) {
+      head.append(element("span", text));
+    }
+    host.append(head);
+    for (const job of ordered) {
+      const row = element("div", null, "insight-batch-row");
+      row.dataset.id = job.id;
+      const task = element("span", null, "insight-batch-task");
+      const name = jobName(job.name);
+      name.classList.add("insight-batch-name");
+      task.append(name, element("code", job.id.slice(0, 8)));
+      const worker = element("span", job.worker || "—");
+      if (job.state === "running" && job.phase) {
+        worker.append(element("code", t(phases[job.phase] ?? job.phase)));
+      }
+      const state = badge(job.state);
+      if (job.science) state.title = t("科学检查：{state}", {state: t(scienceText(job.science))});
+      row.append(
+        element("span", keyOf(job) || "—", "batch-step-key"),
+        task, state, worker,
+        element("span", timestamp(job.created)),
+        element("span", ago(job.age))
+      );
+      host.append(row);
+    }
+  }
+  const active = ordered.filter(insightBatchIsActive);
+  const stop = $("#insightBatchStop");
+  stop.hidden = active.length === 0;
+  stop.disabled = Boolean(operation) || active.length === 0;
+  stop.title = t("一键停止这个批次中未完成的步骤");
+}
+
 function insightName(target = insightTarget) {
   if (!target) return "";
   if (target.kind === "job") {
@@ -220,6 +288,7 @@ function renderInsight(reply) {
   if (!window.studioInsightOpen?.()) window.studioOpenInsight?.();
   renderInsightFollowups();
   syncInsightButtons();
+  renderInsightBatchRoster();
   insightDialog.scrollTop = 0;
 }
 
@@ -304,6 +373,15 @@ $("#insightAgain").onclick = () => {
 $("#insightConfig").onclick = () => {
   openLLMDialog(null);
 };
+$("#insightBatchStop").onclick = () => {
+  if (operation || !insightTarget || insightTarget.kind !== "batch") return;
+  const active = jobs.filter(job => job.batch === insightTarget.id && insightBatchIsActive(job));
+  if (!active.length) return;
+  insightBatchNotice = t("正在停止批次…");
+  $("#insightBatchStopHint").textContent = insightBatchNotice;
+  $("#insightBatchStop").disabled = true;
+  send("batchCancel", {id: insightTarget.id});
+};
 
 $("#insightForm").onsubmit = event => {
   event.preventDefault();
@@ -319,6 +397,7 @@ $("#insightInput").onkeydown = event => {
 function beginInsightLive(target) {
   if (typeof target === "string") target = {kind: "batch", id: target};
   if (!target || !target.id) return;
+  insightBatchNotice = "";
   insightTarget = target;
   insightReply = null;
   insightTurns = [];
@@ -345,6 +424,7 @@ function beginInsightLive(target) {
   $("#insightInput").value = "";
   if (!window.studioInsightOpen?.()) window.studioOpenInsight?.();
   syncInsightButtons();
+  renderInsightBatchRoster();
   insightDialog.scrollTop = 0;
 }
 
@@ -368,6 +448,7 @@ window.openResultDiscussionForJob = function (jobId) {
 };
 
 function showNoResult(job) {
+  insightBatchNotice = "";
   insightTarget = job.batch ? {kind: "batch", id: job.batch} : {kind: "job", id: job.id};
   insightReply = null;
   insightStream = null;
@@ -391,6 +472,7 @@ function showNoResult(job) {
   $("#insightInput").value = "";
   if (!window.studioInsightOpen?.()) window.studioOpenInsight?.();
   syncInsightButtons();
+  renderInsightBatchRoster();
 }
 
 function syncInsightButtons() {
@@ -500,6 +582,7 @@ window.insightOperatorResult = function (action, reply) {
     window.insightPending = null;
     insightStream = null;
     restoreInsightState(reply.state);
+    setTimeout(renderInsightBatchRoster, 0);
     return true;
   }
   if (action === "resultOpen" && reply.remote_required) {
@@ -586,6 +669,22 @@ window.insightOperatorResult = function (action, reply) {
     syncInsightButtons();
     return true;
   }
+  if (action === "batchCancel") {
+    if (reply.error) {
+      insightBatchNotice = t("停止批次失败：{error}", {error: translateDiagnostic(reply.error)});
+    } else {
+      const n = Number(reply.cancelled_steps || 0);
+      const clean = !reply.cleanup || reply.cleanup.ok !== false;
+      insightBatchNotice = clean
+        ? t("已停止批次：取消 {n} 个未完成步骤。", {n})
+        : t("已停止批次：取消 {n} 个步骤，但 Windows 清理未确认。", {n});
+      for (const job of jobs) {
+        if (job.batch === insightTarget?.id && insightBatchIsActive(job)) job.state = "cancelled";
+      }
+    }
+    setTimeout(() => { renderInsightBatchRoster(); refresh(); }, 0);
+    return true;
+  }
   if (action === "llmSettings") {
     if (reply.error) {
       $("#llmHint").className = "error";
@@ -623,5 +722,8 @@ window.relocalizeInsight = function () {
   else if (insightTarget) setInsightTitle();
   renderInsightFollowups();
   syncInsightButtons();
+  renderInsightBatchRoster();
   if (llmSettingsReply) $("#llmKeyNote").textContent = llmKeyNote();
 };
+
+window.refreshInsightRoster = renderInsightBatchRoster;

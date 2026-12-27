@@ -597,6 +597,16 @@ const EN = {
   "变体 {n}": "Variant {n}",
   "{n} 个构象": "{n} conformers",
   "本地结果：{path}": "Local result: {path}",
+  "运行台记录": "Run ledger records",
+  "一键停止批次": "Stop whole batch",
+  "一键停止这个批次中未完成的步骤": "Stop every unfinished step in this batch",
+  "含未完成步骤": "includes unfinished steps",
+  "队列里还没有这个批次的步骤。": "No steps for this batch are in the queue yet.",
+  "科学检查：{state}": "Scientific check: {state}",
+  "正在停止批次…": "Stopping the batch…",
+  "停止批次失败：{error}": "Failed to stop batch: {error}",
+  "已停止批次：取消 {n} 个未完成步骤。": "Batch stopped: cancelled {n} unfinished steps.",
+  "已停止批次：取消 {n} 个步骤，但 Windows 清理未确认。": "Batch stopped: cancelled {n} steps, but Windows cleanup is unconfirmed.",
 };
 
 let panelLanguage = (() => {

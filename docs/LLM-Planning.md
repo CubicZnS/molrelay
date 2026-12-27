@@ -4,7 +4,7 @@
 确认后走现有的 `batch-v1` 提交。没有新增 controller/worker 路由，没有新增网络端点，
 也没有把模型放进 Operator / Worker 权限链。
 
-> 状态：本地 operator + 面板已实现，192 项单测通过；真实 deepseek-flash 调用得到过
+> 状态：本地 operator + 面板已实现，193 项单测通过；真实 deepseek-flash 调用得到过
 > plan-v1（8 步乙醇）与 plan-v2（两种溶剂/基组的独立 variants），并做过真实结果追问。
 > build 45 起，下载后的结果可无口令从本地读取，讨论记录会保存并在下次打开时恢复。
 > 没有因此提交新的 Windows 作业；§9 的 Windows 端到端验收仍未完成。
@@ -65,6 +65,21 @@
 - 本地 digest 的 step 状态、coverage 来自下载当时保存的 view 快照；没有下载的步骤没有
   summary，不会凭空补数。单任务的 digest 仍标 `target={kind:job,id}`，批次标
   `target={kind:batch,id}`。
+
+## 运行台记录与一键停止批次（build 46）
+
+- 结果讨论右侧新增「运行台记录」折叠块（`#insightBatchBox` / `#insightBatchDetails`），
+  沿用运行台的任务列：步骤、任务 / ID、状态、节点、提交、更新。数据取当前 snapshot 的
+  `jobs`（所以排队、运行中、待领取等所有未完成步骤也在里面），digest 的 job_id→step key
+  用来补步骤名。summary 显示 48 步的实时状态计数；每次 snapshot 的 studioSync 都会刷新。
+- 有待停止步骤时显示「一键停止批次」按钮。它走需 Operator 口令的 `batchCancel` action
+  （Swift 弹口令窗口）→ `operator_ui.cancel_batch`：先读 `/batches/{id}`，记下
+  waiting/queued/running 的 steps，再调 `/batches/{id}/cancel`（controller 把全批活动
+  步骤置 cancelled），删除这些 job 的 preview 回执，并只对活动且 worker=win01 的 step
+  调 `_windows_cleanup` 杀进程/清未完成 attempt。返回 cancelled_steps 和 cleanup；失败/
+  无活动步骤返回 error。UI 显示「已停止批次：取消 N 个未完成步骤」，并刷新队列。
+- 「暂无可讨论的结果」也复用同一批次的 roster，因此没有成功结果的未完成批次也能看到全部
+  步骤并一键停止。
 
 ## 规划流程
 
@@ -177,8 +192,8 @@ follow_basis；plan-v2 顶层只可有 version/label/summary/checks/variants/par
 
 ## 本地验证（2026-12-26）
 
-- `python -m unittest discover -s tests`：192 tests OK（12 个 plan-v1/v2 合约测试、
-  8 个结果讨论/digest/本地持久化测试、1 个面板双栏静态测试）；`ruff check .`、
+- `python -m unittest discover -s tests`：193 tests OK（12 个 plan-v1/v2 合约测试、
+  8 个结果讨论/digest/本地持久化测试、1 个批量取消测试、1 个面板双栏静态测试）；`ruff check .`、
   `ruff format --check .`、`mypy molrelay`、`compileall`、Swift `-typecheck` 通过。
 - 合成 UI（无头 Chrome，stubbed WK bridge）：`AI 研究规划` 进入双栏；从主账本点击任务
   不弹 dialog；选择结构 → 确认 → 发送 → reasoning/text 流式显示 → plan 预览 8 步 →
@@ -198,6 +213,13 @@ follow_basis；plan-v2 顶层只可有 version/label/summary/checks/variants/par
   summary 生成 digest 后，第二次 resultOpen 不调用模型而返回 saved state；followup 后
   turns/history 重载成功；无本地内容时返回 remote_required。无头 Chrome 确认恢复 state 时
   追问输入可用、显示本地结果路径，且可继续追问发送 resultFollowup。
+- build46 无头 Chrome（真实 48 步快照与已存 state，stub 回复）：右栏显示「运行台记录」
+  （表头+48 行，含计算中 1/待领取 37/已回传 10），summary 写明「含未完成步骤」；点击
+  「一键停止批次」发出 `batchCancel{id}`；模拟成功回执后 38 个活动步骤就地变为已取消，
+  stop 隐藏，提示「已停止批次：取消 38 个未完成步骤。」无异常。
+- 单测：local_queue 两步骤批次已 claim 一步 → `batchCancel` 把 running+queued 两步都置
+  cancelled、返 cancelled_steps=2 并只对 claimed 的 win01 step 调 `_windows_cleanup`；
+  再调一次 raise PlanError。
 
 ## 范围与未完成
 

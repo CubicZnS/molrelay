@@ -137,6 +137,7 @@ function studioRenderList() {
 window.studioSync = function () {
   studioRenderList();
   refreshStudioInsightButton();
+  if (studioView === "insight") window.refreshInsightRoster?.();
 };
 
 function studioShow(view) {

@@ -168,6 +168,25 @@ button.primary:disabled { opacity: .5; cursor: wait; transform: none; box-shadow
 .insight-body { padding-top: 4px; }
 .insight-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin: 0 0 12px; font-size: .76rem; color: var(--ink-soft); }
 .insight-meta code { font: .68rem/1.4 var(--mono); color: var(--muted); }
+.insight-batch-box { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); background: var(--paper-high); }
+.insight-batch-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.insight-batch-head h3 { margin: 0; font: 600 .72rem/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+#insightBatchStop { border-color: var(--line); color: var(--rust); font-size: .7rem; }
+#insightBatchStop:hover:not(:disabled) { border-color: var(--rust); background: var(--rust-soft); }
+.insight-batch-hint { margin: 4px 0 0; font-size: .68rem; line-height: 1.5; color: var(--ink-soft); }
+.insight-batch-details { margin-top: 8px; }
+.insight-batch-details > summary { cursor: pointer; font: .68rem/1.5 var(--mono); color: var(--muted); }
+.insight-batch-rows { margin-top: 8px; border: 1px solid var(--line); background: var(--paper); }
+.insight-batch-row { display: grid; grid-template-columns: 64px minmax(0, 1.8fr) 76px minmax(52px, .45fr) 90px 66px; gap: 8px; align-items: center; padding: 6px 8px; border-top: 1px solid var(--line-soft); }
+.insight-batch-row:first-child { border-top: 0; }
+.insight-batch-columns { background: var(--paper-high); color: var(--muted); font: .56rem/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.insight-batch-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .68rem; color: var(--ink-soft); }
+.insight-batch-task { display: flex; flex-direction: column; gap: 1px; white-space: normal !important; }
+.insight-batch-name { font: 600 .77rem/1.2 var(--sans); color: var(--ink); }
+.insight-batch-task code { font: .6rem/1.2 var(--mono); color: var(--muted); }
+.insight-batch-row .badge { justify-self: start; }
+.insight-batch-row > span:nth-child(4) code { display: block; font-size: .58rem; color: var(--muted); }
+.insight-batch-empty { margin: 0; padding: 8px; font-size: .68rem; color: var(--muted); }
 .insight-table-wrap { max-height: 260px; overflow: auto; border: 1px solid var(--line); }
 .insight-table { width: 100%; border-collapse: collapse; font: .69rem/1.45 var(--mono); }
 .insight-table th { position: sticky; top: 0; z-index: 1; padding: 6px 8px; background: var(--paper-high); border-bottom: 1px solid var(--line); text-align: left; font-weight: 600; color: var(--muted); white-space: nowrap; }

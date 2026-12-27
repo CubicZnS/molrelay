@@ -344,6 +344,49 @@ class OperatorTest(unittest.TestCase):
         self.assertEqual(reply["cleanup"], cleanup)
         self.assertEqual(op.request("/jobs/" + body.id)["state"], "cancelled")
 
+    def test_batch_cancel_action_cancels_all_unfinished_steps_and_cleans_win01(self):
+        (self.root / "controller.txt").write_text("https://mini.placeholder.ts.net:8443")
+        op, node = self.enterContext(local_queue(self.root / "batch-cancel.sqlite"))
+        from molrelay.batches import BatchStep, Budget
+        from molrelay.contracts import Claim, uid
+        from molrelay.deck import Quantum
+
+        q = Quantum.model_validate_json(Path("examples/quantum/water.json").read_bytes())
+        batch = Batch(
+            label="stop this batch",
+            budget=Budget(max_jobs=2, max_parallel=1),
+            steps=[BatchStep(key="a", job=q), BatchStep(key="b", job=q)],
+        )
+        op.request("/batches", batch)
+        claim = Claim(worker="win01", engine="gaussian-v1", attempt=uid())
+        ticket = node.request("/claim", claim)
+        self.assertIsNotNone(ticket)
+        cleanup = {
+            "ok": True,
+            "attempts": 1,
+            "removed": 1,
+            "killed": 0,
+            "pending": 0,
+            "errors": [],
+        }
+        with (
+            patch("molrelay.operator_ui.Client", return_value=op),
+            patch("molrelay.operator_ui._windows_cleanup", return_value=cleanup) as helper,
+        ):
+            reply = handle(
+                {"action": "batchCancel", "id": batch.id, "passphrase": "x" * 24},
+                self.root,
+            )
+        helper.assert_called_once_with(ticket["id"])
+        self.assertEqual(reply["state"], "cancelled")
+        self.assertEqual(reply["cancelled_steps"], 2)
+        self.assertEqual(reply["cleanup"], cleanup)
+        view = op.request(f"/batches/{batch.id}")
+        self.assertEqual(view["state"], "cancelled")
+        self.assertEqual([step["state"] for step in view["steps"]], ["cancelled", "cancelled"])
+        with self.assertRaises(PlanError):
+            operator_ui.cancel_batch(op, batch.id)
+
     def test_batch_explain_action_and_llm_settings(self):
         import os
 

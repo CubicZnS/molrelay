@@ -385,6 +385,17 @@
   </header>
   <div class="detail-body insight-body">
     <div id="insightMeta" class="insight-meta"></div>
+    <section id="insightBatchBox" class="insight-batch-box" hidden aria-labelledby="insightBatchTitle">
+      <div class="insight-batch-head">
+        <h3 id="insightBatchTitle" data-i18n="运行台记录">运行台记录</h3>
+        <button id="insightBatchStop" type="button" class="quiet" hidden data-i18n="一键停止批次">一键停止批次</button>
+      </div>
+      <p id="insightBatchStopHint" class="insight-batch-hint" role="status"></p>
+      <details id="insightBatchDetails" class="insight-batch-details" open>
+        <summary id="insightBatchSummary"></summary>
+        <div id="insightBatchRows" class="insight-batch-rows"></div>
+      </details>
+    </section>
     <p id="insightLive" class="insight-saved" role="status"></p>
     <div class="insight-table-wrap">
       <table id="insightTable" class="insight-table">
