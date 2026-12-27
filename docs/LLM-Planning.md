@@ -81,6 +81,14 @@
 - 「暂无可讨论的结果」也复用同一批次的 roster，因此没有成功结果的未完成批次也能看到全部
   步骤并一键停止。
 
+## 工作台侧栏收拢（build 47）
+
+- 工作台左侧把所有不带 `batch` 的单任务也合并成一个可折叠的「单批次任务」组（使用
+  `otherGroup` / `groupName`，与运行台同名，复用了 studio-batch-head 的箭头、计数样式）。
+  默认仍是折叠；点组头展开 / 收起，搜索时自动展开，选中组内任务时也会展开。
+- 去掉 `.studio-side` 顶部由 `linear-gradient(180deg, rgba(31,69,201,.07), transparent 34%)`
+  产生的灰黑渐变，侧栏现在只是 `var(--paper-2)` 平色。
+
 ## 规划流程
 
 1. 在规划区域的「确认结构」中选择 ChemDraw MOL/CDXML（原生文件选择）、粘贴结构（MOL/
@@ -220,6 +228,9 @@ follow_basis；plan-v2 顶层只可有 version/label/summary/checks/variants/par
 - 单测：local_queue 两步骤批次已 claim 一步 → `batchCancel` 把 running+queued 两步都置
   cancelled、返 cancelled_steps=2 并只对 claimed 的 win01 step 调 `_windows_cleanup`；
   再调一次 raise PlanError。
+
+- build47 无头 Chrome：初始列表里所有无批次单任务收为「单批次任务 · 16 步」折叠组（.studio-task DOM 0 个，点组头后出现 16 个）；
+  .studio-side 的 background-image 测为 none，无异常。
 
 ## 范围与未完成
 

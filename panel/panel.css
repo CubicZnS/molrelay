@@ -386,7 +386,7 @@ body.studio-open .device p:last-child { font-size: .67rem; }
 body.studio-open .device small { padding-top: 0; font-size: .57rem; }
 body.studio-open .studio { flex: 1 1 0; min-height: 0; width: min(1480px, calc(100% - clamp(28px, 5vw, 84px))); margin: 0 auto; display: grid; grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr); background: var(--paper); }
 .studio[hidden] { display: none !important; }
-.studio-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 16px 14px 10px; border-right: 1px solid var(--ink); background: linear-gradient(180deg, rgba(31,69,201,.07), transparent 34%), var(--paper-2); }
+.studio-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 16px 14px 10px; border-right: 1px solid var(--ink); background: var(--paper-2); }
 .studio-side-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .studio-side-top .quiet { padding: 5px 9px; font-size: .7rem; }
 .studio-side > .eyebrow { margin-top: 3px; }

@@ -92,9 +92,9 @@ function studioRenderList() {
   } else if (!visible.length) {
     host.append(element("div", jobs.length ? t("没有匹配的任务") : t("队列中还没有任务"), "studio-empty-line"));
   } else {
-    const singles = visible.filter(job => !job.batch);
-    for (const job of singles) host.append(studioTaskButton(job));
     const groups = new Map();
+    const singles = visible.filter(job => !job.batch);
+    if (singles.length) groups.set(otherGroup, singles);
     for (const job of visible) {
       if (!job.batch) continue;
       if (!groups.has(job.batch)) groups.set(job.batch, []);

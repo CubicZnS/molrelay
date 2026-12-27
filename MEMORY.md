@@ -318,3 +318,10 @@ during failures. A language switch must not advance the timestamp.
 - i18n：新增「运行台记录」「一键停止批次」「含未完成步骤」「正在停止批次…」等 10 条英文。CSS：insight-batch-box/grid 行（6 列）等。
 - 验证：193 tests OK（新增 test_operator_ui.test_batch_cancel_action_cancels_all_unfinished_steps_and_cleans_win01：2-step batch claim 一步→batchCancel 后 both cancelled、cancelled_steps=2、cleanup 只 called ticket.id、再次调用 PlanError）；ruff/mypy/format/compileall/swiftc OK。无头 Chrome 用真实 48 步 snapshot + saved state：roster 49 行（含表头）、summary `48步·计算中1·待领取37·已回传10·含未完成步骤`、stop 可点→payload `{action:'batchCancel',id}`、模拟成功回执 cancelled_steps=38 → 38 步变 cancelled、stop hidden、提示正常，无异常。没有点真实批次取消（没有改动队列）。
 - Build 46：build-panel 到 /tmp/MolRelay-build46.app，备份 /tmp/MolRelay-build45-backup-1798335181.app，旧 pid 12327 → 新 pid 13532，Info.plist 46；docs LLM-Planning/Deployment/Tech-Spec/README/PRD 更新。
+
+## 2026-12-27 下午 · 去掉侧栏渐变 + 单批次任务折叠（panel 2.0 build 47）
+
+- 用户反馈（带截图）：「工作台上面的黑色渐变不要；『单批次任务』也做收回」。定位：`.studio-side` 的 `linear-gradient(180deg, rgba(31,69,201,.07), transparent 34%)` 灰黑渐变，以及 `studioRenderList` 直接把无 batch 的单个任务平铺，没有像运行台那样聚合。
+- 修改：`.studio-side` 背景改纯 `var(--paper-2)`；`studioRenderList` 把所有 `!job.batch` 的可见单任务合入 `otherGroup` 的 studio-batch 折叠组（`groups.set(otherGroup, singles)`），沿用 `groupName(otherGroup)="单批次任务"`、chevron 组头和 `{n} 步`。默认折叠；搜索自动展开；选中组内任务自动展开。
+- 验证：无头 Chrome 的真实 snapshot（88 jobs、16 个单任务、4 个批次）：初始组顺序 `单批次任务` 第一，`.studio-task`=0（折叠），点组头后=16；`.studio-side` 的 backgroundImage=none；无异常。tests/test_panel.py 增静态断言 `groups.set(otherGroup, singles)` 与移除 gradient。193 tests OK、ruff、mypy、swiftc。
+- Build 47：/tmp/MolRelay-build47.app；备份 /tmp/MolRelay-build46-backup-1798349575.app；旧 pid 13532 → 新 pid 20565；Info.plist 47；README/PRD/Tech-Spec/Deployment/ChemDraw-Research-Plan/LLM-Planning 更新。
