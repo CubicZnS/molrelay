@@ -53,7 +53,7 @@ class Job(Identity):
 
 class Attempt(Identity):
     state: Literal["running", "returning"]
-    worker: Literal["win01"]
+    worker: Literal["win01", "win02"]
     attempt: str = Field(pattern="^[0-9a-f]{32}$")
 
 
@@ -71,6 +71,7 @@ class Mini(Strict):
     jobs: list[Job] | None = None
     batches: list[BatchSummary] | None = None
     seen: int | None = None
+    workers: dict[Literal["win01", "win02"], int] = Field(default_factory=dict)
     truncated: bool = False
 
 
@@ -87,7 +88,7 @@ def merge(mini: Mini | None, win: Windows | None) -> dict:
             attempt = job.pop("attempt")
             if job["state"] != "running":
                 continue
-            if job["worker"] == "win01":
+            if job["worker"] in ("win01", "win02"):
                 data["busy"] = True
             job["state"] = "stale" if job["age"] > 60 else "claimed"
             for live in attempts:

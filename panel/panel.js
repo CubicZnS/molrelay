@@ -316,7 +316,7 @@ function batchNode(id, members, info = batchSummaries.get(id)) {
   for (const state of stateOrder) {
     if (counts[state]) bits.push(t((badges[state] || [state])[0]) + " " + counts[state]);
   }
-  if (info?.max_parallel) bits.push(t("并行 {n}", {n:info.max_parallel}));
+  if (info?.max_parallel) bits.push(t("并行上限 {n}", {n:info.max_parallel}));
   const rename = element("button",null,"batch-rename");
   rename.type = "button";
   rename.title = t("重命名项目");
@@ -459,11 +459,21 @@ function paintSnapshot(incoming) {
   else if (incoming.mini_seconds >= 10) deviceStatus("#queue",t("网络延迟"),"warn",
     t("已读取队列 · 耗时 {n} 秒",{n:Math.round(incoming.mini_seconds)}));
   else deviceStatus("#queue",t("在线"),"online",t("{n} 个任务待领取", {n:queued}));
-  const fresh = seen != null && seen <= 60;
+  const secondary = shown?.workers?.win02 == null ? null : shown.workers.win02 + lastAge;
+  const fresh = [seen, secondary].some(age => age != null && age <= 60);
   const live = win?.active ?? (cached ? 0 : active);
-  const info = live ? t("{n} 个任务计算中", {n:live}) :
+  let info = live ? t("{n} 个任务计算中", {n:live}) :
     seen == null ? t("暂无节点心跳") : !fresh ? t("节点心跳过期") :
     (shown.busy ? t("已领取") : t("空闲")) + t(" · {when}通信", {when:ago(seen)});
+  if (secondary != null) {
+    const slot = (name, age) => {
+      const task = jobs.find(j => j.worker === name && ["claimed","running","returning","stale"].includes(j.state));
+      const status = task ? badges[task.state][0] :
+        age == null ? "未确认" : age > 60 ? "心跳过期" : "空闲";
+      return name + " " + t(status);
+    };
+    info = [slot("win01",seen), slot("win02",secondary)].join(" · ");
+  }
   deviceStatus("#worker",win ? t("在线") : fresh ? t("近期在线") : t("未确认"),
     win || fresh ? "online" : "warn", info);
   $("#worker").className = live ? "blue" : "";
@@ -473,7 +483,9 @@ function paintSnapshot(incoming) {
   const messages = [];
   if (cached || (slowRefresh && lastMini)) messages.push(t("正在显示缓存队列 · 上次成功读取于{age}", {age:ago(lastAge)}));
   if (!win && !slowRefresh) messages.push(t("Windows 进程不可用，无法确认计算阶段"));
-  if (seen > 60) messages.push(t("win01 上次通信在 {age}，无法仅凭心跳确定进程状态", {age:ago(seen)}));
+  for (const [name, age] of [["win01",seen], ["win02",secondary]]) {
+    if (age > 60) messages.push(t("{name} 上次通信在 {age}，无法仅凭心跳确定进程状态", {name,age:ago(age)}));
+  }
   if (shown && !shown.api && available) messages.push(t("仅显示已保存的队列"));
   if (shown?.truncated) messages.push(t("仅显示最近 50 条已结束任务"));
   $("#note").textContent = messages.join(" · ");

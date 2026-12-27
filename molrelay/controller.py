@@ -17,6 +17,10 @@ from .batches import Batch as BatchSpec
 from .batches import BatchStep, Budget, geometry_atoms, step_id, topological
 from .contracts import (
     ARTIFACTS,
+    BALANCED_CLAIM_PATH,
+    WINDOWS_CLAIM_PATH,
+    WINDOWS_SLOTS,
+    BalancedClaim,
     Claim,
     Delivery,
     Id,
@@ -25,10 +29,49 @@ from .contracts import (
     Result,
     Submission,
     Ticket,
+    WindowsClaim,
     digest,
     task_model,
 )
 from .deck import Quantum
+
+
+def windows_capacity(
+    db: sqlite3.Connection, worker: str, host: WindowsClaim | None
+) -> tuple[int, int]:
+    """Reserve declared resources atomically, even across independent batches."""
+    cores, memory = 16, 24
+    gib = 1024**3
+    # Reserve helper overhead for each slot, plus some system headroom.
+    overhead = 2 * gib
+    commit = None
+    if isinstance(host, BalancedClaim):
+        commit = host.commit_free_bytes - overhead - 512 * 1024**2
+    if host is not None:
+        if host.free_disk_bytes < 4 * gib:
+            return 0, 0
+        cores = min(cores, host.logical_cpu)
+        memory = min(memory, host.total_memory_bytes // gib - 6)
+    for name, payload, attempt in db.execute(
+        "SELECT worker,job,attempt FROM jobs WHERE state='running' AND worker IN (?,?) "
+        "AND json_extract(job,'$.version')='gaussian-v1'",
+        WINDOWS_SLOTS,
+    ):
+        if name == worker:
+            return 0, 0
+        job = Quantum.model_validate_json(payload)
+        cores -= job.cores
+        memory -= job.memory_gb
+        if commit is not None and isinstance(host, BalancedClaim):
+            # A simultaneous claim may predate the peer's first allocation.
+            used = host.peer_private_bytes if attempt and attempt == host.peer_attempt else 0
+            commit -= max(0, job.memory_gb * gib + overhead - used)
+    if commit is not None:
+        memory = min(memory, commit // gib)
+    if host is not None:
+        # Available memory already reflects the peer's actual use.
+        memory = min(memory, host.available_bytes // gib - 4)
+    return cores, memory
 
 
 def create_app(database: Path, operator: str, worker: str) -> FastAPI:
@@ -517,8 +560,19 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                 for row in db.execute("SELECT * FROM nodes ORDER BY last_seen DESC LIMIT 50")
             ]
 
+    @app.post(BALANCED_CLAIM_PATH, dependencies=node)
+    def claim_balanced(body: BalancedClaim) -> Ticket | None:
+        return assign(body.claim, body)
+
+    @app.post(WINDOWS_CLAIM_PATH, dependencies=node)
+    def claim_windows(body: WindowsClaim) -> Ticket | None:
+        return assign(body.claim, body)
+
     @app.post("/claim", dependencies=node)
     def claim(body: Claim) -> Ticket | None:
+        return assign(body, None)
+
+    def assign(body: Claim, host: WindowsClaim | None) -> Ticket | None:
         with transaction() as db:
             touch(db, body.worker, body.engine)
             row = db.execute("SELECT * FROM jobs WHERE attempt=?", (body.attempt,)).fetchone()
@@ -526,6 +580,16 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                 if row["worker"] != body.worker or row["state"] != "running":
                     raise HTTPException(409, "Attempt closed")
             else:
+                capacity = None
+                if body.engine == "gaussian-v1" and body.worker in WINDOWS_SLOTS:
+                    if (
+                        not isinstance(host, BalancedClaim)
+                        and database.with_name("windows-v2.required").exists()
+                    ):
+                        raise HTTPException(426, "Windows worker upgrade required")
+                    if body.worker == "win02" and host is None:
+                        raise HTTPException(422, "Guarded Windows claim required")
+                    capacity = windows_capacity(db, body.worker, host)
                 candidates = db.execute(
                     "SELECT * FROM jobs WHERE state='queued' "
                     "AND json_extract(job,'$.version')=? ORDER BY rowid",
@@ -538,6 +602,12 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                         isinstance(job_data, Quantum)
                         and job_data.cubes != "none"
                         and "electronic-v1" not in body.capabilities
+                    ):
+                        continue
+                    if (
+                        capacity is not None
+                        and isinstance(job_data, Quantum)
+                        and (job_data.cores > capacity[0] or job_data.memory_gb > capacity[1])
                     ):
                         continue
                     if candidate["batch"] is not None:

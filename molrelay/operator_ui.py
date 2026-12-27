@@ -19,7 +19,7 @@ from pydantic import Field, TypeAdapter, ValidationError
 
 from . import explain, local_results
 from .client import Client, Rejected, download_result
-from .contracts import Id, Recovery, RecoveryAll, Strict, Submission, digest
+from .contracts import WINDOWS_SLOTS, Id, Recovery, RecoveryAll, Strict, Submission, digest
 from .deck import Quantum, deck
 from .planner import PlanError, interpret, lookup
 from .structure import from_xyz_text
@@ -399,7 +399,7 @@ except Exception as exc:
 
 
 def _windows_cleanup(job_id: str) -> dict:
-    """Remove matching win01 attempts/processes after controller cancellation."""
+    """Remove matching Windows attempts/processes after controller cancellation."""
     source = _CLEAN_WINDOWS_ATTEMPT.replace("JOB = None", "JOB = " + json.dumps(job_id))
     program = r"D:\MolRelay\.venv\Scripts\python.exe -IB -"
     try:
@@ -451,7 +451,7 @@ def _windows_cleanup(job_id: str) -> dict:
 
 
 def cancel_job(api: Client, job_id: str) -> dict:
-    """Cancel an unfinished job and remove its win01 attempt files/processes."""
+    """Cancel an unfinished job and remove its Windows attempt files/processes."""
     job_id = TypeAdapter(Id).validate_python(job_id)
     info = api.request(f"/jobs/{job_id}")
     state = info.get("state") if isinstance(info, dict) else None
@@ -461,7 +461,7 @@ def cancel_job(api: Client, job_id: str) -> dict:
         raise PlanError("失败的任务不能取消。")
     reply = api.request(f"/jobs/{job_id}/cancel", Strict())
     cleanup = {"ok": True, "attempts": 0, "removed": 0, "killed": 0, "pending": 0, "errors": []}
-    if isinstance(info, dict) and info.get("worker") == _WIN01:
+    if reply.get("worker") in WINDOWS_SLOTS:
         cleanup = _windows_cleanup(job_id)
     receipt = Path.home() / "Library/Application Support/MolRelay/previews" / (job_id + ".json")
     try:
@@ -472,7 +472,7 @@ def cancel_job(api: Client, job_id: str) -> dict:
 
 
 def cancel_batch(api: Client, batch_id: str) -> dict:
-    """Cancel every unfinished step of one batch, then clean its win01 attempt."""
+    """Cancel every unfinished step of one batch, then clean the cancelled Windows attempts."""
     batch_id = TypeAdapter(Id).validate_python(batch_id)
     view = api.request(f"/batches/{batch_id}")
     if not isinstance(view, dict) or not isinstance(view.get("steps"), list):
@@ -493,16 +493,26 @@ def cancel_batch(api: Client, batch_id: str) -> dict:
         "pending": 0,
         "errors": [],
     }
+    # Use the cancellation transaction's owners. A slot can claim or finish
+    # between the initial preview and cancellation.
+    cancelled = {
+        step["job_id"]: step.get("worker")
+        for step in reply["steps"]
+        if step["state"] == "cancelled"
+    }
     previews = Path.home() / "Library/Application Support/MolRelay/previews"
+    count = 0
     for step in active:
         job_id = step.get("job_id")
-        if not isinstance(job_id, str):
+        if not isinstance(job_id, str) or job_id not in cancelled:
             continue
+        TypeAdapter(Id).validate_python(job_id)
+        count += 1
         try:
             (previews / (job_id + ".json")).unlink()
         except OSError:
             pass
-        if step.get("worker") == _WIN01:
+        if cancelled[job_id] in WINDOWS_SLOTS:
             row = _windows_cleanup(job_id)
             for key in ("attempts", "removed", "killed", "pending"):
                 cleanup[key] += int(row.get(key, 0))
@@ -511,7 +521,7 @@ def cancel_batch(api: Client, batch_id: str) -> dict:
     return {
         "id": batch_id,
         "state": "cancelled",
-        "cancelled_steps": len(active),
+        "cancelled_steps": count,
         "counts": reply.get("counts") if isinstance(reply, dict) else None,
         "cleanup": cleanup,
     }

@@ -1,5 +1,32 @@
 # MolRelay
 
+## Windows dual Worker support (opt-in)
+
+Panel build 59 distinguishes the batch parallel limit from the two Windows
+slots. The panel observes attempts and heartbeats separately. Starting the
+panel, refreshing it or recovering jobs never launches win02. Recovery can
+still start the existing win01 logon task.
+
+The controller must support [guarded Windows claims](Tech-Spec.md#opt-in-windows-pair)
+before a dual-mode trial. The Gaussian CLI and Windows login launcher accept
+`--dual` for **one** explicitly named slot per process. Use distinct names
+`win01` and `win02` on the same workstation. The secondary requires the flag.
+The deployed controller requires `--dual` on both slots. Use the
+[balanced claim protocol](Tech-Spec.md#balanced-windows-claims) to check both
+available RAM and Windows commit headroom. Matching hybrid cores are split
+between slots without separating SMT siblings. Jobs that exceed a partition's
+width retain the OS mask. Do not replace the deployed tasks with the legacy
+single-worker installer.
+On the deployed workstation, the separate `MolRelay Gaussian Worker win02`
+task starts at the same user's interactive Windows logon as win01. Both tasks
+ignore duplicate starts. A reboot requires a user sign-in before either runs.
+
+A batch must allow at least two independent steps. Two requests for 8 threads
+and 12 GB each can fit if the live checks pass. Two 16 GB requests cannot
+overlap within the 24 GiB budget, even when the batch limit is four. Existing
+requests are never resized. An isolated Windows water pair was verified on 2026-12-27. Full-load
+throughput and long-running recovery still require measurement. See [validation](docs/Windows-Test-Report.md#dual-worker-local-validation).
+
 ## MacBook 运行面板
 
 Open `~/Applications/MolRelay.app` (panel 2.0) to monitor the existing three-host setup,

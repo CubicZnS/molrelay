@@ -15,7 +15,7 @@ Credential helper commands (run from the repository root):
   .venv\Scripts\pythonw.exe scripts\windows-worker-login.py run URL --name win01
 
 With pythonw.exe (no console), stdout/stderr are redirected to
-%LOCALAPPDATA%\MolRelay\win01-login.log.
+%LOCALAPPDATA%\MolRelay\<slot>-login.log.
 """
 
 from __future__ import annotations
@@ -158,22 +158,31 @@ def _stdin_passphrase() -> str:
         raise SystemExit(f"Invalid Worker passphrase on stdin: {exc}") from exc
 
 
-def _log_stream():
+def _log_stream(name: str):
     """pythonw.exe has no std streams; write to the login log instead."""
     if sys.stdout is not None and sys.stderr is not None:
         return
     base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "MolRelay"
     base.mkdir(parents=True, exist_ok=True)
-    stream = (base / "win01-login.log").open("a", encoding="utf-8", buffering=1)
+    slot = "win02" if name == "win02" else "win01"
+    stream = (base / f"{slot}-login.log").open("a", encoding="utf-8", buffering=1)
     if sys.stdout is None:
         sys.stdout = stream
     if sys.stderr is None:
         sys.stderr = stream
 
 
-def run(url: str, name: str, target: str, once: bool = False, data: Path | None = None) -> None:
+def run(
+    url: str,
+    name: str,
+    target: str,
+    once: bool = False,
+    data: Path | None = None,
+    *,
+    dual: bool = False,
+) -> None:
     """Read the stored passphrase and start the gaussian-v1 pull worker."""
-    _log_stream()
+    _log_stream(name)
     root = Path(__file__).resolve().parent.parent
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
@@ -192,7 +201,7 @@ def run(url: str, name: str, target: str, once: bool = False, data: Path | None 
         raise SystemExit("Gaussian 16W not found; check D:/G16W/g16.exe")
     api = Client(url, secret)
     base = data if data is not None else local_store()
-    work(api, base / "worker", name, exe, mode="files", timeout=604800, once=once)
+    work(api, base / "worker", name, exe, mode="files", timeout=604800, once=once, dual=dual)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -211,6 +220,7 @@ def main(argv: list[str] | None = None) -> int:
     run_parser.add_argument("--name", default=DEFAULT_NAME)
     run_parser.add_argument("--target", default=DEFAULT_TARGET)
     run_parser.add_argument("--once", action="store_true")
+    run_parser.add_argument("--dual", action="store_true", help="Guard this slot only")
     run_parser.add_argument(
         "--data", type=Path, help="local store directory (worker/ is appended)"
     )
@@ -228,7 +238,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "delete":
         print("deleted" if delete_credential(args.target) else "already absent")
         return 0
-    run(args.url, args.name, args.target, args.once, args.data)
+    if args.name == "win02" and not args.dual:
+        run_parser.error("win02 requires --dual")
+    if args.dual and args.name not in ("win01", "win02"):
+        run_parser.error("--dual requires win01 or win02")
+    run(args.url, args.name, args.target, args.once, args.data, dual=args.dual)
     return 0
 
 

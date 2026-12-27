@@ -80,6 +80,41 @@ class GaussianWorkerTest(unittest.TestCase):
             cycle(self.node, self.worker_root, "win", self.exe, runner=self.fake_runner)
         )
 
+    def test_dual_synthetic_runs_overlap_and_deliver_separately(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        jobs = {self.submit(), self.submit()}
+        gate = Barrier(2)
+        info = {
+            "logical_cpu": 16,
+            "total_memory_bytes": 32 * 1024**3,
+            "available_bytes": 24 * 1024**3,
+            "free_disk_bytes": 40 * 1024**3,
+        }
+
+        def synthetic(run, exe, mode, timeout, heartbeat):
+            gate.wait(timeout=5)
+            self.assertTrue(heartbeat())
+            return self.fake_runner(run, exe, mode, timeout, heartbeat)
+
+        def simulate(name):
+            root = self.worker_root / name
+            state = cycle(self.node, root, name, self.exe, runner=synthetic, dual=True)
+            self.assertEqual(state, "succeeded")
+            self.assertFalse((root / "pending.json").exists())
+            ticket = json.loads(next(root.glob("*/ticket.json")).read_bytes())
+            self.assertEqual(ticket["worker"], name)
+            self.assertEqual(self.op.request("/jobs/" + ticket["id"])["worker"], name)
+            return ticket["id"]
+
+        with (
+            patch("molrelay.gworker.resources", return_value=info),
+            patch("molrelay.gworker.commit_snapshot", return_value=(48 * 1024**3, None, 0)),
+            ThreadPoolExecutor(2) as pool,
+        ):
+            self.assertEqual(set(pool.map(simulate, ("win01", "win02"))), jobs)
+
     def test_restart_never_relaunches(self):
         job_id = self.submit()
 

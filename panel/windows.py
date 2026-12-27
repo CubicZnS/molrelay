@@ -1,4 +1,4 @@
-"""Observe the deployed win01 worker without opening logs or changing attempts."""
+"""Observe Windows Gaussian slots without opening logs or changing attempts."""
 
 import json
 import os
@@ -33,7 +33,7 @@ def observe(pending: Path) -> dict | None:
     claim = json.loads(pending.read_bytes())
     attempt = claim["attempt"]
     if (
-        claim["worker"] != "win01"
+        claim["worker"] not in ("win01", "win02")
         or claim["engine"] != "gaussian-v1"
         or not re.fullmatch("[a-f0-9]{32}", attempt)
     ):

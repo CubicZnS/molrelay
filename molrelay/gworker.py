@@ -7,14 +7,26 @@ import sqlite3
 import sys
 import time
 from collections.abc import Callable
-from contextlib import closing
+from contextlib import closing, nullcontext
 from pathlib import Path
 from typing import Literal
 
 from .client import Client, Rejected
-from .contracts import Claim, Delivery, Result, Ticket, digest, uid
+from .contracts import (
+    BALANCED_CLAIM_PATH,
+    WINDOWS_SLOTS,
+    BalancedClaim,
+    Claim,
+    Delivery,
+    Result,
+    Ticket,
+    digest,
+    uid,
+)
 from .deck import Quantum
 from .quantum import deliver, prepare, run_local
+from .winenv import resources
+from .winpair import commit_snapshot, slot_affinity
 from .worker import save
 
 Runner = Callable[[Path, Path, str, int, Callable[[], bool] | None], str]
@@ -57,6 +69,8 @@ def cycle(
     mode: str = "files",
     timeout: int = 604800,
     runner: Runner = run_local,
+    *,
+    dual: bool = False,
 ) -> str | None:
     """Claim and execute at most one gaussian-v1 job.
 
@@ -64,6 +78,10 @@ def cycle(
     started never launches it again: it either delivers completed files or reports
     interrupted. An outbox entry is retried before any new claim.
     """
+    if worker == "win02" and not dual:
+        raise ValueError("win02 requires explicit dual mode")
+    if dual and worker not in WINDOWS_SLOTS:
+        raise ValueError("Dual mode requires win01 or win02")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     pending = root / "pending.json"
     if not pending.exists():
@@ -79,6 +97,8 @@ def cycle(
             ),
         )
     claim = Claim.model_validate_json(pending.read_bytes())
+    if claim.worker != worker or claim.engine != "gaussian-v1":
+        raise ValueError("Pending claim belongs to a different worker")
     if "electronic-v1" not in claim.capabilities:
         claim = claim.model_copy(update={"capabilities": ["electronic-v1"]})
         save(pending, claim)
@@ -90,7 +110,22 @@ def cycle(
 
     if fresh:
         try:
-            response = api.request("/claim", claim)
+            if dual:
+                capacity = resources(root)
+                free, peer, used = commit_snapshot(root, worker)
+                request = BalancedClaim(
+                    commit_free_bytes=free,
+                    peer_attempt=peer,
+                    peer_private_bytes=used,
+                    claim=claim,
+                    logical_cpu=capacity["logical_cpu"],
+                    total_memory_bytes=capacity["total_memory_bytes"],
+                    available_bytes=capacity["available_bytes"],
+                    free_disk_bytes=capacity["free_disk_bytes"],
+                )
+                response = api.request(BALANCED_CLAIM_PATH, request)
+            else:
+                response = api.request("/claim", claim)
         except Rejected as exc:
             if exc.status != 409:
                 raise
@@ -146,7 +181,15 @@ def cycle(
             raise
 
     try:
-        runner(run, exe, mode, timeout, heartbeat)
+        if not isinstance(ticket.job, Quantum):
+            raise TypeError("Expected Gaussian ticket")
+        placement = (
+            slot_affinity(worker, ticket.job.cores)
+            if dual and runner is run_local
+            else nullcontext()
+        )
+        with placement:
+            runner(run, exe, mode, timeout, heartbeat)
     except RuntimeError as exc:
         process = str(exc)
         if process == "cancelled":
@@ -177,6 +220,8 @@ def work(
     mode: str = "files",
     timeout: int = 604800,
     once: bool = False,
+    *,
+    dual: bool = False,
 ) -> None:
     Claim(engine="gaussian-v1", worker=worker, attempt=uid())
     identity = f"{api.host}:{api.port}:{worker}:gaussian-v1"
@@ -191,7 +236,7 @@ def work(
         delay = 2
         while True:
             try:
-                state = cycle(api, root, worker, exe, mode, timeout)
+                state = cycle(api, root, worker, exe, mode, timeout, dual=dual)
                 if state:
                     print(f"Attempt: {state}", file=sys.stderr, flush=True)
                 if once:

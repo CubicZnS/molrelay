@@ -74,7 +74,13 @@ def queue(path: Path) -> dict:
         db.row_factory = sqlite3.Row
         db.execute("BEGIN")
         now = time.time()
-        node = db.execute("SELECT last_seen FROM nodes WHERE name='win01'").fetchone()
+        workers = {
+            name: max(0, int(now - seen))
+            for name, seen in db.execute(
+                "SELECT name,last_seen FROM nodes WHERE name IN ('win01','win02') "
+                "AND engine='gaussian-v1'"
+            )
+        }
         jobs = [
             summarize(row, now)
             for row in db.execute(
@@ -124,7 +130,8 @@ def queue(path: Path) -> dict:
         return {
             "jobs": jobs,
             "batches": batches,
-            "seen": max(0, int(now - node[0])) if node else None,
+            "seen": workers.get("win01"),
+            "workers": workers,
             "truncated": closed.fetchone() is not None,
         }
 

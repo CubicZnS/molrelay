@@ -98,6 +98,37 @@ class Claim(Strict):
         return data
 
 
+WINDOWS_SLOTS = ("win01", "win02")
+WINDOWS_CLAIM_PATH = "/claim/windows-v1"
+BALANCED_CLAIM_PATH = "/claim/windows-v2"
+
+
+class WindowsClaim(Strict):
+    """Live capacity is transient. Keep it out of durable claims and tickets."""
+
+    claim: Claim
+    logical_cpu: int = Field(ge=1)
+    total_memory_bytes: int = Field(ge=0)
+    available_bytes: int = Field(ge=0)
+    free_disk_bytes: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_host(self):
+        if self.claim.worker not in WINDOWS_SLOTS or self.claim.engine != "gaussian-v1":
+            raise ValueError("Expected a Windows Gaussian slot")
+        if self.available_bytes > self.total_memory_bytes:
+            raise ValueError("Invalid available memory")
+        return self
+
+
+class BalancedClaim(WindowsClaim):
+    """Current commit headroom plus the resident peer's known reservation."""
+
+    commit_free_bytes: int = Field(ge=0)
+    peer_attempt: Id | None = None
+    peer_private_bytes: int = Field(default=0, ge=0)
+
+
 class Ticket(Claim):
     id: Id
     job: Task

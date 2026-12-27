@@ -449,8 +449,8 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
             body["id"] = id
             guard let secret = authorize(L("一键停止批次", "Stop whole batch"),
-                id: id + "\n" + L("将取消此批次所有等待、排队和运行中的步骤，并终止 win01 的进程、删除未完成尝试的文件。已回传的结果保留；不可恢复。",
-                                "This cancels every waiting, queued and running step in this batch, stops the win01 process and deletes unfinished attempts. Returned results are kept; this cannot be undone.")) else {
+                id: id + "\n" + L("将取消此批次所有等待、排队和运行中的步骤，并终止相关 Windows 计算进程、删除未完成尝试的文件。已回传的结果保留；不可恢复。",
+                                "This cancels every waiting, queued and running step in this batch, stops the associated Windows calculations and deletes unfinished attempts. Returned results are kept; this cannot be undone.")) else {
                 return finish(cancel)
             }
             guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),

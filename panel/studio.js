@@ -574,7 +574,7 @@ function agentPlanCard(message, index) {
     const summary = preview.summary || {};
     area.append(element("h4", t("批次预览 · 尚未入队")));
     const line = [
-      t("{n} 步", {n: summary.steps}), t("并行 {n}", {n: summary.budget?.max_parallel ?? "—"}),
+      t("{n} 步", {n: summary.steps}), t("并行上限 {n}", {n: summary.budget?.max_parallel ?? "—"}),
       t("依赖 {n}", {n: summary.dependencies ?? 0}), preview.id
     ].join(" · ");
     area.append(element("p", line));

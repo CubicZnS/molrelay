@@ -8,7 +8,7 @@ import sys
 import time
 from collections.abc import Callable
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 import psutil
@@ -222,7 +222,7 @@ def _terminate_tree(proc: subprocess.Popen, folder: Path) -> None:
 
     # A snapshot taken before the parent dies can miss grandchildren spawned by
     # a helper. Gaussian names them Gau-<g16 pid>.inp and runs them in our cwd.
-    marker = f"Gau-{proc.pid}"
+    marker = f"gau-{proc.pid}.inp"
     for _ in range(5):
         time.sleep(0.2)
         found: list[psutil.Process] = []
@@ -230,9 +230,12 @@ def _terminate_tree(proc: subprocess.Popen, folder: Path) -> None:
             try:
                 if item.pid == os.getpid():
                     continue
-                cmd = " ".join(item.info.get("cmdline") or [])
+                args = item.info.get("cmdline") or []
                 name = (item.info.get("name") or "").lower()
-                ours = marker in cmd
+                # A peer PID can share a prefix, e.g. Gau-123 vs Gau-1234.
+                ours = any(
+                    PureWindowsPath(arg.strip('"')).name.lower() == marker for arg in args
+                )
                 if not ours and name.startswith("l") and name.endswith(".exe"):
                     try:
                         ours = Path(item.cwd()).resolve() == folder

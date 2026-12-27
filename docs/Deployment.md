@@ -64,7 +64,16 @@ scripts\worker.cmd https://YOUR-MINI.YOUR-TAILNET.ts.net:8443
 
 Worker 每次只算一个任务，默认每 5 秒拉取，执行时约每 5 秒发送一次心跳。工作记录位于 `%LOCALAPPDATA%\MolRelay\worker`。同一目录使用独占锁。重启时保留相同的 URL、节点名称和数据目录，才会找到原来的待上传记录。不同节点需用 `python -m molrelay worker --name win02 --url ...` 指定不同名称。
 
-### Windows Gaussian 16W Worker（v0.3，实机验证）
+### Windows 双 Worker 均衡调度
+
+当前工作站由同一登录会话中的两个计划任务管理。它们使用同一账户，分别指定 `--name win01 --dual` 和 `--name win02 --dual`，优先级均为 4。双 Worker 模式只在 Windows 使用。不要用下面旧的单 Worker 安装方式覆盖计划任务。
+
+1. 先部署支持 `/claim/windows-v2` 的控制器，再部署包含 `molrelay/winpair.py` 的 Windows 版本。保留原来的 URL、节点名和数据目录。两个任务使用独立的本地目录锁。
+2. 在控制端队列文件旁放置 `windows-v2.required` 会要求这两个节点的新领取请求使用 v2。旧版在回传后下一次领取会收到 HTTP 426 并退出。此标记不会启动新版，请先准备交接。已有领取重放、心跳和回传不受影响。回退到 v1 前需移除标记。
+3. 两个节点按物理核与能效等级均分 CPU，同时检查物理内存、提交余量、磁盘和同机任务预算。已在运行的计算保留原设置。预留不足时保持排队，无需恢复或重复提交。
+4. 实机确认请同时看两条节点心跳、两个不同的任务编号，以及新启动的 Gaussian 和辅助进程的 CPU 亲和性。两边的完成数量可能不同。
+
+### Windows Gaussian 16W 单 Worker（旧版部署）
 
 Gaussian 任务使用按 engine 隔离的另一条 worker（只领取 `gaussian-v1`，不会动上面的旧 `screen-v1` 队列）。首次先 `scripts\setup.cmd`，然后：
 

@@ -81,6 +81,11 @@ def parser() -> argparse.ArgumentParser:
             cmd.add_argument("--name", default="win01")
             cmd.add_argument("--once", action="store_true")
             cmd.add_argument(
+                "--dual",
+                action="store_true",
+                help="Use guarded Windows claims for this Gaussian slot only (win01 or win02)",
+            )
+            cmd.add_argument(
                 "--engine", choices=("screen-v1", "gaussian-v1"), default="screen-v1"
             )
             cmd.add_argument("--exe", type=Path)
@@ -183,6 +188,8 @@ def main():
         )
         return
     if cmd == "worker":
+        if args.dual and args.engine != "gaussian-v1":
+            raise ValueError("--dual requires gaussian-v1")
         api = Client(args.url, prompt("Worker"))
         if args.engine == "gaussian-v1":
             from .gworker import work as work_gaussian
@@ -196,7 +203,14 @@ def main():
             if not 1 <= args.timeout <= 604800:
                 raise ValueError("Choose a timeout of 1 second to 7 days")
             work_gaussian(
-                api, args.data / "worker", args.name, exe, args.mode, args.timeout, args.once
+                api,
+                args.data / "worker",
+                args.name,
+                exe,
+                args.mode,
+                args.timeout,
+                args.once,
+                dual=args.dual,
             )
             return
         if not find_spec("rdkit"):

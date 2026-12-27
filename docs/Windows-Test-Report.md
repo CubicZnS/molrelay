@@ -289,3 +289,96 @@ Both validations are water/ethanol-level evidence, not a general accuracy benchm
 - 新 `run`：先把 repo root 加入 sys.path（scheduled pythonw 从 scripts\ 启动时找不到 molrelay，已由测试发现并修正）；pythonw 无 stdout/stderr → `%LOCALAPPDATA%\MolRelay\win01-login.log`；`--data`/`--once` 仅供测试。
 - install-login-task.ps1 默认改为 credential 模式：`pythonw.exe "…\scripts\windows-worker-login.py" run "https://...:8443" --name win01 --target "MolRelay/win01-worker"`，WorkingDirectory=D:\MolRelay，其余设置不变（AtLogOn，Interactive，无时限，IgnoreNew，3×1min）。`-Prompt` 保留旧的 gaussian-worker.cmd 口令提示模式。
 - 沙盒验证：临时交互任务以 pythonw 跑 run，读取 Credential Manager 成功（log: len=27）→ 对 127.0.0.1:8765 临时 claim stub（返回 null）做一次 --once → LastTaskResult=0；test data 用临时 --data 目录，未碰真实 queue（当前 worker/c015 未受影响）。未做真实注销/登录；未启用自动登录（AutoAdminLogon=0；空密码 LogonUser 返回 1326）。
+
+## Dual Worker local validation
+
+2026-12-27 · Panel 2.0 build 59 source, macOS only. No production controller
+or scheduled task changes. No second Windows Worker or Gaussian process was
+started for this validation.
+
+- All 204 local tests passed. Ruff checks and formatting, mypy, compileall,
+  Swift type checking, plist validation and JavaScript syntax checks passed.
+- Temporary SQLite and real loopback HTTP with simulated Windows capacity.
+  The two synthetic water runners overlap at a barrier, heartbeat independently,
+  and return separate results. Tests exercise simultaneous claims, duplicate
+  slot exclusion, lost claim response replay, stale reservations, CPU, memory,
+  disk and batch limits, cancellation fencing and cleanup selection. SSH cleanup
+  and process termination are mocked.
+- Headless Chrome with synthetic snapshots at 880 and 1280 px. Checked primary
+  only, expired secondary heartbeat, both running and English/Chinese switching.
+- Before enabling production concurrency, qualify two small public water jobs
+  on an isolated Windows queue. Verify distinct processes, scratch, checkpoint
+  and returned artifacts, compare results with serial baselines, then cancel
+  one test attempt and confirm its peer finishes. Check host memory and disk
+  pressure through Gaussian and cube postprocessing. This remains untested.
+
+### Windows physical follow-up · 2026-12-27
+
+On the licensed host, a separate loopback queue ran the public water Opt+Freq
+fixture with one thread and 1 GB per job. A serial baseline took 11.59 s.
+Two simultaneous Gaussian processes in separate attempt directories took
+20.39 s and 20.27 s. Both jobs terminated normally, returned log, chk and
+fchk files and matched the baseline final SCF energy and all three frequencies
+at the recorded precision. The host was also running an unrelated production
+job. These times are not a throughput benchmark. Physical cancellation while
+a peer runs, cube peak memory and unattended restart remain unverified.
+
+The mini's controller and contracts were upgraded after a verified SQLite
+backup. The original win01 attempt continued heartbeating with the same ID.
+The guarded endpoint rejected 16 + 12 GB and admitted 12 + 12 GB in a
+separate test queue. The primary initially used the legacy claim route.
+The secondary runs from a separate Windows directory via the
+`MolRelay Gaussian Worker win02` task. Both slots reported fresh heartbeats
+while the 16 GB primary job held its reservation.
+
+The secondary task was updated in place to use the same user logon trigger
+as win01, with StartWhenAvailable, priority 4, IgnoreNew and no time limit.
+Task readback confirmed the enabled trigger, unchanged action and unchanged
+last run time. Both Worker PIDs were preserved. The signed panel build 59
+replaced build 58 and its installed probe reported both slots. No reboot
+or sign-out test was performed during active calculations.
+
+
+### Balanced slot handover · 2026-12-27
+
+- Before the change the older primary ran in session 0 and the secondary in
+  session 1. Both were Normal with all 16 CPUs allowed. During 32 half-second
+  samples when the secondary consumed under 0.45 logical CPUs, the four
+  efficiency CPUs averaged 3.89 busy and the performance CPUs 0.16 combined.
+  This is aggregate evidence of skew, not per-thread tracing or a causal test.
+- The two SCF helper processes each committed roughly 13.5 GiB, with much
+  smaller working sets. Windows reported a system-managed pagefile. The new
+  admission check reserves 2 GiB per slot over the request plus 512 MiB
+  system-wide. This is a preflight estimate, not a quota or a guarantee.
+- The Windows topology probe verified separate masks 0,1,4,5,8,9,12,14 and
+  2,3,6,7,10,11,13,15. Each contains three whole SMT cores and two efficiency
+  cores. Local Python child processes inherited each mask and the parent
+  restored all 16 CPUs. The pressure test left an isolated 12 GB job queued.
+  No extra Gaussian test job was launched under high commit pressure.
+- 210 tests on macOS, 24 focused tests on Windows, Ruff, mypy and compileall
+  passed. The mini's temporary queue verified legacy ticket replay, heartbeat,
+  finish, HTTP 426 on a new legacy poll and admission on the v2 route.
+  Production controller reload preserved both attempts and heartbeats.
+- Both existing logon tasks were updated in place for interactive `--dual`
+  launches at scheduler priority 4. A one-shot watcher waits for each older
+  worker to exit after handoff before starting its updated task. Old task
+  inputs, current CPU affinity and system pagefile settings remain unchanged.
+  Compare matched workloads after both slots switch before claiming a speedup.
+- The legacy session's journal needed Modify access for the scheduled task
+  account on the slot root and its immediate files. The original ACL was
+  saved before the change. Both logon tasks remain non-elevated.
+  A temporary observer verified the older process directories across
+  sessions. Its identity file was removed after the secondary started.
+- At 20:00 local time, the secondary picked up a real 12 GB Opt+Freq job.
+  Both its Gaussian parent and helpers used the second mask. The legacy
+  primary kept its original PID and mask. Across 40 samples about 750 ms
+  apart, their mean private commitments were 13.74 GiB (primary) and
+  13.92 GiB (secondary). Free commit reached a low of 0.81 GiB with
+  21.98 GiB or more physical memory available. Windows had expanded its
+  managed pagefile to 6501 MiB. No pagefile configuration was changed.
+- In a later 50-interval sample (primary L1110, secondary L502),
+  CPU-time deltas averaged 3.08 and 3.61 logical CPUs respectively,
+  with host CPU use averaging 44.16%. Both committed 13.74 GiB privately.
+  Different calculation stages and the legacy primary preclude drawing
+  throughput conclusions. An interactive non-elevated probe verified that
+  the next primary can identify and measure the secondary without an observer.

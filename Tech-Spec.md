@@ -26,12 +26,60 @@ All routes require a role-specific bearer value. Only a trusted HTTPS proxy may 
 | Operator | POST /jobs/{id}/cancel | Fence queued or running work; clears result/error and uploaded chunks. |
 | Operator | POST /jobs/{id}/recover | Fail an unfinished job and atomically queue identical work under a new ID (strict Recovery{label}). |
 | Worker | POST /claim | Claim with worker name and attempt ID. Repeat to recover a lost assignment. |
+| Worker | POST /claim/windows-v1 | WindowsClaim wraps a Gaussian Claim plus logical CPU count, total and available memory and free disk in bytes. Returns a normal Ticket or null. |
 | Worker | POST /jobs/{id}/heartbeat | Return current state, refresh the timestamp for running jobs. |
 | Worker | POST /jobs/{id}/finish | Accept a matching Delivery or replay the response for an identical completed delivery. |
 
 Queued → running → succeeded or failed. Queued and running may become cancelled. Stale is a derived flag. Launch timeout is 300 seconds for RDKit. Child processes are isolated for reliability, not sandboxed for hostile workloads. Use individual trusted accounts on owned machines. The transport authenticates by role, not by unique device.
 
 The local stdio MCP adapter invokes an ephemeral queue and writes a new output directory per request. Its tool schema contains no endpoint, shell, executable, file path, Gaussian keywords or credential fields. A host model may see the structure and the summary. Remote work remains a CLI operation.
+
+## Opt-in Windows pair
+
+The fixed slots win01 and win02 share one workstation. Each is a separate
+foreground process with its existing per-name journal lock. Only an explicit
+dual-mode launch uses the versioned route. Older controllers cannot silently
+accept an unguarded secondary claim. Plain Gaussian /claim remains available
+for win01. Reserve win02 for guarded claims. Never spawn a peer automatically.
+
+Under the same write transaction as assignment, count all running Gaussian
+reservations for both slots, including stale attempts. Enforce one per slot,
+16 logical CPUs and 24 GiB combined across batches. For guarded polls, also
+bound CPU by hardware and memory by total minus 6 GiB. Require available
+memory for the new request plus 4 GiB and at least 4 GiB free disk. Skip
+non-fitting jobs without editing the queue or deck. Replay the original
+attempt before checking capacity. The launch-time resource check still applies.
+These are admission limits, not OS quotas. Two isolated 1-thread water jobs overlapped on Windows. This does not establish full-load capacity.
+
+### Balanced Windows claims
+
+`POST /claim/windows-v2` adds a Windows commit budget and a measured
+peer attempt/private-byte pair. The controller reserves the uncommitted part
+of any running peer before testing the new job, including a 2 GiB allowance
+per process tree and 512 MiB of host headroom. A missing or mismatched peer
+measurement gets no credit. As for v1, a retry of an assigned attempt takes
+precedence. The local controller marker `windows-v2.required` rejects new
+legacy Gaussian polls from the two fixed slots with HTTP 426 after delivery,
+without fencing active attempts. No schema migration is required.
+
+Normally the worker matches Gaussian processes by exact working directory.
+If access is denied during a session handover, an observer that has checked
+that directory can place `handover-processes.json` in the peer slot root.
+The record binds the attempt to a map of process IDs and creation times.
+It expires after 10 seconds. The worker checks the live process identity
+and measures private bytes itself. No observer is required in steady state.
+
+The commit budget normally uses current free commit. When Windows has
+contracted a single automatically managed pagefile, the worker may count
+regrowth up to the earlier observed system commit peak, capped at 3.25 GiB.
+This requires at least 10 GiB of current free commit and 16 GiB of disk space
+on the verified pagefile volume. The OS can still refuse growth. No pagefile
+settings are changed.
+
+Dual workers split whole cores of each efficiency class evenly when the
+topology allows it and the requested thread count fits. The worker restores
+its own mask after execution. The queue retains the original input and FIFO
+order among eligible jobs, so faster slots never have to wait for equal counts.
 
 ## Gaussian v1 extension
 
@@ -133,13 +181,14 @@ No listener, remote installation, credentials or raw logs in the UI.
   existing `POST /jobs/{id}/cancel`. That route now also deletes all `chunks`
   rows for the job and clears `result`/`error`; state remains `cancelled` in the
   ledger and `resolve_batch` runs as before (waiting dependants become blocked).
-- If the job was on win01, a fixed SSH Python script scans
+- For win01 or win02 the panel uses the owner in the cancellation response.
+  A fixed SSH Python script scans
   `%LOCALAPPDATA%\MolRelay\worker\*\*/ticket.json` for matching job ids, gives the
   worker up to ~10 s to notice the cancel via heartbeat, then terminates any
   remaining process whose cwd is a matching `run` directory (psutil tree,
-  including helpers), removes those attempt directories and clears
-  `pending.json` only when it names one of those attempts. It also deletes the
-  local preview receipt. The reply carries cleanup counts and `ok`.
+  including helpers) and removes the matching attempt directories. The Worker
+  clears its own slot journal when it observes cancellation. The panel also
+  deletes the local preview receipt. The reply carries cleanup counts and `ok`.
 - Completed and failed jobs cannot be cancelled. No automatic retry; downloaded
   result directories (only possible for succeeded jobs) are never touched.## ChemDraw preview and template review (panel 1.2)
 
