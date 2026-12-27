@@ -213,6 +213,12 @@ class PanelTest(unittest.TestCase):
         self.assertNotIn('<div class="agent-intro"', html)
         self.assertNotIn("frag.append(agentIntroNode())", studio)
         self.assertIn('studioNoticeNode.classList.add("notice-fade")', studio)
+        self.assertIn("function agentWelcomeNode()", studio)
+        self.assertIn('studioPlanView.classList.toggle("is-welcome", welcome);', studio)
+        self.assertIn("#studioPlanView.is-welcome .plan-topbar { display: none; }", css)
+        self.assertNotIn(
+            "if (!agentStructure && !structureDialog.open) agentOpenStructureDialog();", studio
+        )
         self.assertIn("#studioNotice.notice-fade { opacity: 0; }", css)
         self.assertIn("function studioClearSelection()", studio)
         self.assertIn("selected = null;", studio)

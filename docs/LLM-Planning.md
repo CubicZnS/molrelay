@@ -142,6 +142,25 @@
 - 验证（build 52 收窄后）：无头 Chrome 加载后 tabs=0、context 无、sessionList=1、theme
   按钮在、自动弹导入结构 dialog、无异常；会话 1→发送→needs_input→2 条会话→切回旧会话→
   切深色→reload 的会话/标题/thread/theme 恢复仍通过。193 tests、lint/mypy/Swift 通过。
+## 新研究规划默认欢迎屏（build 53）
+
+- 启动时不再恢复上次会话，而是找一条空会话（thread 为空；没有就新建）并清掉它的 structure，
+  默认显示「新研究规划」欢迎屏；上次的活会话仍在左侧「会话」列表里，可点回切换。
+- 空 thread 时 `#studioPlanView.is-welcome`：隐藏 .plan-topbar，`renderAgentThread` 插入
+  `.plan-welcome`（MolRelay 字标、大标题「新研究规划」、一句真实说明、一个「导入结构」
+  按钮），并通过 `.plan-main { flex:1 }` + justify-content:center 把标题区与 composer
+  垂直居中；composer 宽 min(48rem, ...) 居中、有边框，空态效果参考 DSH 新会话页。
+  有第一条消息后 is-welcome 移除、顶栏回来。
+- 不再在 studioShow("plan") 或点「新研究规划」时自动弹导入结构 dialog。欢迎屏的
+  `#agentWelcomeStructure` 按钮打开它；没有结构就发送也会照旧提示并打开它。
+  `#studioNewPlan` 会保存旧会话、清 thread/structure/verified、建新会话、回欢迎屏。
+- build 52 删除的照抄 tabs 与环境栏不回来。
+- 无头 Chrome：启动 → welcome=true/dialog=false/topbar display:none，样式居中；点 welcome 按钮
+  弹 dialog；确认结构后 welcome 仍在但按钮变「更换结构」；发送→回复后 welcome=false、
+  topbar 显示，标题=第一条目标；「新研究规划」→ welcome=true、结构清空、dialog=false、
+  sessions=2；reload → 仍回空欢迎屏且 2 会话都在；点历史会话 → thread=2、welcome=false。
+  无异常。193 tests、lint、mypy、Swift 通过。
+
 ## 规划流程
 
 1. 在规划区域的「确认结构」中选择 ChemDraw MOL/CDXML（原生文件选择）、粘贴结构（MOL/

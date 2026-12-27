@@ -449,13 +449,26 @@ body.studio-open .studio { flex: 1 1 0; min-height: 0; width: min(1480px, calc(1
 .studio-head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
 
 .plan-view { display: flex; flex-direction: column; overflow: hidden; }
-.plan-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.plan-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
 .plan-tabpanel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .plan-topbar { flex: none; padding: 12px 30px 10px; border-bottom: 1px solid var(--line); }
 .plan-title-row { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 #planSessionTitle { margin: 0; max-width: 30rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 1.18rem/1.35 var(--sans); letter-spacing: -.01em; }
 .plan-session-meta, .plan-session-usage { color: var(--muted); font: .62rem/1.4 var(--mono); white-space: nowrap; }
 .plan-session-usage { margin-left: auto; }
+#studioPlanView.is-welcome .plan-topbar { display: none; }
+#studioPlanView.is-welcome .plan-main { justify-content: center; }
+#studioPlanView.is-welcome #planChatPanel { flex: 0 1 auto; padding-bottom: 8vh; }
+#studioPlanView.is-welcome .agent-scroll { flex: 0 0 auto; overflow: visible; padding: 0 30px 8px; }
+#studioPlanView.is-welcome .agent-thread { margin: 0 auto; max-width: 48rem; }
+#studioPlanView.is-welcome .agent-composer { width: min(48rem, calc(100% - 60px)); margin: 0 auto; border: 1px solid var(--line); background: var(--paper-high); box-shadow: 0 8px 28px rgba(25,27,30,.08); }
+.plan-welcome { text-align: center; }
+.plan-welcome-mark { display: inline-block; color: var(--muted); font: 600 1.55rem/1 var(--serif); letter-spacing: -.03em; }
+.plan-welcome-title { margin: 18px 0 6px; font: 600 clamp(2rem, 4vw, 3.3rem)/1.1 var(--serif); letter-spacing: -.04em; }
+.plan-welcome-lead { max-width: 36rem; margin: 0 auto; color: var(--muted); font-size: .8rem; line-height: 1.65; }
+.plan-welcome-actions { margin-top: 14px; }
+#agentWelcomeStructure { padding: 4px 9px; font-size: .68rem; }
+html[data-theme="dark"] #studioPlanView.is-welcome .agent-composer { box-shadow: 0 8px 28px rgba(0,0,0,.25); }
 .agent-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 20px 30px 12px; }
 #structureDialog { width: min(56rem, 95vw); }
 .structure-dialog-body .agent-source-actions { margin-top: 2px; }

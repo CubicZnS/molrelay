@@ -632,6 +632,7 @@ const EN = {
   "切换深浅色": "Toggle light/dark theme",
   "会话": "Sessions",
   "任务记录": "Task records",
+  "从一个已确认的结构开始，用自然语言描述研究目标；本机校验参数并生成可核对的批次预览。": "Start from a confirmed structure, describe your research goal in natural language; local checks build a reviewable batch preview.",
 };
 
 let panelLanguage = (() => {

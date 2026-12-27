@@ -357,3 +357,13 @@ during failures. A language switch must not advance the timestamp.
 - build52 删除：整个 .plan-tabs nav / 3 个 data-plan-tab 按钮 / #planTracePanel / #planLibraryPanel；studioPlanTab 变量 + setStudioPlanTab 函数、调用与点击绑定；对应 CSS（plan-tabs/plan-tab/plan-placeholder）；tests 改为 assertNotIn ids。也删 #studioContext 整个 aside（#agentStructureSummary/#agentChangeStructure/#contextModel/#contextUsage）与 context CSS + `#agentChangeStructure` click handler + contextUpdate refs；.plan-view 恢复 flex 单列，`.plan-topbar` padding-bottom 10px。保留：会话列表、会话标题行/用量、可选深色、session persistence。
 - 验证：193 tests / ruff / mypy / swiftc / node --check 全过；无头 Chrome 加载 tabs=0、context=false、sessionList=1、theme 按钮在、自动 dialog、无异常。
 - Build52：/tmp/MolRelay-build52.app，备份 /tmp/MolRelay-build51-backup-1798353377.app，旧 pid 24380 → 新 pid 26915，Info 52；doc 的 build51 段已改写为 51→52 收窄。
+
+## 2026-12-27 下午 · 新研究规划默认欢迎屏（panel 2.0 build 53）
+
+- 用户贴 DSH「新会话」空白截图：「对于『新研究规划』参考这个界面（默认打开的时候就是这个新建研究规划的界面）」。
+- 启动：studioInitSessions 不再恢复 active 会话，找一条 thread 为空的 draft（没有就新建 `studioMakeSession`），清 structure/verified/title=新研究规划、updated=now；仍列历史会话，可点回。加载后默认欢迎屏。
+- 新研究规划：不自动弹 dialog；`#studioNewPlan` 保存旧会话→agentNewThread→structure=null/verified=false→studioCreateNewSession（只 make blank，不继承structure）→studioOpenPlan → 欢迎屏。
+- Welcome：renderAgentThread 在 agentThread 为空时插入 agentWelcomeNode（.plan-welcome：MolRelay 字标、h2#planWelcomeTitle「新研究规划」、一句说明、#agentWelcomeStructure「导入结构」按钮），并且 #studioPlanView.classList.toggle('is-welcome', welcome)。CSS: is-welcome 隐藏 .plan-topbar；.plan-main flex:1 + justify-content:center 真垂直居中；#planChatPanel flex:0 1 auto / padding-bottom 8vh；.agent-scroll flex:0 auto；.agent-composer width min(48rem) 居中 border+shadow；welcome typography (serif 3.3rem)。修过初次 flex 不居中：给 .plan-main 加 flex:1 1 auto。
+- 去掉了 studioShow("plan") 与 #studioNewPlan 的 `if(!agentStructure) agentOpenStructureDialog()` 自动弹；欢迎屏 #agentWelcomeStructure 按钮（或没结构直接发送）才弹 dialog。syncStructureDialog 更新欢迎按钮 导入结构↔更换结构。
+- 验证：193 tests、ruff/mypy/swiftc 通过；无头 Chrome（fresh profile）：启动 welcome=true dialog=false topbar display none、按钮文案正确；点按钮弹 dialog；确认 CCO 后 welcome 仍在且按钮=更换结构；发目标→operatorResult needs_input→welcome=false、顶栏显示、title=第一条文本；新研究规划→sessions=2/thread=0/structure=null/dialog=false；reload→仍回空欢迎屏且2会话在；点历史会话→thread=2 welcome=false；无异常。
+- Build53：/tmp/MolRelay-build53.app，备份 /tmp/MolRelay-build52-backup-1798353727.app，旧 pid 26915 → 新 pid 27566，Info 53；docs LLM-Planning新增 build53 节/Deployment/README 等更新。

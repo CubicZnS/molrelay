@@ -187,18 +187,24 @@ function studioInitSessions() {
     if (Array.isArray(raw)) studioSessions = raw.filter(session =>
       session && typeof session.id === "string" && Array.isArray(session.thread));
   } catch (_) { studioSessions = []; }
-  if (!studioSessions.length) studioSessions.push(studioMakeSession());
-  let wanted = null;
-  try { wanted = localStorage.getItem(STUDIO_ACTIVE_KEY); } catch (_) {}
-  studioRestoreSession(studioSessions.find(session => session.id === wanted) || studioSessions[0]);
+  let draft = studioSessions.find(session => !Array.isArray(session.thread) || session.thread.length === 0);
+  if (draft) {
+    draft.structure = null;
+    draft.verified = false;
+    draft.title = t("新研究规划");
+    draft.updated = Date.now();
+  } else {
+    draft = studioMakeSession();
+    studioSessions.unshift(draft);
+  }
+  studioRestoreSession(draft);
+  studioSaveSessions();
   studioRenderSessionList();
   studioUpdatePlanTopbar();
 }
 
 function studioCreateNewSession() {
   const session = studioMakeSession();
-  session.structure = agentStructure;
-  session.verified = Boolean($("#agentVerified").checked);
   studioSessions.unshift(session);
   studioSessions = studioSessions.slice(0, 30);
   studioActiveSessionId = session.id;
@@ -299,7 +305,6 @@ function studioShow(view) {
     renderAgentThread();
     syncAgentControls();
     studioUpdatePlanTopbar();
-    if (!agentStructure && !structureDialog.open) agentOpenStructureDialog();
   }
   requestAnimationFrame(drawViews);
 }
@@ -408,10 +413,11 @@ $("#studioEmptyPlan").onclick = () => studioOpenPlan();
 $("#studioNewPlan").onclick = () => {
   if (agentStreaming) return agentComposerHint(t("请先停止当前生成。"), true);
   studioPersistSession();
-  studioOpenPlan();
   agentNewThread();
+  agentStructure = null;
+  $("#agentVerified").checked = false;
   studioCreateNewSession();
-  agentOpenStructureDialog();
+  studioOpenPlan();
 };
 $("#studioSearch").oninput = studioRenderList;
 
@@ -437,6 +443,8 @@ function syncStructureDialog() {
   }
   const change = $("#agentChangeStructure");
   if (change) change.textContent = t(has ? "更换结构" : "选择结构");
+  const welcomeStructure = $("#agentWelcomeStructure");
+  if (welcomeStructure) welcomeStructure.textContent = t(has ? "更换结构" : "导入结构");
 }
 
 function agentOpenStructureDialog() {
@@ -797,11 +805,34 @@ function agentMessageNode(message, index) {
   return article;
 }
 
+function agentWelcomeNode() {
+  const wrap = element("section", null, "plan-welcome");
+  wrap.setAttribute("aria-labelledby", "planWelcomeTitle");
+  wrap.append(element("div", "MolRelay", "plan-welcome-mark"));
+  const title = element("h2", t("新研究规划"), "plan-welcome-title");
+  title.id = "planWelcomeTitle";
+  wrap.append(title);
+  wrap.append(element("p", t("从一个已确认的结构开始，用自然语言描述研究目标；本机校验参数并生成可核对的批次预览。"), "plan-welcome-lead"));
+  const action = document.createElement("button");
+  action.id = "agentWelcomeStructure";
+  action.type = "button";
+  action.className = "quiet";
+  action.textContent = t(agentStructure ? "更换结构" : "导入结构");
+  action.onclick = () => agentOpenStructureDialog();
+  const actions = element("div", null, "plan-welcome-actions");
+  actions.append(action);
+  wrap.append(actions);
+  return wrap;
+}
+
 function renderAgentThread(options = {}) {
   const host = $("#agentThread");
   const box = $("#agentScroll");
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  const welcome = !agentThread.length;
+  studioPlanView.classList.toggle("is-welcome", welcome);
   const frag = document.createDocumentFragment();
+  if (welcome) frag.append(agentWelcomeNode());
   agentThread.forEach((message, index) => frag.append(agentMessageNode(message, index)));
   host.replaceChildren(frag);
   if (options.scroll || near) box.scrollTop = box.scrollHeight;
