@@ -88,60 +88,16 @@ function studioTaskButton(job) {
   return button;
 }
 
-const STUDIO_SESSIONS_KEY = "molrelay.studio.sessions.v1";
-const STUDIO_ACTIVE_KEY = "molrelay.studio.active.v1";
-let studioSessions = [];
-let studioActiveSessionId = null;
-
-function studioSessionId() {
-  try {
-    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
-  } catch (_) {}
-  return "s-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
-}
-
-function studioSessionTitle(thread = agentThread) {
+function studioPlanTitle(thread = agentThread) {
   const first = (thread || []).find(message => message.role === "user" && String(message.content || "").trim());
   if (!first) return t("新研究规划");
   const text = String(first.content).replace(/\s+/g, " ").trim();
   return text.length > 30 ? text.slice(0, 30) + "…" : text;
 }
 
-function studioCurrentSession() {
-  return studioSessions.find(session => session.id === studioActiveSessionId) || null;
-}
-
-function studioSaveSessions() {
-  try {
-    localStorage.setItem(STUDIO_SESSIONS_KEY, JSON.stringify(studioSessions.slice(0, 30)));
-    if (studioActiveSessionId) localStorage.setItem(STUDIO_ACTIVE_KEY, studioActiveSessionId);
-  } catch (_) {}
-}
-
-function studioRenderSessionList() {
-  const host = $("#studioSessionList");
-  if (!host) return;
-  host.replaceChildren();
-  const ordered = [...studioSessions].sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  for (const session of ordered) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "studio-session" + (session.id === studioActiveSessionId ? " is-active" : "");
-    button.dataset.sessionId = session.id;
-    button.title = session.title || t("新研究规划");
-    button.append(element("span", session.title || t("新研究规划"), "studio-session-title"));
-    const age = Math.max(0, Math.round((Date.now() - (session.updated || session.created || Date.now())) / 1000));
-    button.append(element("span", ago(age), "studio-session-time"));
-    button.onclick = () => studioLoadSession(session.id);
-    host.append(button);
-  }
-  const count = $("#studioSessionCount");
-  if (count) count.textContent = studioSessions.length ? String(studioSessions.length) : "";
-}
-
 function studioUpdatePlanTopbar() {
   const title = $("#planSessionTitle");
-  if (title) title.textContent = studioCurrentSession()?.title || t("新研究规划");
+  if (title) title.textContent = studioPlanTitle(agentThread);
   const meta = $("#planSessionMeta");
   if (meta) meta.textContent = "plan-v1 / plan-v2 · " + t("本地校验");
   const usage = agentThread.reduce((total, message) => total + Number(message?.meta?.usage?.total_tokens || 0), 0);
@@ -149,91 +105,6 @@ function studioUpdatePlanTopbar() {
   if ($("#planSessionUsage")) $("#planSessionUsage").textContent = usageText;
   syncStructureDialog();
 }
-
-function studioPersistSession() {
-  const session = studioCurrentSession();
-  if (!session) return;
-  session.thread = agentThread;
-  session.structure = agentStructure;
-  session.verified = Boolean($("#agentVerified").checked);
-  session.title = studioSessionTitle(agentThread);
-  session.updated = Date.now();
-  studioSaveSessions();
-  studioRenderSessionList();
-  studioUpdatePlanTopbar();
-}
-
-function studioMakeSession() {
-  const now = Date.now();
-  return {id: studioSessionId(), title: t("新研究规划"), created: now, updated: now,
-    thread: [], structure: null, verified: false};
-}
-
-function studioRestoreSession(session) {
-  studioActiveSessionId = session.id;
-  let thread = Array.isArray(session.thread) ? JSON.parse(JSON.stringify(session.thread)) : [];
-  while (thread.length && thread[thread.length - 1]?.streaming) thread.pop();
-  for (const message of thread) if (message.streaming) message.streaming = false;
-  agentThread = thread;
-  agentStructure = session.structure || null;
-  agentStreaming = false;
-  agentCurrent = null;
-  agentLastPrompt = "";
-  $("#agentVerified").checked = Boolean(session.verified);
-  const last = thread[thread.length - 1];
-  agentPendingMessage = last && last.type === "plan" && !last.submitted ? last : null;
-  try { localStorage.setItem(STUDIO_ACTIVE_KEY, session.id); } catch (_) {}
-}
-
-function studioInitSessions() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STUDIO_SESSIONS_KEY) || "[]");
-    if (Array.isArray(raw)) studioSessions = raw.filter(session =>
-      session && typeof session.id === "string" && Array.isArray(session.thread));
-  } catch (_) { studioSessions = []; }
-  let draft = studioSessions.find(session => !Array.isArray(session.thread) || session.thread.length === 0);
-  if (draft) {
-    draft.structure = null;
-    draft.verified = false;
-    draft.title = t("新研究规划");
-    draft.updated = Date.now();
-  } else {
-    draft = studioMakeSession();
-    studioSessions.unshift(draft);
-  }
-  studioRestoreSession(draft);
-  studioSaveSessions();
-  studioRenderSessionList();
-  studioUpdatePlanTopbar();
-}
-
-function studioCreateNewSession() {
-  const session = studioMakeSession();
-  studioSessions.unshift(session);
-  studioSessions = studioSessions.slice(0, 30);
-  studioActiveSessionId = session.id;
-  studioSaveSessions();
-  studioRenderSessionList();
-  studioUpdatePlanTopbar();
-  return session;
-}
-
-function studioLoadSession(id) {
-  if (agentStreaming) return agentComposerHint(t("请先停止当前生成。"), true);
-  const session = studioSessions.find(item => item.id === id);
-  if (!session) return;
-  if (id !== studioActiveSessionId) {
-    studioPersistSession();
-    studioRestoreSession(session);
-    studioOpenPlan();
-    studioRenderSessionList();
-    studioUpdatePlanTopbar();
-  } else {
-    studioOpenPlan();
-  }
-  $("#agentInput").focus();
-}
-
 
 function studioRenderList() {
   const host = $("#studioList");
@@ -416,11 +287,9 @@ $("#agentOpen").onclick = () => studioOpenPlan();
 $("#studioEmptyPlan").onclick = () => studioOpenPlan();
 $("#studioNewPlan").onclick = () => {
   if (agentStreaming) return agentComposerHint(t("请先停止当前生成。"), true);
-  studioPersistSession();
   agentNewThread();
   agentStructure = null;
   $("#agentVerified").checked = false;
-  studioCreateNewSession();
   studioOpenPlan();
 };
 $("#studioSearch").oninput = studioRenderList;
@@ -520,7 +389,7 @@ function agentApplyStructure(source, model) {
   agentComposerHint("");
   agentSourceHint(t("已读取结构。请核对二维/三维结构、电荷和立体化学，然后勾选确认。"));
   $("#agentVerified").focus();
-  studioPersistSession();
+  studioUpdatePlanTopbar();
 }
 
 function agentWaitStructure(action) {
@@ -555,12 +424,10 @@ $("#structureDialogConfirm").onclick = () => {
   structureDialog.close();
   agentComposerHint("");
   $("#agentInput").focus();
-  studioPersistSession();
 };
 $("#agentVerified").onchange = () => {
   syncStructureDialog();
   if ($("#agentVerified").checked) agentSourceHint("");
-  studioPersistSession();
 };
 
 // ---- Planner thread ------------------------------------------------------
@@ -734,7 +601,7 @@ function agentPlanCard(message, index) {
     check.type = "checkbox";
     check.checked = Boolean(message.checked);
     check.id = "agentCheck" + index;
-    check.onchange = () => { message.checked = check.checked; submit.disabled = !check.checked; studioPersistSession(); };
+    check.onchange = () => { message.checked = check.checked; submit.disabled = !check.checked; };
     label.append(check, element("span", t("我已核对上述方案、结构和预览")));
     const submit = element("button", t("确认提交批次"), "primary");
     submit.type = "button";
@@ -874,11 +741,11 @@ function agentSubmitMessage(text) {
   });
   agentCurrent = agentThread[agentThread.length - 1];
   agentStreaming = true;
-  studioPersistSession();
   $("#agentInput").value = "";
   agentComposerHint(t("模型正在思考并生成方案…"));
   syncAgentControls();
   renderAgentThread({scroll: true});
+  studioUpdatePlanTopbar();
   send("agentPlan", {structure: {kind: agentStructure.kind, text: agentStructure.text}, messages: api});
 }
 
@@ -949,7 +816,7 @@ function agentFinish(reply) {
   }
   syncAgentControls();
   renderAgentThread({scroll: true});
-  studioPersistSession();
+  studioUpdatePlanTopbar();
 }
 
 function submitAgentPlan(message) {
@@ -990,7 +857,7 @@ function finishStudioBatchSubmit(reply) {
   $("input[type=search]").value = "";
   refresh();
   renderAgentThread();
-  studioPersistSession();
+  studioUpdatePlanTopbar();
 }
 
 function agentHandleStructureResult(reply) {
@@ -1075,15 +942,17 @@ window.relocalizeStudio = function () {
   if (agentStructure) agentRenderStructure();
   renderAgentThread();
   studioRenderList();
-  studioRenderSessionList();
   studioUpdatePlanTopbar();
   refreshStudioInsightButton();
   syncAgentControls();
   studioApplyTheme(studioTheme);
 };
 
-try { studioTheme = localStorage.getItem("molrelay.theme") === "dark" ? "dark" : "light"; } catch (_) {}
+try {
+  localStorage.removeItem("molrelay.studio.sessions.v1");
+  localStorage.removeItem("molrelay.studio.active.v1");
+  studioTheme = localStorage.getItem("molrelay.theme") === "dark" ? "dark" : "light";
+} catch (_) {}
 studioApplyTheme(studioTheme);
-studioInitSessions();
 if (typeof window.studioSync === "function") window.studioSync();
 studioShow("plan");

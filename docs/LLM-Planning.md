@@ -211,6 +211,22 @@
   #download/#recover/#canceljob 的按钮降到文本下方左对齐。无头测 #appendcubes 的 copy 宽 441（body 479），
   select 357 + button 76 同在下一行；截图为证。
 
+## 删除规划会话列表（build 58）
+
+- 用户截图质疑「会话 1 / New research plan」这一栏，问有什么用；确认后说「删了」。
+  删除整个 `.studio-sessions` 区（`#studioSessionList` / `#studioSessionCount`），以及
+  studio.js 里的会话模型、切换和 localStorage 读写（STUDIO_SESSIONS_KEY /
+  STUDIO_ACTIVE_KEY）；启动时主动 removeItem 清掉已存的 `molrelay.studio.sessions.v1`
+  和 `molrelay.studio.active.v1`。localStorage 只保留 language 和 theme。
+- 「新研究规划」现在只清 thread/structure/verified 并回到欢迎屏；不再维护历史会话。
+  顶栏会话标题改为由当前 conversation 首条用户消息计算（studioPlanTitle）；无历史。
+  所有原来靠 studioPersistSession 顺带触发的 topbar 刷新改成显式 studioUpdatePlanTopbar
+  （agentApplyStructure / agentSubmitMessage / agentFinish / finishStudioBatchSubmit）。
+- 验证：无头 Chrome fresh load sessionList 不存在、welcome=true；预置旧 localStorage 两个 key
+  后 reload → 都是 null、sessionList 无；submit→title 变第一条目标、reply→usage 123 tokens；
+  新研究规划→thread0/structure null/welcome；无异常。193 tests（test_panel assertNotIn
+  studioSessionList / STUDIO_SESSIONS_KEY）、lint/mypy/Swift 通过。
+
 ## 规划流程
 
 1. 在规划区域的「确认结构」中选择 ChemDraw MOL/CDXML（原生文件选择）、粘贴结构（MOL/

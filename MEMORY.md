@@ -399,3 +399,11 @@ during failures. A language switch must not advance the timestamp.
 - 之后用户截图侧栏 appendcubes：文本被挤成约90px窄列，select/button 在右，太丑。build57 同轮：`#insightSidebar #download/#recover/#canceljob/#appendcubes` 改纵向 flex 全宽、padding 14 0 18、border-top line-soft；#appendcubes 改 grid 2 列（download-copy 跨2列；下面 select 100% 宽 + 追加按钮），download/recover/canceljob 的按钮降到文本下方左对齐。这些选择器优先级要带 #insightSidebar 才能盖过 .insight-task-details > div > #x 的 1id+class 规则。
 - 验证：193 tests、ruff/mypy/swiftc；无头 Chrome restore 旧 discussion→#insightClose null→sidebar toggle 仍然可用；用 succeeded task daae… 的 details 打开 sidebar：appendcubes display grid, copyWidth 441 (sidebar body 479), select 357, button 76 下一行；截图保存。
 - Build57：/tmp/MolRelay-build57.app，备份 /tmp/MolRelay-build56-backup-1798355732.app，旧 pid 31621 → 新 pid 32338，Info 57；docs 更新。
+
+## 2026-12-27 下午 · 删除规划会话列表（panel 2.0 build 58）
+
+- 用户截图「会话 1 / New research plan」疑问这一栏有什么用；解释它是会话历史后确认「删了」。build58 删除整个 .studio-sessions HTML 区（studioSessionList/Count）、CSS .studio-session* 样式、JS session model/save/load/render/restore/create/init 全部函数与 state（STUDIO_SESSIONS_KEY/ACTIVE_KEY, studioSessions, studioActiveSessionId, studioSessionId, studioSessionTitle 等）；启动时清除 localStorage 的 molrelay.studio.sessions.v1 和 .active.v1（保留 language/theme）。
+- 保留 studioPlanTitle(thread)=第一条用户消息打头 30 字（前 studioSessionTitle），studioUpdatePlanTopbar 用当前 thread 而非 session。删掉 studioPersistSession 后也顺手重插它原先顺带触发的 topbar 刷新：agentApplyStructure/agentSubmitMessage/agentFinish/finishStudioBatchSubmit 末尾 studioUpdatePlanTopbar()。
+- 新研究规划 handler 变 agentNewThread→agentStructure=null→verified=false→studioOpenPlan()。无会话历史，重开回欢迎屏。
+- 验证：无头 Chrome fresh：sessionList=null, welcome true, dialog false；预置旧的 2 个 localStorage key 后 reload→都为 null, sessionList 无；设结构 CCO→submit→title 变目标、reply→usage 123 tokens；新研究规划→thread0/structure null/welcome；无异常。193 tests（test_panel assertNotIn studioSessionList/STUDIO_SESSIONS_KEY）、ruff/mypy/swiftc 全过。
+- Build58：/tmp/MolRelay-build58.app，备份 /tmp/MolRelay-build57-backup-1798356939.app，旧 pid 32338 → 新 pid 33944，Info 58；docs 更新。

@@ -394,14 +394,6 @@ body.studio-open .studio { flex: 1 1 0; min-height: 0; width: min(1480px, calc(1
 .studio-new { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 12px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper-high); font-size: .8rem; font-weight: 600; }
 .studio-new:hover { background: var(--accent); border-color: var(--accent); }
 .studio-search { min-width: 0; max-width: none; flex: 0 0 auto; border-bottom-color: var(--line); }
-.studio-sessions { flex: none; padding-top: 4px; border-top: 1px solid var(--line); }
-.studio-sessions-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; color: var(--muted); font: .6rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
-.studio-session-list { max-height: 22vh; overflow: auto; }
-.studio-session { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 5px 6px; border: 0; background: transparent; text-align: left; }
-.studio-session:hover { background: var(--paper-high); }
-.studio-session.is-active { background: var(--accent-soft); }
-.studio-session-title { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; }
-.studio-session-time { flex: none; color: var(--muted); font: .56rem/1.4 var(--mono); }
 .studio-list-label { margin: 2px 0 -2px; color: var(--muted); font: .6rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 .studio-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding-top: 4px; border-top: 1px solid var(--line); }
 .studio-side-foot { display: flex; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); font: .6rem/1.5 var(--mono); color: var(--muted); }
