@@ -62,12 +62,35 @@ function agentComposerHint(text, error = false) {
   node.textContent = text || "";
 }
 
-function studioConversationRow(members) {
-  const job = members[0];
-  const batch = job.batch;
-  const id = batch || job.id;
-  const kind = batch ? "batch" : "job";
-  const title = batch ? groupName(id) : projectNames[id] || job.name;
+function studioRecoveryBatch(job) {
+  if (!job || !job.recovered_from) return null;
+  const source = jobs.find(item => item.id === job.recovered_from);
+  return source?.batch || null;
+}
+
+function studioConversationId(job) {
+  return studioRecoveryBatch(job) || job.batch || job.id;
+}
+
+function studioReplacedJobs() {
+  const replaced = new Set();
+  for (const job of jobs) if (job.recovered_from) replaced.add(job.recovered_from);
+  return replaced;
+}
+
+function studioConversationMembers(id) {
+  const replaced = studioReplacedJobs();
+  return jobs.filter(job => !replaced.has(job.id) && studioConversationId(job) === id);
+}
+
+function studioConversationKind(id) {
+  if (batchSummaries.has(id)) return "batch";
+  return jobs.some(job => studioConversationId(job) === id && job.batch === id) ? "batch" : "job";
+}
+
+function studioConversationRow(id, kind, members) {
+  const batch = kind === "batch";
+  const title = batch ? groupName(id) : projectNames[id] || members[0].name;
   const counts = stateCounts(members);
   const state = stateOrder.find(key => counts[key] && key !== "succeeded") || "succeeded";
   const label = t(badges[state][0]);
@@ -114,8 +137,10 @@ function studioRenderList() {
   const host = $("#studioList");
   const focus = document.activeElement?.dataset.studioId;
   const groups = new Map();
+  const replaced = studioReplacedJobs();
   for (const job of jobs) {
-    const id = job.batch || job.id;
+    if (replaced.has(job.id)) continue;
+    const id = studioConversationId(job);
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push(job);
   }
@@ -126,18 +151,19 @@ function studioRenderList() {
   yesterday.setDate(today.getDate() - 1);
   const conversations = [];
   for (const [id, members] of groups) {
-    const title = members[0].batch ? groupName(id) : projectNames[id];
-    if (q && !members.some(job => [title, id, job.id, job.name, job.worker, job.model, job.step]
+    const kind = studioConversationKind(id);
+    const title = kind === "batch" ? groupName(id) : projectNames[id] || members[0].name;
+    if (q && !members.some(job => [title, id, job.id, job.name, job.worker, job.model, job.step, job.recovered_from || ""]
       .join(" ").toLowerCase().includes(q))) continue;
-    conversations.push({members, updated: Math.max(...members.map(job => job.updated)) * 1000});
+    conversations.push({id, kind, members, updated: Math.max(...members.map(job => job.updated)) * 1000});
   }
   const list = document.createDocumentFragment();
   let lastDay;
-  for (const {members, updated} of conversations.sort((a, b) => b.updated - a.updated)) {
+  for (const {id, kind, members, updated} of conversations.sort((a, b) => b.updated - a.updated)) {
     const day = updated >= today ? "今天" : updated >= yesterday ? "昨天" : "更早";
     if (day !== lastDay) list.append(element("h3", t(day), "studio-day"));
     lastDay = day;
-    list.append(studioConversationRow(members));
+    list.append(studioConversationRow(id, kind, members));
   }
   if (!conversations.length) {
     const message = !available ? (pending || !lastSnapshot ? t("正在读取队列…") : queueFailure(lastSnapshot.mini_error))
@@ -232,7 +258,7 @@ function studioShowJobDetails(job) {
 // The detail selection is independent of the discussion and its draft.
 function studioSelectStep(id) {
   if (insightTarget?.kind !== "batch") return;
-  const job = jobs.find(item => item.id === id && item.batch === insightTarget.id);
+  const job = jobs.find(item => item.id === id && studioConversationId(item) === insightTarget.id);
   if (!job) return;
   if (operation && !["resultOpen", "batchExplain", "resultFollowup"].includes(operation)) return;
   studioShowJobDetails(job);
@@ -246,7 +272,7 @@ function studioSelectStep(id) {
 
 function studioOpenConversation(target, jobId = null) {
   const {kind, id} = target;
-  const members = jobs.filter(job => kind === "batch" ? job.batch === id : job.id === id);
+  const members = studioConversationMembers(id);
   if (!members.length) return;
   if (window.studioInsightOpen() && insightTarget?.kind === kind && insightTarget.id === id &&
       (insightStream || insightReply || insightFollowStream)) {
@@ -286,7 +312,9 @@ function studioResumePendingSelection() {
 
 window.studioOpenTask = function (id) {
   const job = jobs.find(item => item.id === id);
-  if (job) studioOpenConversation(job.batch ? {kind:"batch", id:job.batch} : {kind:"job", id}, id);
+  if (!job) return;
+  const conversation = studioConversationId(job);
+  studioOpenConversation({kind: studioConversationKind(conversation), id: conversation}, id);
 };
 
 window.studioCloseTask = function () {
@@ -300,15 +328,17 @@ studioInsightButton.className = "quiet studio-insight-open";
 studioInsightButton.textContent = t("批次解读");
 studioInsightButton.onclick = () => {
   const job = jobs.find(item => item.id === selected);
-  if (!job?.batch || operation) return;
-  window.insightPending = job.batch;
-  beginInsightLive(job.batch);
-  send("batchExplain", {id: job.batch});
+  if (!job || operation) return;
+  const id = studioConversationId(job);
+  if (studioConversationKind(id) !== "batch") return;
+  window.insightPending = id;
+  beginInsightLive(id);
+  send("batchExplain", {id});
 };
 taskDetailFold.querySelector(".dialog-header").append(studioInsightButton);
 function refreshStudioInsightButton() {
   const job = jobs.find(item => item.id === selected);
-  studioInsightButton.hidden = !job?.batch;
+  studioInsightButton.hidden = !job || studioConversationKind(studioConversationId(job)) !== "batch";
   studioInsightButton.textContent = t("批次解读");
 }
 

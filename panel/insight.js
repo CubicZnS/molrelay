@@ -88,6 +88,8 @@ function scienceText(status) {
 }
 
 let insightBatchNotice = "";
+let insightBatchCancelQueue = [];
+let insightBatchCancelTotal = 0;
 const INSIGHT_BATCH_ACTIVE = ["waiting", "queued", "running", "claimed", "stale", "returning"];
 
 function insightBatchIsActive(job) {
@@ -100,7 +102,7 @@ function renderInsightBatchRoster() {
   const isBatch = Boolean(insightTarget && insightTarget.kind === "batch");
   box.hidden = !isBatch;
   if (!isBatch) return;
-  const members = jobs.filter(job => job.batch === insightTarget.id);
+  const members = studioConversationMembers(insightTarget.id);
   const counts = stateCounts(members);
   const order = ["running", "claimed", "queued", "waiting", "blocked", "succeeded", "failed", "cancelled", "stale", "returning"];
   const countText = order.filter(state => counts[state]).map(state => {
@@ -379,14 +381,22 @@ $("#insightSidebarToggle").onclick = () => setInsightSidebar(true);
 $("#insightSidebarClose").onclick = () => setInsightSidebar(false);
 $("#insightCancel").onclick = requestCancelInsight;
 $("#insightFollowCancel").onclick = requestCancelInsight;
+window.insightBatchCancelStep = function () {
+  if (operation || !insightBatchCancelQueue.length) return;
+  send("batchCancel", {id: insightBatchCancelQueue.shift()});
+};
 $("#insightBatchStop").onclick = () => {
   if (operation || !insightTarget || insightTarget.kind !== "batch") return;
-  const active = jobs.filter(job => job.batch === insightTarget.id && insightBatchIsActive(job));
+  const active = studioConversationMembers(insightTarget.id).filter(insightBatchIsActive);
   if (!active.length) return;
+  const ids = [...new Set(active.map(job => job.batch).filter(Boolean))];
+  if (!ids.length) return;
   insightBatchNotice = t("正在停止批次…");
   $("#insightBatchStopHint").textContent = insightBatchNotice;
   $("#insightBatchStop").disabled = true;
-  send("batchCancel", {id: insightTarget.id});
+  insightBatchCancelQueue = ids;
+  insightBatchCancelTotal = 0;
+  window.insightBatchCancelStep();
 };
 
 $("#insightForm").onsubmit = event => {
@@ -668,19 +678,29 @@ window.insightOperatorResult = function (action, reply) {
     return true;
   }
   if (action === "batchCancel") {
+    let more = false;
     if (reply.error) {
       insightBatchNotice = t("停止批次失败：{error}", {error: translateDiagnostic(reply.error)});
+      insightBatchCancelQueue = [];
     } else {
       const n = Number(reply.cancelled_steps || 0);
-      const clean = !reply.cleanup || reply.cleanup.ok !== false;
-      insightBatchNotice = clean
-        ? t("已停止批次：取消 {n} 个未完成步骤。", {n})
-        : t("已停止批次：取消 {n} 个步骤，但 Windows 清理未确认。", {n});
+      insightBatchCancelTotal += n;
       for (const job of jobs) {
-        if (job.batch === insightTarget?.id && insightBatchIsActive(job)) job.state = "cancelled";
+        if (job.batch === reply.id && insightBatchIsActive(job)) job.state = "cancelled";
+      }
+      if (insightBatchCancelQueue.length) {
+        insightBatchNotice = t("正在停止批次…");
+        more = true;
+      } else {
+        const clean = !reply.cleanup || reply.cleanup.ok !== false;
+        insightBatchNotice = clean
+          ? t("已停止批次：取消 {n} 个未完成步骤。", {n: insightBatchCancelTotal})
+          : t("已停止批次：取消 {n} 个步骤，但 Windows 清理未确认。", {n: insightBatchCancelTotal});
+        insightBatchCancelTotal = 0;
       }
     }
     setTimeout(() => { renderInsightBatchRoster(); refresh(); }, 0);
+    if (more) setTimeout(() => window.insightBatchCancelStep(), 0);
     return true;
   }
   if (action === "llmSettings") {

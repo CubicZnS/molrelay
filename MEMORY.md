@@ -415,3 +415,10 @@ during failures. A language switch must not advance the timestamp.
 - 12 条恢复：batch 8b8f34450439416db45915b79e07a913 的 v10-c001..v12-c004（12 GB，engine_failed）按原 step key 为 label 逐条 `/jobs/{id}/recover` 成 one-step batch（新 id：30c4f8c7… v10-c001、876726fb… v10-c002、43fa5748… v10-c003、deac4457… v10-c004、8c801e12… v11-c001、913b18e8… v11-c002、c3b82b65… v11-c003、5ee1a158… v11-c004、213569ba… v12-c001、b0b8e389… v12-c002、d00bd9eb… v12-c003、45e2ed3a… v12-c004）；原 36 条 succeeded 未动。20:45 启动两个 Worker，win01 领到 v10-c001 并在跑，win02 因实测 commit 余量 11.52 GiB 不足而等待（自动串行）。
 - 验证：本地 213 tests、ruff、mypy、compileall、node --check 全过；Windows focused 26 tests 过。修正后两个 slot 各跑 12 GB/8 线程 water 都 normal（18.69 s / 18.88 s，非同时）；详见 docs/Windows-Test-Report.md 末节。
 - panel 60–67（和这个未提交批次同树）：删装饰英文小字/重复统计，统一首答与追问卡片；工作台是主界面，进入运行台/返回工作台并保留状态，三按钮移到工作台右上；左栏按「今天/昨天/更早」列研究会话（每批一个入口，独立任务各一条），可搜索重命名、显示「已回传 x/y」，点击子任务只换右栏详情不重置讨论/草稿；右栏批次子任务可点；mini 已结束上限 50→200 并补齐跨边界批次的早期步骤，snapshot 保留 step 并把实时优化步单独放 optimization_step。
+
+## 2026-12-27 晚 · build 68：恢复步骤归回原批次会话
+
+- 用户指出恢复的 12 条在左栏是 12 个单独对话，不符合 build 67「每批一个入口」。`panel/studio.js` 新增 studioRecoveryBatch / studioConversationId / studioReplacedJobs / studioConversationMembers / studioConversationKind：job.recovered_from 指向的源 job 属于某批次时，把恢复行归入该批次会话；被恢复的旧 failed 行不进有效成员集（48 步 = 36 原成功 + 12 恢复）。
+- studioRenderList 用有效成员分组（搜索含 recovered_from）；studioSelectStep、studioOpenConversation、studioOpenTask、批次解读按钮、renderInsightBatchRoster 全走会话成员；insightBatchStop 改成按活动子批次 id 顺序发 batchCancel（insightBatchCancelQueue、累加 cancelled_steps，最多 6 次）。
+- 无头 Chrome（真实 snap）验证：会话 36→24，原批次行「计算中 · 已回传 42/48」，右侧 48 行；点恢复的 v10-c001 子行 selected=child id；模拟全 succeeded 后行「已回传 48/48」、dot=succeeded、停止按钮隐藏；停止模拟发 6 个 batchCancel，提示取消 6 个。
+- Build68 安装：/tmp/MolRelay-build68.app，备份 /tmp/MolRelay-build67-backup-1798379899.app，旧 pid 62465 → 新 pid 70355。local 213 tests、ruff、mypy、compileall、node --check 全过（test_panel 断言改新 helper）。
