@@ -452,4 +452,3 @@ during failures. A language switch must not advance the timestamp.
 - 用户说回复「防御性太强」「精简一点 问什么答什么」。重写 DISCUSSION_SYSTEM_PROMPT：允许在用户要排序时给「探索性排序（非 conformer_v1 正式结果）」，按同溶剂组内 delta_g_kj_mol 排，不跨溶剂混排；保留科学状态规则但不反复免责声明；先结论、限制一次、不说教。
 - 实际用新提示词（+ refreshed reminder）调 deepseek-flash：用户问「溶剂致变色有什么作用」得到直接的分节回答，说明缺少激发能并列出可用的基态数据。
 - Build72 Info 72；216 tests/ruff/mypy/compileall OK。安装 /private/tmp/MolRelay-build72.app，备份 /private/tmp/MolRelay-build71-backup-1798385187.app，旧 pid 76893 → 新 pid 77733。
-
