@@ -69,15 +69,15 @@ The record binds the attempt to a map of process IDs and creation times.
 It expires after 10 seconds. The worker checks the live process identity
 and measures private bytes itself. No observer is required in steady state.
 
-The commit budget normally uses current free commit. When Windows has
-contracted a single automatically managed pagefile, the worker may count
-regrowth up to the earlier observed system commit peak, capped at 3.25 GiB.
-This requires at least 10 GiB of current free commit and 16 GiB of disk space
-on the verified pagefile volume. The OS can still refuse growth. No pagefile
-settings are changed.
+The commit budget uses the lower live sample around peer measurement.
+No future pagefile growth is assumed. A slot persists failures.json and
+pauses after two consecutive failures or one nonzero exit with zero log
+bytes. Successful delivery clears the streak. After diagnosis, archive
+the affected slot's file and restart that worker.
 
 Dual workers split whole cores of each efficiency class evenly when the
-topology allows it and the requested thread count fits. The worker restores
+topology allows it and the requested thread count fits. Both masks retain
+the highest logical CPU's whole core for Gaussian 16W. The worker restores
 its own mask after execution. The queue retains the original input and FIFO
 order among eligible jobs, so faster slots never have to wait for equal counts.
 
@@ -95,7 +95,7 @@ The status view uses the owner's existing authenticated SSH profiles
 `mac-mini` and `win`. The refresh request has no arguments.
 Two bundled, fixed Python probes return JSON metadata to the local collector.
 The controller probe opens the deployed v0.2 SQLite queue read-only, checks the
-loopback API separately and reports active jobs plus the latest 50 closed jobs.
+loopback API separately and reports active jobs plus the latest 200 closed jobs, including any older siblings of listed batches. The panel preserves the batch step key in `step` and exposes the live Gaussian iteration separately as `optimization_step`.
 The Windows v0.3 probe inspects pending attempts and their progress files.
 Join by job ID, attempt and worker before displaying a verified process.
 Missing telemetry means unknown. An expired heartbeat does not change ownership.

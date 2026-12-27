@@ -93,7 +93,9 @@ def merge(mini: Mini | None, win: Windows | None) -> dict:
             job["state"] = "stale" if job["age"] > 60 else "claimed"
             for live in attempts:
                 if (live.worker, live.id, live.attempt) == (job["worker"], job["id"], attempt):
-                    job.update(live.model_dump(exclude={"attempt"}))
+                    # Batch step names and Gaussian optimization steps are independent.
+                    job.update(live.model_dump(exclude={"attempt", "step"}))
+                    job["optimization_step"] = live.step
                     break
     return {
         "version": "panel-v1",

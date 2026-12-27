@@ -76,8 +76,10 @@ class WindowsPairTest(unittest.TestCase):
         layout = [(i, i // 2 if i < 12 else i, int(i < 12)) for i in cpus]
         left = partition(layout, cpus, "win01", 8)
         right = partition(layout, cpus, "win02", 8)
-        self.assertEqual(left, [0, 1, 4, 5, 8, 9, 12, 14])
-        self.assertEqual(sorted(left + right), cpus)
+        self.assertEqual(left, [0, 1, 4, 5, 8, 9, 12, 14, 15])
+        self.assertEqual(right, [2, 3, 6, 7, 10, 11, 13, 15])
+        self.assertEqual(sorted(set(left + right)), cpus)
+        self.assertEqual(set(left) & set(right), {15})
         self.assertEqual(partition(layout, cpus, "win01", 9), cpus)
         self.assertEqual(partition(layout, cpus[:12], "win02", 8), cpus[:12])
         self.assertEqual(partition(layout[:-1], cpus[:-1], "win01", 4), cpus[:-1])
@@ -126,20 +128,15 @@ class WindowsPairTest(unittest.TestCase):
             proc.cwd.return_value = str(self.root / "wrong")
             self.assertEqual(used(), 0)
 
-    def test_managed_pagefile_credit_is_bounded_by_previous_peak_and_disk(self):
-        from molrelay.winpair import commit_budget, managed_volume
+    def test_admission_uses_lower_live_commit_sample_without_predicted_growth(self):
+        from molrelay.winpair import commit_snapshot
 
-        managed_volume.cache_clear()
-        self.addCleanup(managed_volume.cache_clear)
-        with patch("molrelay.winpair.subprocess.run") as probe:
-            probe.return_value.stdout = b"C:\\\r\n"
-            self.assertEqual(managed_volume(), "C:\\")
-        free = 12 * GIB
-        self.assertEqual(commit_budget(free, 3 * GIB, 100 * GIB), 15 * GIB)
-        self.assertEqual(commit_budget(free, 10 * GIB, 100 * GIB), free + 3328 * 1024**2)
-        self.assertEqual(commit_budget(free, 3 * GIB, 8 * GIB), free)
-        self.assertEqual(commit_budget(free, -2 * GIB, 100 * GIB), free)
-        self.assertEqual(commit_budget(GIB, 3 * GIB, 100 * GIB), GIB)
+        with (
+            patch("molrelay.winpair.commit_free", side_effect=[15 * GIB, 12 * GIB]) as free,
+            patch("molrelay.winpair.peer_usage", return_value=(None, 0)),
+        ):
+            self.assertEqual(commit_snapshot(self.root, "win01"), (12 * GIB, None, 0))
+            self.assertEqual(free.call_args_list, [call(), call()])
 
     def test_commit_guard_counts_reserved_peer_only_once(self):
         self.submit()

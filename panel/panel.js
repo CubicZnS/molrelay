@@ -197,7 +197,7 @@ function details() {
   add(t("计算设置"),job.model);
   add(t("资源"),job.resources);
   add(t("计算阶段"), job.phase ? t(phases[job.phase] ?? job.phase) : null);
-  add(t("优化步数"),job.step);
+  add(t("优化步数"),job.optimization_step);
   add(t("SCF 循环"),job.cycle);
   add(t("SCF 完成次数"),job.events);
   add(t("计算用时"),job.seconds != null ? t("{n} 秒", {n:job.seconds}) : null);
@@ -235,24 +235,7 @@ function row(job) {
   button.append(label,badge(job.state),worker,
     element("span",timestamp(job.created)),element("span",ago(job.age)),icon("m9 5 7 7-7 7"));
   button.dataset.id = job.id;
-  button.onclick = () => {
-    if (job.id !== selected) $("#review").hidden = true;
-    selected = job.id;
-    localCubes = [];
-    $("#cloud-status").textContent = "";
-    if (job.state === "succeeded") requestCubeFiles();
-    $("#download p").textContent = t("校验文件后保存到所选文件夹");
-    $("#download p").className = "";
-    $("#recover-hint").textContent = t("旧任务将标记为失败，并用相同输入新建一个任务重新排队。");
-    $("#recover-hint").className = "";
-    $("#cancel-hint").textContent = t("取消任务会终止相关进程，并删除本次计算的文件。");
-    $("#cancel-hint").className = "";
-    $("#append-hint").textContent = t("该任务没有申请电子结构文件，可用已下载的 job.fchk 直接追加生成，不重跑 SCF。");
-    $("#append-hint").className = "";
-    clearDownloadProgress();
-    details();
-    window.studioOpenTask(job.id);
-  };
+  button.onclick = () => window.studioOpenTask(job.id);
   return button;
 }
 
@@ -273,7 +256,7 @@ function openProjectDialog(id) {
   $("#projectDialog").dataset.group = id;
   const input = $("#projectName");
   input.value = projectNames[id] || "";
-  input.placeholder = groupName(id);
+  input.placeholder = jobs.find(job => !job.batch && job.id === id)?.name || groupName(id);
   $("#projectDialog").showModal();
   input.focus();
   input.select();
@@ -296,6 +279,7 @@ $("#projectSave").onclick = () => {
     window.webkit.messageHandlers.names.postMessage({id,name});
   }
   $("#projectDialog").close();
+  if (insightTarget?.id === id) setInsightTitle();
   render();
 };
 
@@ -312,7 +296,7 @@ function batchNode(id, members, info = batchSummaries.get(id)) {
   title.append(element("b",groupName(id)));
   if (id !== otherGroup) title.append(element("code",id.slice(0,8)));
   const counts = info?.counts || stateCounts(members);
-  const bits = [t("{n} 步", {n:info?.total ?? members.length})];
+  const bits = [];
   for (const state of stateOrder) {
     if (counts[state]) bits.push(t((badges[state] || [state])[0]) + " " + counts[state]);
   }
@@ -341,9 +325,7 @@ function batchNode(id, members, info = batchSummaries.get(id)) {
       event.preventDefault();
       event.stopPropagation();
       if (operation) return;
-      const first = jobs.find(job => job.batch === id);
-      if (first) studioSelectJob(first.id);
-      else startResultDiscussion({kind: "batch", id});
+      studioOpenConversation({kind:"batch", id});
     };
     actions.append(insight);
   }
@@ -487,7 +469,7 @@ function paintSnapshot(incoming) {
     if (age > 60) messages.push(t("{name} 上次通信在 {age}，无法仅凭心跳确定进程状态", {name,age:ago(age)}));
   }
   if (shown && !shown.api && available) messages.push(t("仅显示已保存的队列"));
-  if (shown?.truncated) messages.push(t("仅显示最近 50 条已结束任务"));
+  if (shown?.truncated) messages.push(t("显示最近 200 条已结束任务及相关批次的完整步骤"));
   $("#note").textContent = messages.join(" · ");
   render();
 }

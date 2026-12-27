@@ -106,8 +106,7 @@ function renderInsightBatchRoster() {
   const countText = order.filter(state => counts[state]).map(state => {
     return t((badges[state] || [state])[0]) + " " + counts[state];
   }).join(" · ");
-  $("#insightBatchSummary").textContent = t("{n} 步", {n: members.length}) +
-    (countText ? " · " + countText : "") + " · " + t("含未完成步骤");
+  $("#insightBatchSummary").textContent = countText || t("运行台记录");
   $("#insightBatchStopHint").textContent = insightBatchNotice;
   const keys = new Map();
   for (const step of (insightReply?.digest?.steps || [])) {
@@ -117,6 +116,8 @@ function renderInsightBatchRoster() {
   const ordered = [...members].sort((a, b) =>
     keyOf(a).localeCompare(keyOf(b), undefined, {numeric: true}) || a.id.localeCompare(b.id));
   const host = $("#insightBatchRows");
+  const scrollTop = host.scrollTop;
+  const focus = host.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   host.replaceChildren();
   if (!ordered.length) {
     host.append(element("p", t("队列里还没有这个批次的步骤。"), "insight-batch-empty"));
@@ -127,7 +128,12 @@ function renderInsightBatchRoster() {
     }
     host.append(head);
     for (const job of ordered) {
-      const row = element("div", null, "insight-batch-row");
+      const row = element("button", null, "insight-batch-row");
+      row.type = "button";
+      row.setAttribute("aria-pressed", String(job.id === selected));
+      row.setAttribute("aria-controls", "insightTaskDetails");
+      row.title = [keyOf(job), job.name, job.id, job.model].join(" · ");
+      row.onclick = () => studioSelectStep(job.id);
       row.dataset.id = job.id;
       const task = element("span", null, "insight-batch-task");
       const name = jobName(job.name);
@@ -146,8 +152,10 @@ function renderInsightBatchRoster() {
         element("span", ago(job.age))
       );
       host.append(row);
+      if (focus === job.id) row.focus({preventScroll:true});
     }
   }
+  host.scrollTop = scrollTop;
   const active = ordered.filter(insightBatchIsActive);
   const stop = $("#insightBatchStop");
   stop.hidden = active.length === 0;
@@ -159,19 +167,28 @@ function insightName(target = insightTarget) {
   if (!target) return "";
   if (target.kind === "job") {
     const job = jobs.find(item => item.id === target.id);
-    return job ? job.name : target.id.slice(0, 8);
+    return projectNames[target.id] || job?.name || target.id.slice(0, 8);
   }
   return groupName(target.id);
 }
 
 function setInsightTitle(prefix = "结果讨论 · {name}") {
-  $("#insightTitle").textContent = t(prefix, {name: insightName()});
+  const title = $("#insightTitle");
+  const name = insightName();
+  setFormulaTitle(title, name);
+  title.prepend(t(prefix, {name: ""}));
+  title.title = t(prefix, {name});
 }
 
 function setFollowHint(text, error = false) {
   const node = $("#insightFollowHint");
   node.className = error ? "error" : "";
   node.textContent = text || "";
+}
+
+function insightElapsedText(seconds) {
+  return seconds != null && Number.isFinite(Number(seconds))
+    ? t("模型用时 {n} 秒", {n: Number(seconds).toFixed(1)}) : "";
 }
 
 function insightTurnNode(turn) {
@@ -186,12 +203,11 @@ function insightTurnNode(turn) {
   wrap.append(user);
   const assistant = document.createElement("div");
   assistant.className = "insight-turn assistant";
-  assistant.append(element("div", t("AI 基于证据回答"), "turn-role"));
   if (turn.reasoning) {
     const details = document.createElement("details");
     details.className = "turn-reasoning";
     details.open = Boolean(turn.streaming) || Boolean(turn.reasoningOpen);
-    details.append(element("summary", t("思考过程（模型返回的 reasoning）")));
+    details.append(element("summary", t("思考过程")));
     details.append(element("pre", turn.reasoning));
     details.ontoggle = () => { turn.reasoningOpen = details.open; };
     assistant.append(details);
@@ -207,13 +223,8 @@ function insightTurnNode(turn) {
   }
   if (turn.error) assistant.append(element("p", turn.error, "turn-error"));
   if (turn.cancelled) assistant.append(element("p", t("讨论已取消。"), "turn-meta"));
-  if (turn.meta) {
-    const bits = [];
-    if (turn.meta.model) bits.push(turn.meta.model);
-    if (turn.meta.elapsed_seconds != null) bits.push(t("模型用时 {n} 秒", {n: Number(turn.meta.elapsed_seconds).toFixed(1)}));
-    if (turn.meta.usage && turn.meta.usage.total_tokens != null) bits.push(turn.meta.usage.total_tokens + " tokens");
-    if (bits.length) assistant.append(element("p", bits.join(" · "), "turn-meta"));
-  }
+  const elapsed = insightElapsedText(turn.meta?.elapsed_seconds);
+  if (elapsed) assistant.append(element("p", elapsed, "turn-meta"));
   wrap.append(assistant);
   return wrap;
 }
@@ -237,24 +248,10 @@ function renderInsight(reply) {
   setInsightTitle();
   const meta = $("#insightMeta");
   meta.replaceChildren();
-  const coverage = digest.coverage;
-  const scientific = coverage.scientific_counts || {};
-  const states = coverage.state_counts || {};
   if (insightTarget.kind === "job") meta.append(element("span", t("单任务")));
-  for (const text of [
-    t("{n} 步", {n: coverage.total}),
-    t("正常 {n}", {n: scientific.normal || 0}),
-    t("需复核 {n}", {n: scientific.review || 0}),
-    t("失败 {n}", {n: states.failed || 0}),
-  ]) meta.append(element("span", text));
   meta.append(element("code", batch.id));
-  const model = reply.analysis && reply.analysis.model;
-  if (model) meta.append(element("span", "LLM · " + model));
-  const elapsed = Number(reply.analysis && reply.analysis.elapsed_seconds);
-  if (Number.isFinite(elapsed)) {
-    meta.append(element("span", t("模型用时 {n} 秒", {n: elapsed.toFixed(1)})));
-  }
-  if (batch.state === "open") meta.append(element("span", t("批次尚未结束；这是当前快照。")));
+  $("#insightInitial").hidden = false;
+  $("#insightElapsed").textContent = insightElapsedText(reply.analysis.elapsed_seconds);
   if (Array.isArray(reply.local_paths) && reply.local_paths.length) {
     meta.append(element("span", t("本地结果：{path}", {path: reply.local_paths[0]})));
   }
@@ -293,7 +290,7 @@ function renderInsight(reply) {
     insightHistory = [{role: "assistant", content: reply.analysis.text}];
   }
   const reasoning = String(reply.analysis.reasoning_text || "").trim();
-  const reasoningWasOpen = $("#insightReasoning").open;
+  const reasoningWasOpen = !$("#insightReasoning").hidden && $("#insightReasoning").open;
   $("#insightReasoning").hidden = !reasoning;
   $("#insightReasoning").open = reasoningWasOpen;
   $("#insightReasoningText").textContent = reasoning;
@@ -421,6 +418,8 @@ function beginInsightLive(target) {
     t(target.kind === "job" ? "正在读取任务结果…" : "正在读取批次结果…")));
   $("#insightLive").textContent = t("正在读取结果并准备证据摘要…");
   $("#insightTable").querySelector("tbody").replaceChildren();
+  $("#insightInitial").hidden = true;
+  $("#insightElapsed").textContent = "";
   $("#insightText").textContent = "";
   $("#insightSaved").textContent = "";
   $("#insightEvidenceCode").textContent = "";
@@ -445,18 +444,6 @@ function startResultDiscussion(target, fresh = false) {
   send("resultOpen", {target: {kind: target.kind, id: target.id}, force: Boolean(fresh)});
 }
 
-window.openResultDiscussionForJob = function (jobId) {
-  const job = jobs.find(item => item.id === jobId);
-  if (!job) return;
-  if (job.batch) {
-    const hasResult = jobs.some(item => item.batch === job.batch && item.state === "succeeded");
-    if (hasResult) return startResultDiscussion({kind: "batch", id: job.batch});
-    return showNoResult(job);
-  }
-  if (job.state === "succeeded") return startResultDiscussion({kind: "job", id: job.id});
-  return showNoResult(job);
-};
-
 function showNoResult(job) {
   insightBatchNotice = "";
   setInsightSidebar(false);
@@ -470,8 +457,10 @@ function showNoResult(job) {
   insightDialog.dataset.kind = insightTarget.kind;
   setInsightTitle();
   $("#insightMeta").replaceChildren(element("span", t("暂无可讨论的结果")));
-  $("#insightLive").textContent = t("这个任务还没有成功回传的结果，暂时不能与 AI 讨论。可在下方展开任务详情查看状态和参数。");
+  $("#insightLive").textContent = t("尚无成功回传的结果。请在右侧详情中查看任务状态和参数。");
   $("#insightTable").querySelector("tbody").replaceChildren();
+  $("#insightInitial").hidden = true;
+  $("#insightElapsed").textContent = "";
   $("#insightText").textContent = "";
   $("#insightSaved").textContent = "";
   $("#insightEvidenceCode").textContent = "";
@@ -554,6 +543,7 @@ window.insightProgress = function (payload) {
   }
   if (!["batchExplain", "jobExplain", "resultOpen"].includes(operation) || !insightStream) return;
   const stream = insightStream;
+  $("#insightInitial").hidden = false;
   if (payload.phase === "digest" && payload.digest) {
     stream.digest = payload.digest;
     renderInsight({digest: payload.digest, analysis: {text: "", reasoning_text: "", model: ""}, saved: ""});
@@ -636,6 +626,7 @@ window.insightOperatorResult = function (action, reply) {
       syncInsightButtons();
       if (window.studioInsightOpen?.()) {
         $("#insightLive").textContent = "";
+        $("#insightInitial").hidden = false;
         $("#insightText").textContent = t("结果讨论失败：{error}", {error: translateDiagnostic(reply.error)});
       }
       showInsightError(reply.error);

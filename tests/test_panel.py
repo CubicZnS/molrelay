@@ -15,7 +15,7 @@ from molrelay.batches import Batch, BatchStep, Budget
 from molrelay.contracts import Claim, Submission, uid
 from molrelay.deck import Quantum
 from molrelay.local import local_queue
-from panel.mini import queue
+from panel.mini import CLOSED_LIMIT, queue
 from panel.snapshot import Mini, Windows, merge
 from panel.windows import inspect_worker
 
@@ -79,6 +79,28 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(summary.counts, {"queued": 1, "waiting": 1})
         self.assertEqual(raw["batches"][0]["id"], batch.id)
 
+    def test_history_includes_older_steps_of_visible_batches(self):
+        batch = Batch(
+            label="History test",
+            budget=Budget(max_jobs=2, max_parallel=1),
+            steps=[BatchStep(key=key, job=self.body.job) for key in ("first", "second")],
+        )
+        self.op.request("/batches", batch)
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("UPDATE jobs SET state='cancelled', updated=0 WHERE step='first'")
+            for i in range(CLOSED_LIMIT):
+                db.execute(
+                    "INSERT INTO jobs(id, job, state, created, updated) VALUES(?,?,?,?,?)",
+                    (uid(), self.body.job.model_dump_json(), "cancelled", i + 1, i + 1),
+                )
+        raw = queue(self.db)
+        self.assertTrue(raw["truncated"])
+        self.assertEqual(len(raw["jobs"]), CLOSED_LIMIT + 3)
+        self.assertEqual(
+            {j["step"] for j in raw["jobs"] if j["batch"] == batch.id}, {"first", "second"}
+        )
+        Mini.model_validate({"api": True, **raw})
+
     def test_verified_process_and_delivery(self):
         ticket = self.worker.request("/claim", self.claim)
         node = self.root / "win01"
@@ -102,6 +124,11 @@ class PanelTest(unittest.TestCase):
             live = Windows.model_validate({"attempts": inspect_worker(self.root)})
             job = self.snapshot(live)
             self.assertEqual((job["state"], job["phase"], job["cycle"]), ("running", "scf", 7))
+            mini = Mini.model_validate({"api": True, **queue(self.db)})
+            mini.jobs[0].step = "water-opt"
+            live.attempts[0].step = 7
+            merged = merge(mini, live)["mini"]["jobs"][0]
+            self.assertEqual((merged["step"], merged["optimization_step"]), ("water-opt", 7))
             live.attempts[0].attempt = uid()
             self.assertEqual(self.snapshot(live)["state"], "claimed")
             process.cwd.return_value = str(self.root)
@@ -113,14 +140,14 @@ class PanelTest(unittest.TestCase):
 
     def test_old_active_jobs_are_never_hidden(self):
         with closing(sqlite3.connect(self.db)) as db, db:
-            for i in range(51):
+            for i in range(CLOSED_LIMIT + 1):
                 db.execute(
                     "INSERT INTO jobs(id, job, state, created, updated) VALUES(?,?,?,?,?)",
                     (uid(), self.body.job.model_dump_json(), "cancelled", i, i),
                 )
         snapshot = queue(self.db)
         self.assertTrue(snapshot["truncated"])
-        self.assertEqual(len(snapshot["jobs"]), 51)
+        self.assertEqual(len(snapshot["jobs"]), CLOSED_LIMIT + 1)
         self.assertEqual(snapshot["jobs"][0]["id"], self.body.id)
 
     def test_panel_language_and_math_assets(self):
@@ -183,15 +210,28 @@ class PanelTest(unittest.TestCase):
         self.assertIn('id="studioTaskView"', html)
         self.assertIn('id="studioPlanView"', html)
         self.assertIn('id="studioList"', html)
+        for label in ("eyebrow", "colophon", "studio-list-label", "insight-disclaimer"):
+            self.assertNotIn(label, html)
+        self.assertNotIn("LLM · ", studio)
+        self.assertNotIn("LLM · ", (root / "insight.js").read_text(encoding="utf-8"))
         self.assertIn('id="agentThread"', html)
-        self.assertIn('id="agentOpen"', html)
+        ledger, workspace = html.split('<section id="studio"', 1)
+        self.assertIn('id="returnStudio"', ledger)
+        self.assertIn('id="enterLedger"', workspace)
+        for action in ("recoverAll", "newBatch", "new"):
+            self.assertNotIn(f'id="{action}"', ledger)
+            self.assertEqual(workspace.count(f'id="{action}"'), 1)
         self.assertIn('src="studio.js"', html)
         self.assertIn("window.studioOpenTask(job.id)", script)
         self.assertNotIn("dialog.showModal();", script.replace("HTMLDialogElement", ""))
         self.assertIn("window.studioOperatorResult", studio)
         self.assertIn("window.agentProgress", studio)
-        self.assertIn("groups.set(otherGroup, singles)", studio)
-        self.assertIn("const singles = visible.filter(job => !job.batch);", studio)
+        self.assertIn("job.batch || job.id", studio)
+        self.assertNotIn("studioExpandedBatches", studio)
+        self.assertNotIn("studio-batch-head", studio)
+        insight = (root / "insight.js").read_text(encoding="utf-8")
+        self.assertIn("studioSelectStep(job.id)", insight)
+        self.assertIn('row.setAttribute("aria-pressed"', insight)
         css = (root / "panel.css").read_text(encoding="utf-8")
         self.assertNotIn("linear-gradient(180deg, rgba(31,69,201,.07), transparent 34%)", css)
         self.assertIn("window.studioOpenInsight", studio)

@@ -3,14 +3,11 @@
 import ctypes
 import json
 import re
-import shutil
 import struct
-import subprocess
 import sys
 import time
 from collections import defaultdict
 from contextlib import contextmanager
-from functools import lru_cache
 from pathlib import Path
 
 import psutil
@@ -21,11 +18,11 @@ from .contracts import WINDOWS_SLOTS, Claim
 def partition(
     topology: list[tuple[int, int, int]], allowed: list[int], worker: str, threads: int
 ) -> list[int]:
-    """Split whole physical cores by efficiency class and SMT width, or keep the OS mask."""
+    """Divide whole cores, retaining the last logical CPU for Gaussian 16W."""
     physical: dict[tuple[int, int], list[int]] = defaultdict(list)
     for logical, core, efficiency in topology:
         physical[efficiency, core].append(logical)
-    if sorted(allowed) != sorted(cpu for cpu, _, _ in topology):
+    if not allowed or sorted(allowed) != sorted(cpu for cpu, _, _ in topology):
         return allowed
     groups: dict[tuple[int, int], list[list[int]]] = defaultdict(list)
     for (efficiency, _), siblings in sorted(physical.items()):
@@ -34,7 +31,13 @@ def partition(
         return allowed
     slot = WINDOWS_SLOTS.index(worker)
     mask = sorted(cpu for group in groups.values() for pair in group[slot::2] for cpu in pair)
-    return mask if len(mask) >= threads else allowed
+    if len(mask) < threads:
+        return allowed
+    # 16W A.03 crashes in g16 and its links when the highest CPU is
+    # excluded. Keep that core available without splitting SMT siblings.
+    last = max(allowed)
+    shared = next(siblings for siblings in physical.values() if last in siblings)
+    return sorted(set(mask).union(shared))
 
 
 def topology() -> list[tuple[int, int, int]]:
@@ -84,38 +87,7 @@ def slot_affinity(worker: str, threads: int):
         process.cpu_affinity(original)
 
 
-@lru_cache(maxsize=1)
-def managed_volume() -> str | None:
-    """Only consider elastic headroom on a verified system-managed volume."""
-    query = (
-        "$ErrorActionPreference='Stop';"
-        "if ((Get-CimInstance Win32_ComputerSystem).AutomaticManagedPagefile) {"
-        "$files=@(Get-CimInstance Win32_PageFileUsage);"
-        "if ($files.Count -eq 1) { [IO.Path]::GetPathRoot($files[0].Name) }}"
-    )
-    try:
-        result = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", query],
-            capture_output=True,
-            timeout=12,
-            check=True,
-            creationflags=0x08000000,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    volume = result.stdout.decode("ascii", "ignore").strip()
-    return volume if re.fullmatch(r"[A-Za-z]:\\", volume) else None
-
-
-def commit_budget(free: int, prior_peak_gap: int, volume_free: int) -> int:
-    """Allow bounded regrowth after Windows contracts its managed pagefile."""
-    gib = 1024**3
-    if free < 10 * gib or volume_free < 16 * gib:
-        return free
-    return free + min(max(0, prior_peak_gap), 3328 * 1024**2)
-
-
-def commit_free(*, elastic: bool = False) -> int:
+def commit_free() -> int:
     """GetPerformanceInfo returns counts in native pages, including the pagefile."""
 
     class PerformanceInfo(ctypes.Structure):
@@ -137,17 +109,7 @@ def commit_free(*, elastic: bool = False) -> int:
     info = PerformanceInfo()
     if not ctypes.windll.psapi.GetPerformanceInfo(ctypes.byref(info), ctypes.sizeof(info)):
         raise OSError("Cannot measure Windows commit headroom")
-    free = max(0, (info.limit - info.total) * info.page_size)
-    if not elastic or info.peak <= info.limit or free < 10 * 1024**3:
-        return free
-    volume = managed_volume()
-    if not volume:
-        return free
-    try:
-        disk = shutil.disk_usage(volume).free
-    except OSError:
-        return free
-    return commit_budget(free, (info.peak - info.limit) * info.page_size, disk)
+    return max(0, (info.limit - info.total) * info.page_size)
 
 
 def _verified_process(proc: psutil.Process, folder: Path) -> bool:
@@ -197,7 +159,6 @@ def peer_usage(root: Path, worker: str) -> tuple[str | None, int]:
 
 def commit_snapshot(root: Path, worker: str) -> tuple[int, str | None, int]:
     # Bracket the peer sample so memory released mid-scan cannot be credited twice.
-    managed_volume()
-    before = commit_free(elastic=True)
+    before = commit_free()
     attempt, used = peer_usage(root, worker)
-    return min(before, commit_free(elastic=True)), attempt, used
+    return min(before, commit_free()), attempt, used

@@ -407,3 +407,11 @@ during failures. A language switch must not advance the timestamp.
 - 新研究规划 handler 变 agentNewThread→agentStructure=null→verified=false→studioOpenPlan()。无会话历史，重开回欢迎屏。
 - 验证：无头 Chrome fresh：sessionList=null, welcome true, dialog false；预置旧的 2 个 localStorage key 后 reload→都为 null, sessionList 无；设结构 CCO→submit→title 变目标、reply→usage 123 tokens；新研究规划→thread0/structure null/welcome；无异常。193 tests（test_panel assertNotIn studioSessionList/STUDIO_SESSIONS_KEY）、ruff/mypy/swiftc 全过。
 - Build58：/tmp/MolRelay-build58.app，备份 /tmp/MolRelay-build57-backup-1798356939.app，旧 pid 32338 → 新 pid 33944，Info 58；docs 更新。
+
+## 2026-12-27 下午-晚 · Windows 双 Worker 均衡调度 + 12 条恢复（panel 2.0 build 59→67）
+
+- 双 Worker 调度（commit 0269614）：win01/win02 各一个登录计划任务、各带 `--dual`、独立数据目录锁。新增 `molrelay/winpair.py`、`/claim/windows-v2` 和 `windows-v2.required` 标记（拒绝旧版高斯领取 426）。同事务限制 16 逻辑 CPU、24 GiB；按 `commit_free_bytes`、peer attempt/private bytes、可用内存、磁盘与同机预算准入。CPU 按能效核组和 SMT 宽度整核拆分，worker 执行前设掩码、结束后还原。旧 v1 路由保留。
+- 实机调试：排除最高逻辑 CPU 15 时 g16/link 会在启动后 0xC0000005（1 GB 水也会），把掩码对调则故障换边；改为两端都保留最高 CPU 所在整核。最终 8 线程掩码 win01 [0,1,4,5,8,9,12,14,15]，win02 [2,3,6,7,10,11,13,15]。提交预算只认 `commit_snapshot` 前后两次实测的较小值，不再预支 pagefile 增长。新增 failures.json：连续两次失败，或一次非零退出且日志 0 字节则暂停（成功清空）；`pending.json` 不能删，不得原地重试已领取 attempt。
+- 12 条恢复：batch 8b8f34450439416db45915b79e07a913 的 v10-c001..v12-c004（12 GB，engine_failed）按原 step key 为 label 逐条 `/jobs/{id}/recover` 成 one-step batch（新 id：30c4f8c7… v10-c001、876726fb… v10-c002、43fa5748… v10-c003、deac4457… v10-c004、8c801e12… v11-c001、913b18e8… v11-c002、c3b82b65… v11-c003、5ee1a158… v11-c004、213569ba… v12-c001、b0b8e389… v12-c002、d00bd9eb… v12-c003、45e2ed3a… v12-c004）；原 36 条 succeeded 未动。20:45 启动两个 Worker，win01 领到 v10-c001 并在跑，win02 因实测 commit 余量 11.52 GiB 不足而等待（自动串行）。
+- 验证：本地 213 tests、ruff、mypy、compileall、node --check 全过；Windows focused 26 tests 过。修正后两个 slot 各跑 12 GB/8 线程 water 都 normal（18.69 s / 18.88 s，非同时）；详见 docs/Windows-Test-Report.md 末节。
+- panel 60–67（和这个未提交批次同树）：删装饰英文小字/重复统计，统一首答与追问卡片；工作台是主界面，进入运行台/返回工作台并保留状态，三按钮移到工作台右上；左栏按「今天/昨天/更早」列研究会话（每批一个入口，独立任务各一条），可搜索重命名、显示「已回传 x/y」，点击子任务只换右栏详情不重置讨论/草稿；右栏批次子任务可点；mini 已结束上限 50→200 并补齐跨边界批次的早期步骤，snapshot 保留 step 并把实时优化步单独放 optimization_step。

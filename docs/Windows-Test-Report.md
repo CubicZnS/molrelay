@@ -382,3 +382,43 @@ or sign-out test was performed during active calculations.
   Different calculation stages and the legacy primary preclude drawing
   throughput conclusions. An interactive non-elevated probe verified that
   the next primary can identify and measure the secondary without an observer.
+
+### Gaussian launch and pause correction · 2026-12-27
+
+The previous mask excluded logical CPU 15 on the primary. A 1 GB water job
+reproduced 0xC0000005 even alone. Swapping masks moved the fault between
+directories. Swapping CPUs 14 and 15 moved it again. Changing the mask
+after the first log write also crashed a link. Both slots now retain the
+last whole core and still request eight threads each. This is a workstation
+observation, not a claim about the internals of Gaussian.
+
+One paired 12 GB trial exited mid-run and a repeat passed. Admission now
+uses only measured commit, with no projected pagefile growth. The slot
+stops after two consecutive failed attempts or one nonzero exit with zero
+log bytes. After diagnosis, archive the affected slot's failures.json and
+start its logon task. Do not remove pending.json or retry a ticket in place.
+Local suite 213 passed. Windows focused suite 26 passed.
+
+After that mask correction, a 12 GB / 8-thread water Opt+Freq on each slot
+returned normal: win01 20:36:24-43 (18.69 s, 5 SCF events, 117297 log bytes),
+win02 20:36:58-37:17 (18.88 s, 5 SCF events, 117334 log bytes); both
+formchk runs exited 0 and wrote a 102332-byte fchk. The runs were 34 s
+apart, so this confirms the launch placement, not simultaneous throughput.
+Commit free was about 11-12 GiB while each ran.
+
+The 12 `engine_failed` steps v10-c001..v12-c004 were then recovered, one
+request per step, preserving the step key as the one-step batch label and
+the identical 12 GB request (the old job IDs remain failed and are linked
+by `recovered_from`). The new job IDs, in step order, were:
+30c4f8c7802bf5ac5579844248d7b33a, 876726fbe10545e9e0f2ec5485186851,
+43fa57482ca608306230de43c4172143, deac44570764dc5c0ff371c5b6b250b3,
+8c801e127723f0f3b9173a7cddd5cee0, 913b18e8d53b48af7cf6f46db1966aec,
+c3b82b650c58fc0dd0e1be4b954fc03f, 5ee1a15841949ea5f043152f435f3cbf,
+213569ba435d8c8e7769a7ff6074b6f7, b0b8e389c139053b6c500a822c5b6e80,
+d00bd9eb72fc5c9bde5a163516d53ed7, 45e2ed3a49a3d3271518ca910347059b.
+
+The workers were started again at 20:45; win01 claimed v10-c001 with
+logical CPUs [0, 1, 4, 5, 8, 9, 12, 14, 15] and both slots reported fresh
+heartbeats. With that 12 GB job running, commit free was 11.52 GiB and
+win02 remained without a claim: measured headroom, not a projected
+pagefile, decides when the next 12 GB job may start.

@@ -152,6 +152,60 @@ class GaussianWorkerTest(unittest.TestCase):
             "succeeded",
         )
         self.assertEqual(self.op.request("/jobs/" + other)["state"], "succeeded")
+        self.assertFalse((self.worker_root / "failures.json").exists())
+
+    def test_repeated_failures_pause_only_this_slot_and_survive_restart(self):
+        def fail(*args):
+            raise RuntimeError("nonzero_exit")
+
+        for _ in range(3):
+            self.submit()
+        for _ in range(2):
+            self.assertEqual(
+                cycle(self.node, self.worker_root, "win01", self.exe, runner=fail), "failed"
+            )
+        with patch.object(
+            self.node, "request", side_effect=AssertionError("claimed while paused")
+        ):
+            self.assertEqual(cycle(self.node, self.worker_root, "win01", self.exe), "paused")
+        self.assertEqual(self.op.request(self.url)["state"], "queued")
+        self.assertEqual(
+            cycle(self.node, self.root / "other", "other", self.exe, runner=self.fake_runner),
+            "succeeded",
+        )
+
+    def test_zero_log_crash_pauses_after_lost_finish_ack_and_manual_resume(self):
+        def crash(run, *args):
+            (run / "execution.json").write_text(
+                json.dumps(
+                    {"process": "nonzero_exit", "returncode": 3221225477, "log_bytes": 0}
+                )
+            )
+            raise RuntimeError("nonzero_exit")
+
+        request = self.node.request
+
+        def lose_ack(path, body=None):
+            reply = request(path, body)
+            if path.endswith("/finish"):
+                raise TimeoutError
+            return reply
+
+        self.submit()
+        self.submit()
+        with (
+            patch.object(self.node, "request", side_effect=lose_ack),
+            self.assertRaises(TimeoutError),
+        ):
+            cycle(self.node, self.worker_root, "win01", self.exe, runner=crash)
+        self.assertEqual(cycle(self.node, self.worker_root, "win01", self.exe), "failed")
+        self.assertEqual(cycle(self.node, self.worker_root, "win01", self.exe), "paused")
+        self.assertEqual(self.op.request(self.url)["state"], "queued")
+        (self.worker_root / "failures.json").rename(self.worker_root / "reviewed.json")
+        self.assertEqual(
+            cycle(self.node, self.worker_root, "win01", self.exe, runner=self.fake_runner),
+            "succeeded",
+        )
 
     def test_offline_after_upload_retries_finish_without_rerun(self):
         job_id = self.submit()

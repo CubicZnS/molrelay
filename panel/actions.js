@@ -129,7 +129,7 @@ function busy(value) {
   $("fieldset").disabled = proceed.disabled = $("#dismiss").disabled = value;
   $("#download button").disabled = $("#close").disabled = value;
   $("#recover-button").disabled = value;
-  $("#recoverAll").disabled = value;
+  $("#recoverAll").disabled = $("#newBatch").disabled = $("#new").disabled = value;
   $("#cancel-button").disabled = value;
   $("#append-cube").disabled = value;
   $("#append-mode").disabled = value;
@@ -138,7 +138,7 @@ function busy(value) {
 }
 function send(action, payload={}) {
   if (operation) return;
-  if (["pasteDrawing","selectDrawing","conformer"].includes(action) && !window.studioPlanOpen?.()) {
+  if (["pasteDrawing","selectDrawing","conformer"].includes(action) && editor.open) {
     invalidate(true, action!=="conformer");
   }
   operation = action;

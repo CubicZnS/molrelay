@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import sqlite3
 import sys
@@ -18,7 +19,9 @@ from .contracts import (
     BalancedClaim,
     Claim,
     Delivery,
+    Id,
     Result,
+    Strict,
     Ticket,
     digest,
     uid,
@@ -31,6 +34,42 @@ from .worker import save
 
 Runner = Callable[[Path, Path, str, int, Callable[[], bool] | None], str]
 ErrorCode = Literal["invalid_molecule", "no_minimum", "engine_failed", "timeout", "interrupted"]
+
+
+class FailureStreak(Strict):
+    """Local to one controller and slot, independent of the task outbox."""
+
+    attempt: Id
+    consecutive: Literal[1, 2]
+    startup_crash: bool
+
+    @property
+    def paused(self) -> bool:
+        return self.startup_crash or self.consecutive >= 2
+
+
+def _record_outcome(folder: Path, state: str) -> str:
+    """Persist the acknowledged outcome before retiring the pending claim."""
+    root = folder.parent
+    path = root / "failures.json"
+    if state == "succeeded":
+        path.unlink(missing_ok=True)
+    elif state == "failed":
+        previous = (
+            FailureStreak.model_validate_json(path.read_bytes()) if path.exists() else None
+        )
+        if not previous or previous.attempt != folder.name:
+            execution = folder / "run" / "execution.json"
+            record = json.loads(execution.read_bytes()) if execution.exists() else {}
+            streak = FailureStreak(
+                attempt=folder.name,
+                consecutive=2 if previous else 1,
+                startup_crash=record.get("process") == "nonzero_exit"
+                and record.get("log_bytes") == 0,
+            )
+            save(path, streak)
+    (root / "pending.json").unlink()
+    return state
 
 
 def _finish(api: Client, ticket: Ticket, body: Delivery) -> str:
@@ -84,6 +123,15 @@ def cycle(
         raise ValueError("Dual mode requires win01 or win02")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     pending = root / "pending.json"
+    failures = root / "failures.json"
+    if failures.exists() and FailureStreak.model_validate_json(failures.read_bytes()).paused:
+        # A crash between recording the outcome and unlinking pending.json
+        # must still allow replay of an existing ticket, never a fresh claim.
+        if not pending.exists():
+            return "paused"
+        prior = Claim.model_validate_json(pending.read_bytes())
+        if not (root / prior.attempt / "ticket.json").exists():
+            return "paused"
     if not pending.exists():
         if shutil.disk_usage(root).free < 100_000_000:
             raise RuntimeError("Less than 100 MB available. Worker stopped before claiming.")
@@ -155,8 +203,7 @@ def cycle(
 
     if outbox.exists():
         state = _finish(api, ticket, Delivery.model_validate_json(outbox.read_bytes()))
-        pending.unlink()
-        return state
+        return _record_outcome(folder, state)
 
     run = folder / "run"
     if not fresh:
@@ -164,13 +211,11 @@ def cycle(
         # launch it again: deliver finished files, otherwise report interrupted.
         if (run / "execution.json").exists():
             state = _deliver(api, ticket, claim, folder)
-            pending.unlink()
-            return state
+            return _record_outcome(folder, state)
         body = _error(ticket, claim, "interrupted")
         save(outbox, body)
         state = _finish(api, ticket, body)
-        pending.unlink()
-        return state
+        return _record_outcome(folder, state)
 
     def heartbeat() -> bool:
         try:
@@ -198,18 +243,15 @@ def cycle(
         body = _error(ticket, claim, "timeout" if process == "timeout" else "engine_failed")
         save(outbox, body)
         state = _finish(api, ticket, body)
-        pending.unlink()
-        return state
+        return _record_outcome(folder, state)
     except ValueError:
         body = _error(ticket, claim, "engine_failed")
         save(outbox, body)
         state = _finish(api, ticket, body)
-        pending.unlink()
-        return state
+        return _record_outcome(folder, state)
 
     state = _deliver(api, ticket, claim, folder)
-    pending.unlink()
-    return state
+    return _record_outcome(folder, state)
 
 
 def work(
@@ -237,6 +279,13 @@ def work(
         while True:
             try:
                 state = cycle(api, root, worker, exe, mode, timeout, dual=dual)
+                if state == "paused":
+                    print(
+                        f"{worker} paused: inspect {root / 'failures.json'} before restart.",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    return
                 if state:
                     print(f"Attempt: {state}", file=sys.stderr, flush=True)
                 if once:

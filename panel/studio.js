@@ -23,15 +23,14 @@ const taskDetailFoldBody = document.createElement("div");
 taskDetailFoldBody.id = "insightTaskDetailsBody";
 while (studioTaskView.firstChild) taskDetailFoldBody.append(studioTaskView.firstChild);
 taskDetailFold.append(taskDetailFoldBody);
-$("#insightSidebarBody").append(taskDetailFold);
-for (const selector of ["#insightBatchBox", ".insight-table-wrap", "#insightSaved", "#insightEvidence"]) {
+$("#insightSidebarBody").append($("#insightBatchBox"), taskDetailFold);
+for (const selector of [".insight-table-wrap", "#insightSaved", "#insightEvidence"]) {
   const node = document.querySelector(selector);
   if (node) $("#insightSidebarBody").append(node);
 }
 $("#close").onclick = () => window.studioCloseTask();
 
 let studioView = "";
-let studioExpandedBatches = new Set();
 let studioStructureWaiting = false;
 let studioSubmitWaiting = false;
 let studioSubmitMessage = null;
@@ -63,29 +62,39 @@ function agentComposerHint(text, error = false) {
   node.textContent = text || "";
 }
 
-function studioMatch(job) {
-  const q = $("#studioSearch").value.trim().toLowerCase();
-  if (!q) return true;
-  const batch = job.batch ? groupName(job.batch) : "";
-  return [job.id, job.name, job.worker || "", job.model || "", job.step || "", batch]
-    .join(" ").toLowerCase().includes(q);
-}
-
-function studioTaskButton(job) {
+function studioConversationRow(members) {
+  const job = members[0];
+  const batch = job.batch;
+  const id = batch || job.id;
+  const kind = batch ? "batch" : "job";
+  const title = batch ? groupName(id) : projectNames[id] || job.name;
+  const counts = stateCounts(members);
+  const state = stateOrder.find(key => counts[key] && key !== "succeeded") || "succeeded";
+  const label = t(badges[state][0]);
+  const progress = batch
+    ? t("已回传 {done}/{total}", {done: counts.succeeded || 0, total: members.length})
+    : id.slice(0, 8);
+  const row = element("div", null, "studio-conversation");
   const button = element("button", null, "studio-task");
   button.type = "button";
-  button.dataset.studioId = job.id;
-  if (job.id === selected) button.classList.add("is-active");
-  const state = (badges[job.state] || [job.state])[0];
-  const dot = element("span", null, "studio-dot " + job.state);
-  dot.title = t(state);
+  button.dataset.studioId = id;
+  button.title = title + " · " + id;
+  if (studioView === "insight" && insightTarget?.kind === kind && insightTarget.id === id) {
+    button.classList.add("is-active");
+    button.setAttribute("aria-current", "true");
+  }
   const copy = element("span", null, "studio-task-copy");
-  if (job.batch) copy.append(element("small", (job.step || "?") + " · " + job.id.slice(0, 8)));
-  copy.append(jobName(job.name));
-  if (!job.batch) copy.append(element("small", job.id.slice(0, 8) + (job.model ? " · " + job.model : "")));
-  button.append(dot, copy, element("span", t(state), "studio-task-state"));
-  button.onclick = () => studioSelectJob(job.id);
-  return button;
+  const meta = batch && state === "succeeded" ? progress : label + " · " + progress;
+  copy.append(batch || projectNames[id] ? element("b", title) : jobName(title), element("small", meta));
+  button.append(element("span", null, "studio-dot " + state), copy);
+  button.onclick = () => studioOpenConversation({kind, id});
+  const rename = element("button", "⋯", "studio-rename");
+  rename.type = "button";
+  rename.title = t("重命名项目");
+  rename.setAttribute("aria-label", rename.title + " · " + title);
+  rename.onclick = () => openProjectDialog(id);
+  row.append(button, rename);
+  return row;
 }
 
 function studioPlanTitle(thread = agentThread) {
@@ -98,63 +107,45 @@ function studioPlanTitle(thread = agentThread) {
 function studioUpdatePlanTopbar() {
   const title = $("#planSessionTitle");
   if (title) title.textContent = studioPlanTitle(agentThread);
-  const meta = $("#planSessionMeta");
-  if (meta) meta.textContent = "plan-v1 / plan-v2 · " + t("本地校验");
-  const usage = agentThread.reduce((total, message) => total + Number(message?.meta?.usage?.total_tokens || 0), 0);
-  const usageText = usage ? t("本会话 {n} tokens", {n: usage.toLocaleString()}) : "";
-  if ($("#planSessionUsage")) $("#planSessionUsage").textContent = usageText;
   syncStructureDialog();
 }
 
 function studioRenderList() {
   const host = $("#studioList");
-  host.replaceChildren();
-  const visible = jobs.filter(studioMatch);
-  if (!available) {
-    host.append(element("div", pending ? t("正在读取队列…") : queueFailure(lastSnapshot?.mini_error), "studio-empty-line"));
-  } else if (!visible.length) {
-    host.append(element("div", jobs.length ? t("没有匹配的任务") : t("队列中还没有任务"), "studio-empty-line"));
-  } else {
-    const groups = new Map();
-    const singles = visible.filter(job => !job.batch);
-    if (singles.length) groups.set(otherGroup, singles);
-    for (const job of visible) {
-      if (!job.batch) continue;
-      if (!groups.has(job.batch)) groups.set(job.batch, []);
-      groups.get(job.batch).push(job);
-    }
-    const q = $("#studioSearch").value.trim();
-    for (const [id, members] of groups) {
-      const wrap = element("div", null, "studio-batch");
-      const open = studioExpandedBatches.has(id) || Boolean(q) || members.some(job => job.id === selected);
-      const head = element("button");
-      head.type = "button";
-      head.className = "studio-batch-head";
-      head.setAttribute("aria-expanded", String(open));
-      head.append(element("span", open ? "▾" : "▸", "studio-chevron"));
-      const title = element("b", groupName(id));
-      title.title = id;
-      head.append(title, element("span", t("{n} 步", {n: members.length})));
-      head.onclick = () => {
-        if (studioExpandedBatches.has(id)) studioExpandedBatches.delete(id);
-        else studioExpandedBatches.add(id);
-        studioRenderList();
-      };
-      wrap.append(head);
-      if (open) {
-        const steps = element("div", null, "studio-steps");
-        for (const job of members) steps.append(studioTaskButton(job));
-        wrap.append(steps);
-      }
-      host.append(wrap);
-    }
+  const focus = document.activeElement?.dataset.studioId;
+  const groups = new Map();
+  for (const job of jobs) {
+    const id = job.batch || job.id;
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(job);
   }
-  const count = $("#studioCount");
-  if (count) count.textContent = available
-    ? t("{n} 个任务", {n: jobs.length}) + (batchSummaries.size ? t(" · {n} 个批次", {n: batchSummaries.size}) : "")
-    : "";
-  const updated = $("#studioUpdated");
-  if (updated) updated.textContent = $("#updated").textContent;
+  const q = $("#studioSearch").value.trim().toLowerCase();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const conversations = [];
+  for (const [id, members] of groups) {
+    const title = members[0].batch ? groupName(id) : projectNames[id];
+    if (q && !members.some(job => [title, id, job.id, job.name, job.worker, job.model, job.step]
+      .join(" ").toLowerCase().includes(q))) continue;
+    conversations.push({members, updated: Math.max(...members.map(job => job.updated)) * 1000});
+  }
+  const list = document.createDocumentFragment();
+  let lastDay;
+  for (const {members, updated} of conversations.sort((a, b) => b.updated - a.updated)) {
+    const day = updated >= today ? "今天" : updated >= yesterday ? "昨天" : "更早";
+    if (day !== lastDay) list.append(element("h3", t(day), "studio-day"));
+    lastDay = day;
+    list.append(studioConversationRow(members));
+  }
+  if (!conversations.length) {
+    const message = !available ? (pending || !lastSnapshot ? t("正在读取队列…") : queueFailure(lastSnapshot.mini_error))
+      : jobs.length ? t("没有匹配的任务") : t("队列中还没有任务");
+    list.append(element("div", message, "studio-empty-line"));
+  }
+  host.replaceChildren(list);
+  if (focus) Array.from(host.querySelectorAll(".studio-task")).find(b => b.dataset.studioId === focus)?.focus({preventScroll:true});
 }
 
 window.studioSync = function () {
@@ -163,10 +154,20 @@ window.studioSync = function () {
   if (studioView === "insight") window.refreshInsightRoster?.();
 };
 
+function setWorkspaceVisible(visible) {
+  studioRoot.hidden = !visible;
+  document.body.classList.toggle("studio-open", visible);
+  const name = $("#pageName");
+  const title = $("title");
+  name.dataset.i18n = visible ? "工作台" : "运行台";
+  title.dataset.i18n = visible ? "MolRelay · 工作台" : "MolRelay · 运行台";
+  name.textContent = t(name.dataset.i18n);
+  title.textContent = t(title.dataset.i18n);
+}
+
 function studioShow(view) {
   studioView = view;
-  studioRoot.hidden = false;
-  document.body.classList.add("studio-open");
+  setWorkspaceVisible(true);
   studioTaskView.hidden = view !== "task";
   studioPlanView.hidden = view !== "plan";
   $("#studioInsight").hidden = view !== "insight";
@@ -208,16 +209,8 @@ window.studioCloseInsight = function () {
   studioShow(studioInsightReturn || "empty");
 };
 
-function studioSelectJob(id) {
-  const job = jobs.find(item => item.id === id);
-  if (!job) return;
-  if (operation) {
-    studioPendingSelection = id;
-    if (["batchExplain", "jobExplain", "resultFollowup"].includes(operation)) requestCancelInsight();
-    setTimeout(studioResumePendingSelection, 100);
-    return;
-  }
-  studioPendingSelection = null;
+function studioShowJobDetails(job) {
+  taskDetailFold.hidden = false;
   if (job.id !== selected) $("#review").hidden = true;
   selected = job.id;
   localCubes = [];
@@ -233,10 +226,51 @@ function studioSelectJob(id) {
   $("#append-hint").className = "";
   clearDownloadProgress();
   details();
+  refreshStudioInsightButton();
+}
+
+// The detail selection is independent of the discussion and its draft.
+function studioSelectStep(id) {
+  if (insightTarget?.kind !== "batch") return;
+  const job = jobs.find(item => item.id === id && item.batch === insightTarget.id);
+  if (!job) return;
+  if (operation && !["resultOpen", "batchExplain", "resultFollowup"].includes(operation)) return;
+  studioShowJobDetails(job);
+  taskDetailFold.open = true;
+  for (const row of $("#insightBatchRows").querySelectorAll("button")) {
+    row.setAttribute("aria-pressed", String(row.dataset.id === id));
+  }
+  taskDetailSummary.focus({preventScroll:true});
+  taskDetailSummary.scrollIntoView({block:"nearest"});
+}
+
+function studioOpenConversation(target, jobId = null) {
+  const {kind, id} = target;
+  const members = jobs.filter(job => kind === "batch" ? job.batch === id : job.id === id);
+  if (!members.length) return;
+  if (window.studioInsightOpen() && insightTarget?.kind === kind && insightTarget.id === id &&
+      (insightStream || insightReply || insightFollowStream)) {
+    studioPendingSelection = null;
+    return;
+  }
+  if (operation) {
+    studioPendingSelection = {target, jobId};
+    if (["batchExplain", "jobExplain", "resultFollowup"].includes(operation)) requestCancelInsight();
+    setTimeout(studioResumePendingSelection, 100);
+    return;
+  }
+  studioPendingSelection = null;
+  const job = kind === "job" ? members[0] : members.find(item => item.id === jobId);
+  selected = null;
+  taskDetailFold.hidden = !job;
   taskDetailFold.open = false;
-  if (window.studioInsightOpen?.()) studioShow("insight");
-  else window.studioOpenInsight?.();
-  window.openResultDiscussionForJob(job.id);
+  if (job) studioShowJobDetails(job);
+  $("#insightBatchDetails").open = true;
+  $("#insightBatchRows").scrollTop = 0;
+  $("#insightSidebarBody").scrollTop = 0;
+  if (members.some(item => item.state === "succeeded")) startResultDiscussion(target);
+  else showNoResult(members[0]);
+  studioRenderList();
 }
 
 function studioResumePendingSelection() {
@@ -245,13 +279,14 @@ function studioResumePendingSelection() {
     setTimeout(studioResumePendingSelection, 150);
     return;
   }
-  const id = studioPendingSelection;
+  const {target, jobId} = studioPendingSelection;
   studioPendingSelection = null;
-  studioSelectJob(id);
+  studioOpenConversation(target, jobId);
 }
 
 window.studioOpenTask = function (id) {
-  if (jobs.some(item => item.id === id)) studioSelectJob(id);
+  const job = jobs.find(item => item.id === id);
+  if (job) studioOpenConversation(job.batch ? {kind:"batch", id:job.batch} : {kind:"job", id}, id);
 };
 
 window.studioCloseTask = function () {
@@ -277,13 +312,17 @@ function refreshStudioInsightButton() {
   studioInsightButton.textContent = t("批次解读");
 }
 
-$("#studioBack").onclick = () => {
-  studioRoot.hidden = true;
-  studioView = "";
-  document.body.classList.remove("studio-open");
+$("#enterLedger").onclick = () => {
+  setWorkspaceVisible(false);
+  $("#returnStudio").focus({preventScroll: true});
 };
 $("#studioRefresh").onclick = () => refresh();
-$("#agentOpen").onclick = () => studioOpenPlan();
+$("#returnStudio").onclick = () => {
+  setWorkspaceVisible(true);
+  if (window.studioTaskOpen()) details();
+  requestAnimationFrame(drawViews);
+  $("#enterLedger").focus({preventScroll: true});
+};
 $("#studioEmptyPlan").onclick = () => studioOpenPlan();
 $("#studioNewPlan").onclick = () => {
   if (agentStreaming) return agentComposerHint(t("请先停止当前生成。"), true);
@@ -296,6 +335,7 @@ $("#studioSearch").oninput = studioRenderList;
 
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+  if (studioRoot.hidden) return $("#returnStudio").click();
   if (window.studioInsightOpen()) {
     if (window.insightStream) requestCancelInsight();
     else window.studioCloseInsight();
@@ -481,7 +521,7 @@ function agentRenderReasoning(article, message) {
   const block = document.createElement("details");
   block.className = "agent-thinking";
   block.open = message.reasoningOpen !== false;
-  block.append(element("summary", t("思考过程（模型返回的 reasoning）")));
+  block.append(element("summary", t("思考过程")));
   block.append(element("pre", message.reasoning));
   block.ontoggle = () => { message.reasoningOpen = block.open; };
   article.append(block);
@@ -526,7 +566,7 @@ function agentPlanCard(message, index) {
   const preview = message.preview;
   const card = element("section", null, "agent-plan");
   const top = element("div", null, "agent-plan-top");
-  top.append(element("h3", plan.label), element("code", (plan.version || "plan-v1") + " · " + t("已通过本地校验")));
+  top.append(element("h3", plan.label), element("code", t("已通过本地校验")));
   card.append(top, element("p", plan.summary, "agent-plan-summary"));
   if (plan.checks && plan.checks.length) {
     const ul = element("ul", null, "agent-checks");
@@ -622,9 +662,7 @@ function agentMessageNode(message, index) {
     return article;
   }
   const article = element("article", null, "agent-msg assistant");
-  const why = message.streaming ? t("正在规划…") :
-    (message.meta?.model ? "LLM · " + message.meta.model : "MolRelay planner");
-  article.append(element("p", why, "agent-role"));
+  if (message.streaming) article.append(element("p", t("正在规划…"), "agent-role"));
   agentRenderReasoning(article, message);
   if (message.streaming) {
     if (message.text) {
@@ -668,9 +706,7 @@ function agentMessageNode(message, index) {
     article.append(raw);
   }
   const bits = [];
-  if (message.meta?.model) bits.push(message.meta.model);
   if (message.meta?.elapsed != null) bits.push(t("模型用时 {n} 秒", {n: Number(message.meta.elapsed).toFixed(1)}));
-  if (message.meta?.usage?.total_tokens != null) bits.push(message.meta.usage.total_tokens + " tokens");
   if (message.saved) bits.push(t("已保存：{path}", {path: message.saved}));
   if (bits.length) article.append(element("p", bits.join(" · "), "agent-meta"));
   return article;

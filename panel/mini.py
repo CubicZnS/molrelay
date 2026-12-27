@@ -8,6 +8,8 @@ from contextlib import closing
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
+CLOSED_LIMIT = 200
+
 
 def api_ready() -> bool:
     # The deployed controller challenges an unauthenticated nodes request.
@@ -89,16 +91,19 @@ def queue(path: Path) -> dict:
             )
         ]
         closed = db.execute(
-            """SELECT * FROM jobs WHERE state NOT IN ('running','queued','waiting')
-               ORDER BY updated DESC, rowid DESC LIMIT 51"""
+            """SELECT rowid AS position, * FROM jobs WHERE state NOT IN ('running','queued','waiting')
+               ORDER BY updated DESC, rowid DESC LIMIT ?""",
+            (CLOSED_LIMIT + 1,),
         )
-        for _ in range(50):
+        for _ in range(CLOSED_LIMIT):
             row = closed.fetchone()
             if row is None:
                 break
             jobs.append(summarize(row, now))
+        boundary = closed.fetchone()
+        visible = Counter(job["batch"] for job in jobs if job.get("batch"))
         batches = []
-        for batch_id in sorted({job["batch"] for job in jobs if job.get("batch")}):
+        for batch_id in sorted(visible):
             row = db.execute(
                 "SELECT body, cancelled FROM batches WHERE id=?", (batch_id,)
             ).fetchone()
@@ -117,6 +122,14 @@ def queue(path: Path) -> dict:
                     "SELECT state, count(*) FROM jobs WHERE batch=? GROUP BY state", (batch_id,)
                 )
             }
+            # A history boundary must never split a visible research conversation.
+            if boundary is not None and visible[batch_id] < sum(counts.values()):
+                for extra in db.execute(
+                    """SELECT * FROM jobs WHERE batch=? AND state NOT IN ('running','queued','waiting')
+                       AND (updated, rowid) <= (?, ?)""",
+                    (batch_id, boundary["updated"], boundary["position"]),
+                ):
+                    jobs.append(summarize(extra, now))
             batches.append(
                 {
                     "id": batch_id,
@@ -132,7 +145,7 @@ def queue(path: Path) -> dict:
             "batches": batches,
             "seen": workers.get("win01"),
             "workers": workers,
-            "truncated": closed.fetchone() is not None,
+            "truncated": boundary is not None,
         }
 
 
