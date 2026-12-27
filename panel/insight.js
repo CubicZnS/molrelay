@@ -2,6 +2,13 @@
 
 const insightDialog = $("#studioInsight");
 const llmDialog = $("#llmDialog");
+
+function scrollInsightTop() {
+  const scroll = document.getElementById("insightScroll");
+  if (scroll) scroll.scrollTop = 0;
+  else insightDialog.scrollTop = 0;
+}
+
 let insightReply = null;
 let insightStream = null;
 let insightTarget = null;
@@ -289,7 +296,7 @@ function renderInsight(reply) {
   renderInsightFollowups();
   syncInsightButtons();
   renderInsightBatchRoster();
-  insightDialog.scrollTop = 0;
+  scrollInsightTop();
 }
 
 function restoreInsightState(state) {
@@ -417,7 +424,7 @@ function beginInsightLive(target) {
   if (!window.studioInsightOpen?.()) window.studioOpenInsight?.();
   syncInsightButtons();
   renderInsightBatchRoster();
-  insightDialog.scrollTop = 0;
+  scrollInsightTop();
 }
 
 function startResultDiscussion(target, fresh = false) {

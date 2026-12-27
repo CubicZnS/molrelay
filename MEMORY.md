@@ -375,3 +375,12 @@ during failures. A language switch must not advance the timestamp.
 - 注意编辑时曾把 </dialog> 一起删掉，已立即恢复闭合标签（grep 验证 dialog 数保持）。
 - 验证：193 tests OK（test_panel 增加 insightDone/Again/Config/eyebrow 不在、insightCancel/Close 仍在），ruff/mypy/swiftc 全过；无头 Chrome 跑 /tmp/test-batch-roster.mjs（恢复48步旧讨论→roster→停批→模拟回执）无异常。
 - Build54：/tmp/MolRelay-build54.app，备份 /tmp/MolRelay-build53-backup-1798354938.app，旧 pid 27566 → 新 pid 30246，Info 54；docs 更新。
+
+## 2026-12-27 下午 · 结果讨论固定追问栏（panel 2.0 build 55）
+
+- 用户截图请求：删「继续与 AI 讨论」字样，把输入这块钱常驻面板下方，上面对话可滚动；补充「不要因为滚动就滑到最下面了（现在就是这样）」。
+- HTML restructure：在 dialog#insight 内 wrap #insightScroll.insight-scroll around insightClose/dialog-header/detail-body + #insightFollowups（移到 detail-body 末尾）；原 section.insight-discussion + h3 删除；新建 #insightDock.insight-composer-dock 放原 #insightForm 与原 disclaimer，位于 dialog 直接子元素（scroll 外）。
+- CSS：#studioInsight 改 flex column + overflow hidden；#insightScroll flex:1 min-height0 overflow auto + overflow-anchor:none；#insightDock flex:none 固定底部 border-top+shadow；窄屏 dock padding 22px。
+- JS：新增 scrollInsightTop() 操作 #insightScroll（原 insightDialog.scrollTop=0 两处替换）。无自动滚动到底（不加）；重新打开 scrollTop=0。修复初版忘了给 insightScroll 闭合 div（dock 曾 inside scroll，computed children 只有 insightScroll）——补一个 </div> 后正确。
+- 验证：无头 Chrome restore 48 步旧 state: insightScroll clientH 617 / scrollH4019, dock bottom=900=pane bottom 900; scrollTop0; heading false; scrollTo 600 then dock bottom still900, studioSync后600, reopen0; no exceptions。193 tests（test_panel 加 insightScroll/Dock/heading removed/overflow-anchor assertions）, ruff/mypy/swiftc。
+- Build55：/tmp/MolRelay-build55.app，备份 /tmp/MolRelay-build54-backup-1798355255.app，旧 pid 30246 → 新 pid 31121，Info 55；docs 更新。

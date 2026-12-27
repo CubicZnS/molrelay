@@ -226,6 +226,13 @@ class PanelTest(unittest.TestCase):
         self.assertNotIn("AI reading · evidence-bound", html)
         self.assertIn('id="insightCancel"', html)
         self.assertIn('id="insightClose"', html)
+        self.assertIn('id="insightScroll"', html)
+        self.assertIn('id="insightDock"', html)
+        self.assertNotIn("继续与 AI 讨论", html)
+        self.assertIn("overflow-anchor: none", css)
+        self.assertIn(
+            "function scrollInsightTop()", (root / "insight.js").read_text(encoding="utf-8")
+        )
         self.assertIn("function studioClearSelection()", studio)
         self.assertIn("selected = null;", studio)
 

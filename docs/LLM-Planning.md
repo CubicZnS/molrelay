@@ -175,6 +175,21 @@
   仍在的静态断言）；无头 Chrome 恢复 48 步旧讨论状态→ roster→一键停批→模拟回执全通，无异常。
   未跑真实批次取消，没改队列。
 
+## 结果讨论固定追问栏（build 55）
+
+- 用户截图要求删掉「继续与 AI 讨论」字样，并把追问输入常驻面板底部，对话区在上方滚动。
+- 结构：`#studioInsight` 改 flex column（overflow:hidden）；新增
+  `#insightScroll.insight-scroll` 包住原 header/close/detail-body 与
+  `#insightFollowups`，滚动在上方；新增 `#insightDock.insight-composer-dock` 放在 scroll 外、
+  flex:none，装 `#insightForm` 与原来的 AI 免责声明。删除了 h3「继续与 AI 讨论」与其 panel。
+- 滚动重置由 `scrollInsightTop()` 操作 `#insightScroll`；CSS 给 scroll 区
+  `overflow-anchor: none`，不随流式/重渲染把视口拽到底；打开/重开仍是 top=0。
+  已有 followups 为空时由 `:not(:empty)` 决定是否显示分隔线。
+- 验证：无头 Chrome 恢复 48 步旧讨论 state → `#insightScroll` clientH 617 / scrollH 4019、dock
+  bottom=900 = pane bottom=900（固定）、scrollTop=0；scrollTo 600 后 dock bottom 不变，
+  studioSync 后 scrollTop 仍 600；重新 open 回 scrollTop=0；heading false；无异常。
+  193 tests、lint、mypy、Swift 通过。
+
 ## 规划流程
 
 1. 在规划区域的「确认结构」中选择 ChemDraw MOL/CDXML（原生文件选择）、粘贴结构（MOL/

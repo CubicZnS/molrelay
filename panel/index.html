@@ -391,6 +391,7 @@
 </dialog>
 
 <dialog id="insight" aria-labelledby="insightTitle">
+  <div id="insightScroll" class="insight-scroll">
   <button id="insightClose" class="dialog-close" aria-label="关闭" data-i18n-aria="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   <header class="dialog-header">
     <p class="eyebrow">Grounded result discussion · evidence-bound</p>
@@ -428,21 +429,21 @@
     </details>
     <p id="insightSaved" class="insight-saved"></p>
     <details id="insightEvidence"><summary data-i18n="查看证据摘要 (JSON)">查看证据摘要 (JSON)</summary><pre id="insightEvidenceCode"></pre></details>
-    <section class="insight-discussion" aria-labelledby="insightDiscussionTitle">
-      <h3 id="insightDiscussionTitle" data-i18n="继续与 AI 讨论">继续与 AI 讨论</h3>
-      <div id="insightFollowups" class="insight-followups"></div>
-      <form id="insightForm" class="insight-form">
-        <label class="sr-only" for="insightInput" data-i18n="继续追问这个结果">继续追问这个结果</label>
-        <textarea id="insightInput" rows="2" placeholder="基于这份证据继续追问…" data-i18n-placeholder="基于这份证据继续追问…"></textarea>
-        <div class="insight-form-actions">
-          <button id="insightSend" class="primary" type="submit" data-i18n="发送">发送</button>
-          <button id="insightFollowCancel" class="quiet" type="button" hidden data-i18n="停止生成">停止生成</button>
-        </div>
-        <p id="insightFollowHint" role="status"></p>
-      </form>
-    </section>
-    <p class="insight-disclaimer" data-i18n="AI 解读仅供参考，可能出错。数字与科学判断以本批次结果文件、科学检查和原始日志为准；解读不会改动任务或结果。">AI 解读仅供参考，可能出错。数字与科学判断以本批次结果文件、科学检查和原始日志为准；解读不会改动任务或结果。</p>
+    <div id="insightFollowups" class="insight-followups"></div>
   </div>
+  </div>
+  <section id="insightDock" class="insight-composer-dock">
+    <form id="insightForm" class="insight-form">
+      <label class="sr-only" for="insightInput" data-i18n="继续追问这个结果">继续追问这个结果</label>
+      <textarea id="insightInput" rows="2" placeholder="基于这份证据继续追问…" data-i18n-placeholder="基于这份证据继续追问…"></textarea>
+      <div class="insight-form-actions">
+        <button id="insightSend" class="primary" type="submit" data-i18n="发送">发送</button>
+        <button id="insightFollowCancel" class="quiet" type="button" hidden data-i18n="停止生成">停止生成</button>
+      </div>
+      <p id="insightFollowHint" role="status"></p>
+    </form>
+    <p class="insight-disclaimer" data-i18n="AI 解读仅供参考，可能出错。数字与科学判断以本批次结果文件、科学检查和原始日志为准；解读不会改动任务或结果。">AI 解读仅供参考，可能出错。数字与科学判断以本批次结果文件、科学检查和原始日志为准；解读不会改动任务或结果。</p>
+  </section>
 </dialog>
 
 <dialog id="llmDialog" aria-labelledby="llmTitle">

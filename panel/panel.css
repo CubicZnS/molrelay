@@ -554,8 +554,12 @@ html[data-theme="dark"] #studioPlanView.is-welcome .agent-composer { box-shadow:
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Right-hand batch reading view. */
-#studioInsight { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: 24px; }
+#studioInsight { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding-bottom: 0; }
+.insight-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: 24px; overflow-anchor: none; }
 #studioInsight .detail-body { padding-top: 18px; }
+.insight-composer-dock { flex: none; padding: 12px 40px 16px; border-top: 1px solid var(--line); background: var(--paper-high); box-shadow: 0 -8px 18px rgba(25,27,30,.05); }
+.insight-composer-dock .insight-disclaimer { margin-top: 8px; }
+#insightScroll .insight-followups:not(:empty) { margin-top: 20px; padding-top: 14px; border-top: 2px solid var(--ink); }
 .studio-insight-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 22px 30px 12px; border-bottom: 2px solid var(--ink); }
 .studio-insight-head h2 { margin-top: 4px; font: 600 clamp(1.8rem, 3vw, 2.7rem)/1 var(--serif); letter-spacing: -.04em; }
 .studio-insight-head .quiet { flex: none; }
@@ -579,7 +583,7 @@ html[data-theme="dark"] #studioPlanView.is-welcome .agent-composer { box-shadow:
   .device:last-child { border-bottom: 0; }
   .views { grid-template-columns: 1fr; }
   .fields { grid-template-columns: 1fr 1fr; }
-  .dialog-header, dialog fieldset, .detail-body, .dialog-actions, #download { padding-left: 22px; padding-right: 22px; }
+  .dialog-header, dialog fieldset, .detail-body, .dialog-actions, #download, .insight-composer-dock { padding-left: 22px; padding-right: 22px; }
   .dialog-actions { flex-wrap: wrap; }
   .dialog-actions .eyebrow { flex-basis: 100%; }
   .colophon { flex-direction: column; gap: 2px; }
