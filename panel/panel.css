@@ -571,6 +571,20 @@ html[data-theme="dark"] #studioPlanView.is-welcome .agent-composer { box-shadow:
 .insight-sidebar-body .insight-table-wrap { max-height: none; }
 .insight-sidebar .insight-batch-rows { overflow-x: auto; }
 .insight-sidebar .insight-batch-box { margin: 0 0 14px; }
+#insightSidebar #download,
+#insightSidebar #recover,
+#insightSidebar #canceljob,
+#insightSidebar #appendcubes { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 0 18px; border-top: 1px solid var(--line-soft); }
+#insightSidebar #appendcubes { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 8px; }
+#insightSidebar #appendcubes .download-copy { grid-column: 1 / -1; }
+#insightSidebar #appendcubes select { width: 100%; min-width: 0; }
+#insightSidebar #download .download-copy,
+#insightSidebar #recover .download-copy,
+#insightSidebar #canceljob .download-copy { flex: none; width: 100%; }
+#insightSidebar #download button,
+#insightSidebar #recover button,
+#insightSidebar #canceljob button,
+#insightSidebar #appendcubes button { align-self: flex-start; flex: none; }
 .studio-insight-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 22px 30px 12px; border-bottom: 2px solid var(--ink); }
 .studio-insight-head h2 { margin-top: 4px; font: 600 clamp(1.8rem, 3vw, 2.7rem)/1 var(--serif); letter-spacing: -.04em; }
 .studio-insight-head .quiet { flex: none; }

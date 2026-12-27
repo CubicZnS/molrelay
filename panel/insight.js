@@ -378,7 +378,6 @@ $("#llmSave").onclick = () => {
   }
   send("llmConfig", {endpoint, model, api_key: $("#llmKey").value.trim()});
 };
-$("#insightClose").onclick = () => window.studioCloseInsight?.();
 $("#insightSidebarToggle").onclick = () => setInsightSidebar(true);
 $("#insightSidebarClose").onclick = () => setInsightSidebar(false);
 $("#insightCancel").onclick = requestCancelInsight;
@@ -489,8 +488,6 @@ function showNoResult(job) {
 
 function syncInsightButtons() {
   const streaming = Boolean(insightStream || insightFollowStream);
-  const close = document.getElementById("insightClose");
-  if (close) close.hidden = streaming;
   const cancel = document.getElementById("insightCancel");
   cancel.hidden = !insightStream;
   cancel.disabled = false;

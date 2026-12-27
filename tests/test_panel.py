@@ -225,7 +225,7 @@ class PanelTest(unittest.TestCase):
         self.assertNotIn('id="insightConfig"', html)
         self.assertNotIn("AI reading · evidence-bound", html)
         self.assertIn('id="insightCancel"', html)
-        self.assertIn('id="insightClose"', html)
+        self.assertNotIn('id="insightClose"', html)
         self.assertIn('id="insightScroll"', html)
         self.assertIn('id="insightDock"', html)
         self.assertNotIn("继续与 AI 讨论", html)

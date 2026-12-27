@@ -198,6 +198,19 @@
 - studio.js 启动时把 #insightTaskDetails（原来在 #insightMeta 后）和 #insightBatchBox、.insight-table-wrap、#insightSaved、#insightEvidence 串入 #insightSidebarBody；主滚动区只留 header、meta、insightText、reasoning、followups。setInsightSidebar(open) 控制 hidden / is-sidebar-open class / aria；beginInsightLive 与 showNoResult 都会先关侧栏。原渲染函数依据 IDs 继续更新表/roster。
 - 验证：无头 Chrome 恢复 48 步旧 discussion：初始 sidebar.hidden=true、toggle display=flex 且 top=503（中间）；taskDetails/insightTable(48 rows)/batchBox 均在 sidebar，不在 #insightScroll；点 toggle → sidebar hidden=false 宽 480、aria-expanded=true、handle display=none、dock 仍在 bottom=900；点 sidebar 关闭 → hidden=true。无异常。193 tests、lint、mypy、Swift 通过。
 
+## 结果讨论删除顶部关闭叉 + 侧栏操作区重排（build 57）
+
+- 用户要求「对话栏右上角那个叉删掉」：删除 `#studioInsight` 内的
+  `#insightClose.dialog-close` SVG X 按钮；同时移除它的 onclick 与 syncInsightButtons 中对
+  insightClose 的 hidden 切换。Esc 和 view 切换路径仍可退出视图，侧栏的「关闭」是文字按钮。
+- 193 tests（test_panel 改 assertNotIn insightClose）、lint/mypy/Swift 通过；无头 Chrome
+  restore 旧 discussion 后 #insightClose 为 null 且无异常，侧栏 toggle 等仍工作。
+- 用户接着截图：侧栏里「该任务没有申请电子结构文件…」被挤成约 90px 宽的一列，选 cube 和「追加生成」在右侧，很丑。build57 同时重排：
+  #insightSidebar 内的 #download/#recover/#canceljob/#appendcubes 改纵向撑满（原先 30px 左右边距）；
+  #appendcubes 用 grid：download-copy 跨两列全宽，下一行是 100% 宽 select + auto 追加按钮；
+  #download/#recover/#canceljob 的按钮降到文本下方左对齐。无头测 #appendcubes 的 copy 宽 441（body 479），
+  select 357 + button 76 同在下一行；截图为证。
+
 ## 规划流程
 
 1. 在规划区域的「确认结构」中选择 ChemDraw MOL/CDXML（原生文件选择）、粘贴结构（MOL/

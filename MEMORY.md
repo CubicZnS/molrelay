@@ -392,3 +392,10 @@ during failures. A language switch must not advance the timestamp.
 - setInsightSidebar(open) 控制 hidden/is-sidebar-open/aria-expanded；beginInsightLive 与 showNoResult 关闭侧栏。CSS sidebar width min(30rem,94%)，内部滚动，z-index 7，toggle z-index6 居中。i18n + 详情。
 - 验证：无头 Chrome state restore → initial sidebar.hidden true, toggle display flex top=503, taskDetails+insightTable(48 rows)+batchBox in sidebar not main scroll → toggle click → hidden false width480 aria-expanded true toggle display none dock bottom900 → close hidden true; no exceptions. 193 tests（panel 静态加 sidebar assertions），ruff/mypy/swiftc 全过。
 - Build56：/tmp/MolRelay-build56.app，备份 /tmp/MolRelay-build55-backup-1798355504.app，旧 pid 31121 → 新 pid 31621，Info 56；docs 更新（含气泡修复）。
+
+## 2026-12-27 下午 · 删掉结果讨论右上角 X + 侧栏追加 cube 排版（panel 2.0 build 57）
+
+- 用户「行 对话栏右上角那个叉删掉吧」：删掉 #studioInsight 内 #insightClose.dialog-close；移除其 onclick 与 syncInsightButtons 的 close hidden 查询；test_panel 改 assertNotIn。Esc 和 view 切换仍可退出。
+- 之后用户截图侧栏 appendcubes：文本被挤成约90px窄列，select/button 在右，太丑。build57 同轮：`#insightSidebar #download/#recover/#canceljob/#appendcubes` 改纵向 flex 全宽、padding 14 0 18、border-top line-soft；#appendcubes 改 grid 2 列（download-copy 跨2列；下面 select 100% 宽 + 追加按钮），download/recover/canceljob 的按钮降到文本下方左对齐。这些选择器优先级要带 #insightSidebar 才能盖过 .insight-task-details > div > #x 的 1id+class 规则。
+- 验证：193 tests、ruff/mypy/swiftc；无头 Chrome restore 旧 discussion→#insightClose null→sidebar toggle 仍然可用；用 succeeded task daae… 的 details 打开 sidebar：appendcubes display grid, copyWidth 441 (sidebar body 479), select 357, button 76 下一行；截图保存。
+- Build57：/tmp/MolRelay-build57.app，备份 /tmp/MolRelay-build56-backup-1798355732.app，旧 pid 31621 → 新 pid 32338，Info 57；docs 更新。
