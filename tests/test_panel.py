@@ -229,6 +229,11 @@ class PanelTest(unittest.TestCase):
         self.assertIn('id="insightScroll"', html)
         self.assertIn('id="insightDock"', html)
         self.assertNotIn("继续与 AI 讨论", html)
+        self.assertIn('id="insightSidebar"', html)
+        self.assertIn('id="insightSidebarToggle"', html)
+        self.assertIn('id="insightSidebarBody"', html)
+        self.assertIn("setInsightSidebar", (root / "insight.js").read_text(encoding="utf-8"))
+        self.assertIn("#studioInsight.is-sidebar-open .insight-sidebar-toggle", css)
         self.assertIn("overflow-anchor: none", css)
         self.assertIn(
             "function scrollInsightTop()", (root / "insight.js").read_text(encoding="utf-8")

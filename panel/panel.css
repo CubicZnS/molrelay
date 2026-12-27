@@ -210,10 +210,10 @@ button.primary:disabled { opacity: .5; cursor: wait; transform: none; box-shadow
 .insight-discussion { margin-top: 20px; padding-top: 14px; border-top: 2px solid var(--ink); }
 .insight-discussion h3 { margin-bottom: 8px; font: 600 1.35rem/1.2 var(--serif); }
 .insight-followups { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 14px; }
-.insight-turn { font-size: .81rem; line-height: 1.7; }
-.insight-turn.user { align-self: flex-end; max-width: min(40rem, 92%); }
-.insight-question { padding: 8px 12px; border: 1px solid var(--ink); background: var(--accent-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
-.insight-turn.assistant { padding-left: 12px; border-left: 2px solid var(--line); }
+.insight-turn { display: flex; flex-direction: column; gap: 8px; font-size: .81rem; line-height: 1.7; }
+.insight-turn.user { align-self: flex-end; max-width: min(40rem, 92%); width: fit-content; margin-left: auto; }
+.insight-question { padding: 9px 12px; border: 1px solid var(--ink); border-radius: 12px 12px 2px 12px; background: var(--accent-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.insight-turn.assistant { align-self: flex-start; max-width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-left: 2px solid var(--line); border-radius: 12px 12px 12px 2px; background: var(--paper); }
 .turn-role { margin-bottom: 3px; color: var(--muted); font: .6rem/1.4 var(--mono); }
 .insight-turn .insight-text { margin-top: 3px; font-size: .81rem; }
 .insight-turn .turn-reasoning { margin: 5px 0; font-size: .68rem; color: var(--muted); }
@@ -554,12 +554,23 @@ html[data-theme="dark"] #studioPlanView.is-welcome .agent-composer { box-shadow:
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Right-hand batch reading view. */
-#studioInsight { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding-bottom: 0; }
+#studioInsight { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding-bottom: 0; }
 .insight-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: 24px; overflow-anchor: none; }
 #studioInsight .detail-body { padding-top: 18px; }
 .insight-composer-dock { flex: none; padding: 12px 40px 16px; border-top: 1px solid var(--line); background: var(--paper-high); box-shadow: 0 -8px 18px rgba(25,27,30,.05); }
 .insight-composer-dock .insight-disclaimer { margin-top: 8px; }
 #insightScroll .insight-followups:not(:empty) { margin-top: 20px; padding-top: 14px; border-top: 2px solid var(--ink); }
+.insight-sidebar-toggle { position: absolute; top: 50%; right: 0; z-index: 6; transform: translateY(-50%); padding: 10px 4px; border: 1px solid var(--line); border-right: 0; background: var(--paper-high); color: var(--muted); writing-mode: vertical-rl; letter-spacing: .16em; font-size: .64rem; box-shadow: -3px 3px 9px rgba(25,27,30,.08); }
+.insight-sidebar-toggle:hover { border-color: var(--ink); color: var(--ink); }
+#studioInsight.is-sidebar-open .insight-sidebar-toggle { display: none; }
+.insight-sidebar { position: absolute; top: 0; right: 0; bottom: 0; z-index: 7; display: flex; flex-direction: column; width: min(30rem, 94%); border-left: 1px solid var(--line); background: var(--paper-high); box-shadow: -12px 0 30px rgba(25,27,30,.18); }
+.insight-sidebar-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 10px; border-bottom: 1px solid var(--line); }
+.insight-sidebar-head h2 { margin: 2px 0 0; font: 600 1.25rem/1.2 var(--serif); }
+.insight-sidebar-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 18px 26px; }
+.insight-sidebar .insight-task-details { margin-top: 0; }
+.insight-sidebar-body .insight-table-wrap { max-height: none; }
+.insight-sidebar .insight-batch-rows { overflow-x: auto; }
+.insight-sidebar .insight-batch-box { margin: 0 0 14px; }
 .studio-insight-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 22px 30px 12px; border-bottom: 2px solid var(--ink); }
 .studio-insight-head h2 { margin-top: 4px; font: 600 clamp(1.8rem, 3vw, 2.7rem)/1 var(--serif); letter-spacing: -.04em; }
 .studio-insight-head .quiet { flex: none; }

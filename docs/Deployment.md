@@ -160,7 +160,7 @@ TLS 的 SNI 和证书校验仍用原 hostname。隧道在约 1 秒内就绪（�
 自动回退到原来的直连下载。成功回执带 `via: "windows-relay"`，界面提示「经 Windows 中转」。
 可设 `MOLRELAY_DISABLE_WINDOWS_RELAY=1` 禁用中转。controller、worker 和下载校验流程不变。
 
-### AI 研究规划与双栏工作台（panel 2.0 build 55）
+### AI 研究规划与双栏工作台（panel 2.0 build 56）
 
 build 43 起，应用启动直接进入 Codex 式双栏：顶部是更紧凑的 MolRelay 标题与三主机状态，下面左栏是可搜索的任务/批次记录，右栏默认是流式研究规划对话；点击左侧任务在右栏显示结果讨论（build 44 起；更早构建直接显示详情），不再弹 dialog。侧栏「运行台」可回到旧总览。点「新研究规划」/「新对话」会清除选中任务的高亮。规划先确认 ChemDraw MOL/CDXML/SMILES 结构（本地 `drawing()` 重校验并显示二维/三维），勾选核对后再输入自然语言。LLM 与 `batch-explain-v1` 共用 endpoint/model/API Key 设置，流式显示 reasoning 与正文，返回严格 `plan-v1` JSON；本地用同一 `BatchDraft`/`batch_preview` 校验并生成精确 preview，然后需要再勾选确认并输入 Operator 口令才提交。没有新增 controller 路由。计划记录保存在 `~/Library/Application Support/MolRelay/plans/`。完整参数面、拒绝规则、取消和验证见 [LLM-Planning.md](LLM-Planning.md)。build 43 只统一旧运行台工具栏中「AI 研究规划」按钮的边框、字号、内边距，使它与「一键恢复」「新建研究批次」同一 style；无功能变更。
 
@@ -185,6 +185,8 @@ build 53：默认打开进入「新研究规划」欢迎屏（居中标题 + 居
 build 54：删除结果讨论最下方的常驻 footer（AI reading eyebrow、模型设置、重新解读、关闭四件套）。保留顶部 X 和流式时的「取消解读」（移到 insightLive 下方）。
 
 build 55：结果讨论的追问输入、发送和免责声明固定在最下方（#insightDock），对话/解读在上方 #insightScroll 内滚动；删除「继续与 AI 讨论」标题；打开时从顶部显示，不因滚动再跳到底部。
+
+build 56：任务详情/步骤表等证据信息移到右侧可展开侧栏（中点右侧竖向「详情」把手，不是顶端按钮；默认收起，内部滚动，自带关闭）；主区域只留解读和对话。 同时用户追问气泡右对齐，用户与模型回复都有边框气泡。
 
 ### 状态说明
 

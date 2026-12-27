@@ -23,7 +23,11 @@ const taskDetailFoldBody = document.createElement("div");
 taskDetailFoldBody.id = "insightTaskDetailsBody";
 while (studioTaskView.firstChild) taskDetailFoldBody.append(studioTaskView.firstChild);
 taskDetailFold.append(taskDetailFoldBody);
-$("#insightMeta").after(taskDetailFold);
+$("#insightSidebarBody").append(taskDetailFold);
+for (const selector of ["#insightBatchBox", ".insight-table-wrap", "#insightSaved", "#insightEvidence"]) {
+  const node = document.querySelector(selector);
+  if (node) $("#insightSidebarBody").append(node);
+}
 $("#close").onclick = () => window.studioCloseTask();
 
 let studioView = "";

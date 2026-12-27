@@ -444,6 +444,17 @@
     </form>
     <p class="insight-disclaimer" data-i18n="AI 解读仅供参考，可能出错。数字与科学判断以本批次结果文件、科学检查和原始日志为准；解读不会改动任务或结果。">AI 解读仅供参考，可能出错。数字与科学判断以本批次结果文件、科学检查和原始日志为准；解读不会改动任务或结果。</p>
   </section>
+  <button id="insightSidebarToggle" class="quiet insight-sidebar-toggle" type="button" aria-controls="insightSidebar" aria-expanded="false" data-i18n="详情">详情</button>
+  <aside id="insightSidebar" class="insight-sidebar" aria-label="任务详情" hidden>
+    <header class="insight-sidebar-head">
+      <div>
+        <p class="eyebrow">EVIDENCE</p>
+        <h2 data-i18n="任务详情">任务详情</h2>
+      </div>
+      <button id="insightSidebarClose" class="quiet" type="button" data-i18n="关闭">关闭</button>
+    </header>
+    <div id="insightSidebarBody" class="insight-sidebar-body"></div>
+  </aside>
 </dialog>
 
 <dialog id="llmDialog" aria-labelledby="llmTitle">

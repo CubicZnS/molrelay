@@ -405,7 +405,7 @@ See [ChemDraw research plan §9](docs/ChemDraw-Research-Plan.md) for staged work
 and acceptance gates. Do not mark this milestone implemented until the contract,
 regression tests and independent Windows qualification are complete.
 
-**First local slice (2026-12-26, panel 2.0 build 55).** `molrelay/agent_plan.py`
+**First local slice (2026-12-26, panel 2.0 build 56).** `molrelay/agent_plan.py`
 implements the strict `plan-v1` reply (`ready` with a proposal, or `needs_input`):
 the model receives capability JSON containing every `Quantum` parameter field plus
 batch `conformers` / `follow_basis` / `parallel` / `label`, and a structure summary

@@ -384,3 +384,11 @@ during failures. A language switch must not advance the timestamp.
 - JS：新增 scrollInsightTop() 操作 #insightScroll（原 insightDialog.scrollTop=0 两处替换）。无自动滚动到底（不加）；重新打开 scrollTop=0。修复初版忘了给 insightScroll 闭合 div（dock 曾 inside scroll，computed children 只有 insightScroll）——补一个 </div> 后正确。
 - 验证：无头 Chrome restore 48 步旧 state: insightScroll clientH 617 / scrollH4019, dock bottom=900=pane bottom 900; scrollTop0; heading false; scrollTo 600 then dock bottom still900, studioSync后600, reopen0; no exceptions。193 tests（test_panel 加 insightScroll/Dock/heading removed/overflow-anchor assertions）, ruff/mypy/swiftc。
 - Build55：/tmp/MolRelay-build55.app，备份 /tmp/MolRelay-build54-backup-1798355255.app，旧 pid 30246 → 新 pid 31121，Info 55；docs 更新。
+
+## 2026-12-27 下午 · 用户气泡右对齐 + 证据详情侧栏（panel 2.0 build 56）
+
+- 用户先发「你好?」气泡截图：要求「用户的话放在右边 用和模型回复类似的对话框」。原 DOM 双层 .insight-turn：外层 .insight-turn 非 flex 导致内层 .insight-turn.user 的 align-self 无效且宽 40rem。改 CSS：.insight-turn display:flex flex-direction:column gap:8px；.insight-turn.user align-self:flex-end width:fit-content margin-left:auto；.insight-question 圆角气泡；.insight-turn.assistant 加 border+bg+border-radius 同风格气泡。无头测 followups 411–1325：user 1267–1325（59宽，右对齐），assistant 左 411–690；已截图确认。
+- 随后用户发任务详情/步骤表截图：「这些变成可展开的侧栏」，补「不要放在最上面」。build56：新增 #insightSidebar（绝对定位右侧，默认 hidden）和 #insightSidebarToggle 右侧中部竖排「详情」把手（top50% right0，不是顶端）；sidebar 有自己的关闭按钮。studio.js 启动时把 #insightTaskDetails（原 #insightMeta after）与 #insightBatchBox/.insight-table-wrap/#insightSaved/#insightEvidence 并入 #insightSidebarBody；主 scroll 只留 header、meta、insightText、reasoning、followups。
+- setInsightSidebar(open) 控制 hidden/is-sidebar-open/aria-expanded；beginInsightLive 与 showNoResult 关闭侧栏。CSS sidebar width min(30rem,94%)，内部滚动，z-index 7，toggle z-index6 居中。i18n + 详情。
+- 验证：无头 Chrome state restore → initial sidebar.hidden true, toggle display flex top=503, taskDetails+insightTable(48 rows)+batchBox in sidebar not main scroll → toggle click → hidden false width480 aria-expanded true toggle display none dock bottom900 → close hidden true; no exceptions. 193 tests（panel 静态加 sidebar assertions），ruff/mypy/swiftc 全过。
+- Build56：/tmp/MolRelay-build56.app，备份 /tmp/MolRelay-build55-backup-1798355504.app，旧 pid 31121 → 新 pid 31621，Info 56；docs 更新（含气泡修复）。

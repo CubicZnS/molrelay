@@ -190,6 +190,14 @@
   studioSync 后 scrollTop 仍 600；重新 open 回 scrollTop=0；heading false；无异常。
   193 tests、lint、mypy、Swift 通过。
 
+## 结果讨论气泡与证据侧栏（build 56）
+
+- 同一轮还修了用户气泡：原 DOM 把 .insight-turn.user 嵌在另一个 .insight-turn 中，外层不是 flex，导致 align-self:flex-end 无效、气泡左对齐且撑到 40rem。给 .insight-turn 加 display:flex;flex-direction:column;gap:8px；.insight-turn.user align-self:flex-end + width:fit-content + margin-left:auto；.insight-question 与 .insight-turn.assistant 都加边框/背景/圆角，像一组对话气泡。无头测量 followups 411–1325：用户气泡 1267–1325（59 宽，右对齐），模型框 411–690（左）。
+- 用户截图说「任务详情·参数·下载」和步骤表「这些变成可展开的侧栏」，随后补充「不要放在最上面」。
+- #studioInsight 加绝对定位的 #insightSidebar（默认 hidden，宽 min(30rem,94%)，右侧覆盖、可滚）。#insightSidebarToggle 是右侧中部竖排「详情」handle（top:50%、right:0），不是顶端按钮；展开后 handle 隐藏，sidebar 自带「关闭」。aria-expanded 同步。
+- studio.js 启动时把 #insightTaskDetails（原来在 #insightMeta 后）和 #insightBatchBox、.insight-table-wrap、#insightSaved、#insightEvidence 串入 #insightSidebarBody；主滚动区只留 header、meta、insightText、reasoning、followups。setInsightSidebar(open) 控制 hidden / is-sidebar-open class / aria；beginInsightLive 与 showNoResult 都会先关侧栏。原渲染函数依据 IDs 继续更新表/roster。
+- 验证：无头 Chrome 恢复 48 步旧 discussion：初始 sidebar.hidden=true、toggle display=flex 且 top=503（中间）；taskDetails/insightTable(48 rows)/batchBox 均在 sidebar，不在 #insightScroll；点 toggle → sidebar hidden=false 宽 480、aria-expanded=true、handle display=none、dock 仍在 bottom=900；点 sidebar 关闭 → hidden=true。无异常。193 tests、lint、mypy、Swift 通过。
+
 ## 规划流程
 
 1. 在规划区域的「确认结构」中选择 ChemDraw MOL/CDXML（原生文件选择）、粘贴结构（MOL/

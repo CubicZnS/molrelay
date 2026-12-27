@@ -9,6 +9,15 @@ function scrollInsightTop() {
   else insightDialog.scrollTop = 0;
 }
 
+function setInsightSidebar(open) {
+  const sidebar = document.getElementById("insightSidebar");
+  if (!sidebar) return;
+  sidebar.hidden = !open;
+  insightDialog.classList.toggle("is-sidebar-open", Boolean(open));
+  const toggle = document.getElementById("insightSidebarToggle");
+  if (toggle) toggle.setAttribute("aria-expanded", String(Boolean(open)));
+}
+
 let insightReply = null;
 let insightStream = null;
 let insightTarget = null;
@@ -370,6 +379,8 @@ $("#llmSave").onclick = () => {
   send("llmConfig", {endpoint, model, api_key: $("#llmKey").value.trim()});
 };
 $("#insightClose").onclick = () => window.studioCloseInsight?.();
+$("#insightSidebarToggle").onclick = () => setInsightSidebar(true);
+$("#insightSidebarClose").onclick = () => setInsightSidebar(false);
 $("#insightCancel").onclick = requestCancelInsight;
 $("#insightFollowCancel").onclick = requestCancelInsight;
 $("#insightBatchStop").onclick = () => {
@@ -397,6 +408,7 @@ function beginInsightLive(target) {
   if (typeof target === "string") target = {kind: "batch", id: target};
   if (!target || !target.id) return;
   insightBatchNotice = "";
+  setInsightSidebar(false);
   insightTarget = target;
   insightReply = null;
   insightTurns = [];
@@ -448,6 +460,7 @@ window.openResultDiscussionForJob = function (jobId) {
 
 function showNoResult(job) {
   insightBatchNotice = "";
+  setInsightSidebar(false);
   insightTarget = job.batch ? {kind: "batch", id: job.batch} : {kind: "job", id: job.id};
   insightReply = null;
   insightStream = null;
