@@ -212,6 +212,8 @@ build 70：结果讨论的证据会过期。`/batches/{id}` 的 step 加 `recove
 
 build 71：build 70 之后实测：模型收到新 digest 后仍复述旧历史里的「10 succeeded / 1 running / 37 queued / open」。现在每次 resultFollowup 都在最后一条用户问题前插入一条 system 提醒（当前 batch.state、counts、scientific_counts，旧冲突描述已过期，必须依据当前 evidence），强制纠正历史惯性。用同一份 state 对 deepseek-flash 验证：模型回答「旧描述已过期，48 succeeded，24 normal / 24 review」。
 
+build 72：按用户反馈「防御性太强、精简一点、问什么答什么」重写 DISCUSSION_SYSTEM_PROMPT：先给结论，限制只说一次，不重复免责声明、不说教；用户要排序时可以直接给标注清楚的「探索性排序（非 conformer_v1 正式结果）」，仅同溶剂的 delta_g_kj_mol 组内排序、不跨溶剂混排。
+
 ### 状态说明
 
 - 面板使用已有 SSH 别名 `mac-mini`、`win` 和已验证的主机密钥，以当前用户权限运行固定只读查询。无需在面板中输入口令。

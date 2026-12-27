@@ -446,3 +446,10 @@ during failures. A language switch must not advance the timestamp.
 - 用户说四硝基苯胺「也没恢复」。查 23:09:37 的 turn「继续？」：prompt_sha 证明它发送的确是 fresh digest（48 succeeded），digest_sha 一致；但模型 reasoning 说“仍无新证据”，回答照旧 open 10/1/37。旧 assistant 历史太强，system prompt 第7条不够。
 - 修：explain.build_discussion_messages(digest, history, refreshed=False) 支持 refreshed；在最后一条 user 前插 system：“注意：本轮 <evidence> 已经刷新为最新队列快照。batch.state=… counts=… scientific_counts=… 此前历史… 都已过期…”；operator_ui.result_followup 所有追问都按 refreshed=True（不再依赖前端标志）；JS 的 insightEvidenceRefreshed 仍传但服务端忽略。用同一 state 真实调 deepseek-flash 验证：返回“旧描述已过期，48 succeeded，24 normal/24 review，state incomplete”。
 - 216 tests OK、ruff/mypy/compileall 全过；Build71 安装：/private/tmp/MolRelay-build71.app，备份 /private/tmp/MolRelay-build70-backup-1798384588.app，旧 pid 75789 → 新 pid 76893，Info 71；装后 UI 与源码 cmp 一致。
+
+## 2026-12-27 23:25 · build 72：讨论提示词改为精简、先答问题
+
+- 用户说回复「防御性太强」「精简一点 问什么答什么」。重写 DISCUSSION_SYSTEM_PROMPT：允许在用户要排序时给「探索性排序（非 conformer_v1 正式结果）」，按同溶剂组内 delta_g_kj_mol 排，不跨溶剂混排；保留科学状态规则但不反复免责声明；先结论、限制一次、不说教。
+- 实际用新提示词（+ refreshed reminder）调 deepseek-flash：用户问「溶剂致变色有什么作用」得到直接的分节回答，说明缺少激发能并列出可用的基态数据。
+- Build72 Info 72；216 tests/ruff/mypy/compileall OK。安装 /private/tmp/MolRelay-build72.app，备份 /private/tmp/MolRelay-build71-backup-1798385187.app，旧 pid 76893 → 新 pid 77733。
+
