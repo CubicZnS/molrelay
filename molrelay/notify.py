@@ -347,6 +347,9 @@ def _configure_logging(path: Path) -> None:
 
 
 def _watch(data: Path, interval: float, once: bool) -> int:
+    if sys.platform != "darwin":
+        raise RuntimeError("Bark Keychain access is macOS-only")
+
     import fcntl
 
     os.umask(0o077)

@@ -1206,12 +1206,12 @@ def _windows_relay(origin: str):
                 time.sleep(0.1)
         if ready:
 
-            def redirected(target, service, *args, **kwargs):
-                if target == host and service == port:
+            def redirected(host, port, *args, **kwargs):
+                if host == parsed.hostname and port == parsed.port:
                     return original("127.0.0.1", local_port, *args, **kwargs)
-                return original(target, service, *args, **kwargs)
+                return original(host, port, *args, **kwargs)
 
-            socket.getaddrinfo = redirected  # type: ignore[assignment]
+            socket.getaddrinfo = redirected
         yield (host, port, local_port) if ready else None
     finally:
         socket.getaddrinfo = original
