@@ -367,3 +367,11 @@ during failures. A language switch must not advance the timestamp.
 - 去掉了 studioShow("plan") 与 #studioNewPlan 的 `if(!agentStructure) agentOpenStructureDialog()` 自动弹；欢迎屏 #agentWelcomeStructure 按钮（或没结构直接发送）才弹 dialog。syncStructureDialog 更新欢迎按钮 导入结构↔更换结构。
 - 验证：193 tests、ruff/mypy/swiftc 通过；无头 Chrome（fresh profile）：启动 welcome=true dialog=false topbar display none、按钮文案正确；点按钮弹 dialog；确认 CCO 后 welcome 仍在且按钮=更换结构；发目标→operatorResult needs_input→welcome=false、顶栏显示、title=第一条文本；新研究规划→sessions=2/thread=0/structure=null/dialog=false；reload→仍回空欢迎屏且2会话在；点历史会话→thread=2 welcome=false；无异常。
 - Build53：/tmp/MolRelay-build53.app，备份 /tmp/MolRelay-build52-backup-1798353727.app，旧 pid 26915 → 新 pid 27566，Info 53；docs LLM-Planning新增 build53 节/Deployment/README 等更新。
+
+## 2026-12-27 下午 · 删除结果讨论常驻底栏（panel 2.0 build 54）
+
+- 用户截图指出结果讨论最下面的常驻 footer（AI reading · evidence-bound、模型设置、重新解读、关闭）不要。
+- build54：从 #studioInsight 删除整个 footer.dialog-actions；同时把 #insightCancel（只在初始流式可见的取消）从 footer 移到 #insightLive 下方，保留取消能力；顶部 #insightClose X、追问 #insightFollowCancel 保留。删除了 insightDone/insightAgain/insightConfig 的 click handler 与 syncInsightButtons 的 hidden 列表（现在只切 insightClose），避免 null 引用。
+- 注意编辑时曾把 </dialog> 一起删掉，已立即恢复闭合标签（grep 验证 dialog 数保持）。
+- 验证：193 tests OK（test_panel 增加 insightDone/Again/Config/eyebrow 不在、insightCancel/Close 仍在），ruff/mypy/swiftc 全过；无头 Chrome 跑 /tmp/test-batch-roster.mjs（恢复48步旧讨论→roster→停批→模拟回执）无异常。
+- Build54：/tmp/MolRelay-build54.app，备份 /tmp/MolRelay-build53-backup-1798354938.app，旧 pid 27566 → 新 pid 30246，Info 54；docs 更新。

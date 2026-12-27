@@ -220,6 +220,12 @@ class PanelTest(unittest.TestCase):
             "if (!agentStructure && !structureDialog.open) agentOpenStructureDialog();", studio
         )
         self.assertIn("#studioNotice.notice-fade { opacity: 0; }", css)
+        self.assertNotIn('id="insightDone"', html)
+        self.assertNotIn('id="insightAgain"', html)
+        self.assertNotIn('id="insightConfig"', html)
+        self.assertNotIn("AI reading · evidence-bound", html)
+        self.assertIn('id="insightCancel"', html)
+        self.assertIn('id="insightClose"', html)
         self.assertIn("function studioClearSelection()", studio)
         self.assertIn("selected = null;", studio)
 

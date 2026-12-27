@@ -363,16 +363,8 @@ $("#llmSave").onclick = () => {
   send("llmConfig", {endpoint, model, api_key: $("#llmKey").value.trim()});
 };
 $("#insightClose").onclick = () => window.studioCloseInsight?.();
-$("#insightDone").onclick = () => window.studioCloseInsight?.();
 $("#insightCancel").onclick = requestCancelInsight;
 $("#insightFollowCancel").onclick = requestCancelInsight;
-$("#insightAgain").onclick = () => {
-  if (operation || !insightTarget) return;
-  startResultDiscussion(insightTarget, true);
-};
-$("#insightConfig").onclick = () => {
-  openLLMDialog(null);
-};
 $("#insightBatchStop").onclick = () => {
   if (operation || !insightTarget || insightTarget.kind !== "batch") return;
   const active = jobs.filter(job => job.batch === insightTarget.id && insightBatchIsActive(job));
@@ -477,10 +469,8 @@ function showNoResult(job) {
 
 function syncInsightButtons() {
   const streaming = Boolean(insightStream || insightFollowStream);
-  for (const id of ["insightClose", "insightDone", "insightAgain", "insightConfig"]) {
-    const node = document.getElementById(id);
-    if (node) node.hidden = streaming;
-  }
+  const close = document.getElementById("insightClose");
+  if (close) close.hidden = streaming;
   const cancel = document.getElementById("insightCancel");
   cancel.hidden = !insightStream;
   cancel.disabled = false;

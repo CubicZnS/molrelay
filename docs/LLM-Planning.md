@@ -161,6 +161,20 @@
   sessions=2；reload → 仍回空欢迎屏且 2 会话都在；点历史会话 → thread=2、welcome=false。
   无异常。193 tests、lint、mypy、Swift 通过。
 
+## 结果讨论底栏移除（build 54）
+
+- 用户截图指出结果讨论最下面的常驻 footer 不要：删除 `#studioInsight` 中的整块
+  `footer.dialog-actions`（`AI reading · evidence-bound` eyebrow、模型设置、重新解读、
+  关闭 按钮）。顶部 `#insightClose` 的 X 关闭仍保留；模型设置仍在 masthead 全局入口。
+- 初始解读流式的取消按钮 `#insightCancel` 仍保留，但离开 footer，放在 `#insightLive`
+  下面，只在 `insightStream` 时显示（以前也只在流式时显示）；追问的停止生成仍用
+  insightForm 中的 #insightFollowCancel。
+- 删除了 insightDone/insightAgain/insightConfig 的 click handler 与 syncInsightButtons 的
+  hidden 切换列表（现在只切 insightClose 的 hidden）；没有残留 null 引用。
+- 验证：193 tests OK（test_panel 加 insight footer IDs/eyebrow 已删、insightCancel/insightClose
+  仍在的静态断言）；无头 Chrome 恢复 48 步旧讨论状态→ roster→一键停批→模拟回执全通，无异常。
+  未跑真实批次取消，没改队列。
+
 ## 规划流程
 
 1. 在规划区域的「确认结构」中选择 ChemDraw MOL/CDXML（原生文件选择）、粘贴结构（MOL/
