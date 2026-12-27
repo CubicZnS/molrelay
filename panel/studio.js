@@ -62,32 +62,6 @@ function agentComposerHint(text, error = false) {
   node.textContent = text || "";
 }
 
-function studioRecoveryBatch(job) {
-  if (!job || !job.recovered_from) return null;
-  const source = jobs.find(item => item.id === job.recovered_from);
-  return source?.batch || null;
-}
-
-function studioConversationId(job) {
-  return studioRecoveryBatch(job) || job.batch || job.id;
-}
-
-function studioReplacedJobs() {
-  const replaced = new Set();
-  for (const job of jobs) if (job.recovered_from) replaced.add(job.recovered_from);
-  return replaced;
-}
-
-function studioConversationMembers(id) {
-  const replaced = studioReplacedJobs();
-  return jobs.filter(job => !replaced.has(job.id) && studioConversationId(job) === id);
-}
-
-function studioConversationKind(id) {
-  if (batchSummaries.has(id)) return "batch";
-  return jobs.some(job => studioConversationId(job) === id && job.batch === id) ? "batch" : "job";
-}
-
 function studioConversationRow(id, kind, members) {
   const batch = kind === "batch";
   const title = batch ? groupName(id) : projectNames[id] || members[0].name;

@@ -186,7 +186,7 @@ function details() {
     if (value != null) list.append(element("dt",label),element("dd",value));
   };
   add(t("任务 ID"),job.id);
-  add(t("批次"),job.batch);
+  add(t("批次"),job.batch ? studioConversationId(job) : null);
   add(t("步骤"),job.step);
   add(t("队列状态"), t(badges[job.state][0]));
   add(t("领取节点"),job.worker ?? t("未领取"));
@@ -245,6 +245,33 @@ function stateCounts(list) {
     return all;
   },{});
 }
+
+function studioRecoveryBatch(job) {
+  if (!job || !job.recovered_from) return null;
+  const source = jobs.find(item => item.id === job.recovered_from);
+  return source?.batch || null;
+}
+
+function studioConversationId(job) {
+  return studioRecoveryBatch(job) || job.batch || job.id;
+}
+
+function studioReplacedJobs() {
+  const replaced = new Set();
+  for (const job of jobs) if (job.recovered_from) replaced.add(job.recovered_from);
+  return replaced;
+}
+
+function studioConversationMembers(id) {
+  const replaced = studioReplacedJobs();
+  return jobs.filter(job => !replaced.has(job.id) && studioConversationId(job) === id);
+}
+
+function studioConversationKind(id) {
+  if (batchSummaries.has(id)) return "batch";
+  return jobs.some(job => studioConversationId(job) === id && job.batch === id) ? "batch" : "job";
+}
+
 
 function groupName(id) {
   if (projectNames[id]) return projectNames[id];
@@ -357,8 +384,11 @@ tabs.forEach((name,index) => {
 
 function render() {
   const search = $("input").value.trim().toLowerCase();
-  const batchName = j => groupName(j.batch || otherGroup);
-  const matches = jobs.filter(j => [j.id,j.name,j.worker,j.model,j.batch || "",j.step || "",batchName(j)]
+  const replaced = studioReplacedJobs();
+  const liveJobs = jobs.filter(job => !replaced.has(job.id));
+  const batchName = j => studioConversationKind(studioConversationId(j)) === "batch"
+    ? groupName(studioConversationId(j)) : groupName(otherGroup);
+  const matches = liveJobs.filter(j => [j.id,j.name,j.worker,j.model,j.batch || "",j.step || "",j.recovered_from || "",batchName(j)]
     .join(" ").toLowerCase().includes(search));
   const inTab = (j,i) => !i || badges[j.state][1] === i;
   Array.from($("nav").children).forEach((tab,i) => {
@@ -369,17 +399,18 @@ function render() {
   const visible = matches.filter(j => inTab(j,filter));
   const groups = new Map(), entries = [];
   for (const job of visible) {
-    if (!job.batch) {
+    const conversation = studioConversationId(job);
+    if (studioConversationKind(conversation) !== "batch") {
       if (!groups.has(otherGroup)) { groups.set(otherGroup,[]); entries.push(otherGroup); }
       groups.get(otherGroup).push(job);
       continue;
     }
-    if (!groups.has(job.batch)) { groups.set(job.batch,[]); entries.push(job.batch); }
-    groups.get(job.batch).push(job);
+    if (!groups.has(conversation)) { groups.set(conversation,[]); entries.push(conversation); }
+    groups.get(conversation).push(job);
   }
   const rows = entries.map(entry => {
     if (entry === otherGroup) {
-      const all = jobs.filter(j => !j.batch);
+      const all = liveJobs.filter(j => studioConversationKind(studioConversationId(j)) !== "batch");
       return batchNode(otherGroup,groups.get(entry),
         {total:all.length,counts:stateCounts(all)});
     }
@@ -428,7 +459,7 @@ function paintSnapshot(incoming) {
   jobs = shown?.jobs ?? [];
   batchSummaries = new Map((shown?.batches ?? []).map(b => [b.id,b]));
   for (const summary of batchSummaries.values()) {
-    const members = jobs.filter(j => j.batch === summary.id);
+    const members = studioConversationMembers(summary.id);
     if (members.length === summary.total) summary.counts = stateCounts(members);
   }
   const queued = jobs.filter(j => j.state === "queued").length;

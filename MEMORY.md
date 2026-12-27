@@ -422,3 +422,11 @@ during failures. A language switch must not advance the timestamp.
 - studioRenderList 用有效成员分组（搜索含 recovered_from）；studioSelectStep、studioOpenConversation、studioOpenTask、批次解读按钮、renderInsightBatchRoster 全走会话成员；insightBatchStop 改成按活动子批次 id 顺序发 batchCancel（insightBatchCancelQueue、累加 cancelled_steps，最多 6 次）。
 - 无头 Chrome（真实 snap）验证：会话 36→24，原批次行「计算中 · 已回传 42/48」，右侧 48 行；点恢复的 v10-c001 子行 selected=child id；模拟全 succeeded 后行「已回传 48/48」、dot=succeeded、停止按钮隐藏；停止模拟发 6 个 batchCancel，提示取消 6 个。
 - Build68 安装：/tmp/MolRelay-build68.app，备份 /tmp/MolRelay-build67-backup-1798379899.app，旧 pid 62465 → 新 pid 70355。local 213 tests、ruff、mypy、compileall、node --check 全过（test_panel 断言改新 helper）。
+
+## 2026-12-27 深夜 · build 69：计算记录也按原批次归组，12 条全部成功
+
+- 22:52:49 全部 12 条 recovered 任务 succeeded（后台等待 job 输出 ALL_SUCCEEDED）。
+- 用户截图指出「计算记录」仍有 12 个单步批次行、原批次仍是 已回传36·失败12。panel.js render 改用 studioReplacedJobs/liveJobs + studioConversationId：组键 = 会话 id，旧 failed 行剔除，原批组显示 48 个有效步骤；paintSnapshot 用 studioConversationMembers(summary.id) 重算 batchSummary.counts（48 succeeded）；details 的「批次」也显示会话/原批次 id。
+- 把 studioRecoveryBatch/studioConversationId/studioReplacedJobs/studioConversationMembers/studioConversationKind 五个 helper 从 studio.js 移到 panel.js（否则 panel.js 初始 refresh→render 在 studio.js 加载前会 ReferenceError）。
+- 无头 Chrome（snap5，全成功）：ledger 5 个 batch 组（8b8f/__other/81ea/ca3/365），原组「已回传 48 · 并行上限 4」，展开 48 行且含 v10-c001 恢复 job id、无旧 failed id；tabs 全部 92 / 已结束 92；左栏原会话「已回传 48/48」dot succeeded；搜索 v10-c001 仅原组命中。无异常。
+- Build69 安装：/private/tmp/MolRelay-build69.app，备份 /private/tmp/MolRelay-build68-backup-1798383278.app，旧 pid 70355 → 新 pid 74397；装后 UI 与源码逐个 cmp 相同，用安装版无头 Chrome 复跑全成功快照测试通过，无异常。本地 213 tests + ruff/mypy/compileall + node --check 全过。
