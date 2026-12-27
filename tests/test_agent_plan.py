@@ -304,7 +304,7 @@ class AgentPlanTests(unittest.TestCase):
         self.assertEqual(result["model"], "test-model")
         self.assertEqual(deltas[0], ("reasoning", "先核对结构。"))
         self.assertTrue(Path(result["saved"]).is_file())
-        record = json.loads(Path(result["saved"]).read_text())
+        record = json.loads(Path(result["saved"]).read_text(encoding="utf-8"))
         self.assertEqual(record["messages"], seen[0])
         self.assertIn("reply", record)
 

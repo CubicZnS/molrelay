@@ -1,6 +1,7 @@
 """Synthetic telemetry and a temporary, real MolRelay controller."""
 
 import json
+import os
 import re
 import sqlite3
 import tempfile
@@ -247,7 +248,7 @@ class QueueProbeTests(unittest.TestCase):
         from panel.snapshot import probe
 
         with (
-            tempfile.TemporaryDirectory(dir="/tmp") as root,
+            tempfile.TemporaryDirectory(dir=None if os.name == "nt" else "/tmp") as root,
             patch("panel.snapshot.Path.home", return_value=Path(root)),
             patch("panel.snapshot.subprocess.run") as run,
         ):
@@ -256,7 +257,11 @@ class QueueProbeTests(unittest.TestCase):
             self.assertIsNone(error)
             self.assertEqual(mini.jobs, [])
             self.assertEqual(run.call_args.kwargs["timeout"], 60)
-            self.assertIn("-oControlPersist=90", run.call_args.args[0])
+            # Windows directory mode bits cannot establish a private Unix socket path.
+            if os.name == "nt":
+                self.assertNotIn("-S", run.call_args.args[0])
+            else:
+                self.assertIn("-oControlPersist=90", run.call_args.args[0])
             self.assertIn("-oStrictHostKeyChecking=yes", run.call_args.args[0])
             run.return_value.stdout = b'{"attempts":[]}'
             probe("win", "python", "windows.py", Windows)
