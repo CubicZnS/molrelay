@@ -84,6 +84,167 @@ function studioTaskButton(job) {
   return button;
 }
 
+const STUDIO_SESSIONS_KEY = "molrelay.studio.sessions.v1";
+const STUDIO_ACTIVE_KEY = "molrelay.studio.active.v1";
+let studioSessions = [];
+let studioActiveSessionId = null;
+let studioPlanTab = "chat";
+
+function studioSessionId() {
+  try {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+  } catch (_) {}
+  return "s-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+}
+
+function studioSessionTitle(thread = agentThread) {
+  const first = (thread || []).find(message => message.role === "user" && String(message.content || "").trim());
+  if (!first) return t("新研究规划");
+  const text = String(first.content).replace(/\s+/g, " ").trim();
+  return text.length > 30 ? text.slice(0, 30) + "…" : text;
+}
+
+function studioCurrentSession() {
+  return studioSessions.find(session => session.id === studioActiveSessionId) || null;
+}
+
+function studioSaveSessions() {
+  try {
+    localStorage.setItem(STUDIO_SESSIONS_KEY, JSON.stringify(studioSessions.slice(0, 30)));
+    if (studioActiveSessionId) localStorage.setItem(STUDIO_ACTIVE_KEY, studioActiveSessionId);
+  } catch (_) {}
+}
+
+function studioRenderSessionList() {
+  const host = $("#studioSessionList");
+  if (!host) return;
+  host.replaceChildren();
+  const ordered = [...studioSessions].sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  for (const session of ordered) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "studio-session" + (session.id === studioActiveSessionId ? " is-active" : "");
+    button.dataset.sessionId = session.id;
+    button.title = session.title || t("新研究规划");
+    button.append(element("span", session.title || t("新研究规划"), "studio-session-title"));
+    const age = Math.max(0, Math.round((Date.now() - (session.updated || session.created || Date.now())) / 1000));
+    button.append(element("span", ago(age), "studio-session-time"));
+    button.onclick = () => studioLoadSession(session.id);
+    host.append(button);
+  }
+  const count = $("#studioSessionCount");
+  if (count) count.textContent = studioSessions.length ? String(studioSessions.length) : "";
+}
+
+function studioUpdatePlanTopbar() {
+  const title = $("#planSessionTitle");
+  if (title) title.textContent = studioCurrentSession()?.title || t("新研究规划");
+  const meta = $("#planSessionMeta");
+  if (meta) meta.textContent = "plan-v1 / plan-v2 · " + t("本地校验");
+  const usage = agentThread.reduce((total, message) => total + Number(message?.meta?.usage?.total_tokens || 0), 0);
+  const usageText = usage ? t("本会话 {n} tokens", {n: usage.toLocaleString()}) : "";
+  if ($("#planSessionUsage")) $("#planSessionUsage").textContent = usageText;
+  if ($("#contextUsage")) $("#contextUsage").textContent = usage ? usage.toLocaleString() : "—";
+  const model = [...agentThread].reverse().find(message => message.meta?.model)?.meta?.model || "";
+  if ($("#contextModel")) $("#contextModel").textContent = model || "—";
+  syncStructureDialog();
+}
+
+function studioPersistSession() {
+  const session = studioCurrentSession();
+  if (!session) return;
+  session.thread = agentThread;
+  session.structure = agentStructure;
+  session.verified = Boolean($("#agentVerified").checked);
+  session.title = studioSessionTitle(agentThread);
+  session.updated = Date.now();
+  studioSaveSessions();
+  studioRenderSessionList();
+  studioUpdatePlanTopbar();
+}
+
+function studioMakeSession() {
+  const now = Date.now();
+  return {id: studioSessionId(), title: t("新研究规划"), created: now, updated: now,
+    thread: [], structure: null, verified: false};
+}
+
+function studioRestoreSession(session) {
+  studioActiveSessionId = session.id;
+  let thread = Array.isArray(session.thread) ? JSON.parse(JSON.stringify(session.thread)) : [];
+  while (thread.length && thread[thread.length - 1]?.streaming) thread.pop();
+  for (const message of thread) if (message.streaming) message.streaming = false;
+  agentThread = thread;
+  agentStructure = session.structure || null;
+  agentStreaming = false;
+  agentCurrent = null;
+  agentLastPrompt = "";
+  $("#agentVerified").checked = Boolean(session.verified);
+  const last = thread[thread.length - 1];
+  agentPendingMessage = last && last.type === "plan" && !last.submitted ? last : null;
+  try { localStorage.setItem(STUDIO_ACTIVE_KEY, session.id); } catch (_) {}
+}
+
+function studioInitSessions() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STUDIO_SESSIONS_KEY) || "[]");
+    if (Array.isArray(raw)) studioSessions = raw.filter(session =>
+      session && typeof session.id === "string" && Array.isArray(session.thread));
+  } catch (_) { studioSessions = []; }
+  if (!studioSessions.length) studioSessions.push(studioMakeSession());
+  let wanted = null;
+  try { wanted = localStorage.getItem(STUDIO_ACTIVE_KEY); } catch (_) {}
+  studioRestoreSession(studioSessions.find(session => session.id === wanted) || studioSessions[0]);
+  studioRenderSessionList();
+  studioUpdatePlanTopbar();
+}
+
+function studioCreateNewSession() {
+  const session = studioMakeSession();
+  session.structure = agentStructure;
+  session.verified = Boolean($("#agentVerified").checked);
+  studioSessions.unshift(session);
+  studioSessions = studioSessions.slice(0, 30);
+  studioActiveSessionId = session.id;
+  studioSaveSessions();
+  studioRenderSessionList();
+  studioUpdatePlanTopbar();
+  return session;
+}
+
+function studioLoadSession(id) {
+  if (agentStreaming) return agentComposerHint(t("请先停止当前生成。"), true);
+  const session = studioSessions.find(item => item.id === id);
+  if (!session) return;
+  if (id !== studioActiveSessionId) {
+    studioPersistSession();
+    studioRestoreSession(session);
+    studioOpenPlan();
+    setStudioPlanTab("chat");
+    studioRenderSessionList();
+    studioUpdatePlanTopbar();
+  } else {
+    studioOpenPlan();
+  }
+  $("#agentInput").focus();
+}
+
+function setStudioPlanTab(tab) {
+  studioPlanTab = ["chat", "trace", "library"].includes(tab) ? tab : "chat";
+  for (const button of document.querySelectorAll("[data-plan-tab]")) {
+    const active = button.dataset.planTab === studioPlanTab;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-selected", String(active));
+  }
+  if ($("#planChatPanel")) $("#planChatPanel").hidden = studioPlanTab !== "chat";
+  if ($("#planTracePanel")) $("#planTracePanel").hidden = studioPlanTab !== "trace";
+  if ($("#planLibraryPanel")) $("#planLibraryPanel").hidden = studioPlanTab !== "library";
+}
+
+for (const button of document.querySelectorAll("[data-plan-tab]")) {
+  button.onclick = () => setStudioPlanTab(button.dataset.planTab);
+}
+
 function studioRenderList() {
   const host = $("#studioList");
   host.replaceChildren();
@@ -157,6 +318,8 @@ function studioShow(view) {
     agentRenderStructure();
     renderAgentThread();
     syncAgentControls();
+    studioUpdatePlanTopbar();
+    setStudioPlanTab(studioPlanTab);
     if (!agentStructure && !structureDialog.open) agentOpenStructureDialog();
   }
   requestAnimationFrame(drawViews);
@@ -265,10 +428,14 @@ $("#agentOpen").onclick = () => studioOpenPlan();
 $("#studioEmptyPlan").onclick = () => studioOpenPlan();
 $("#studioNewPlan").onclick = () => {
   if (agentStreaming) return agentComposerHint(t("请先停止当前生成。"), true);
+  studioPersistSession();
   studioOpenPlan();
   agentNewThread();
+  studioCreateNewSession();
+  setStudioPlanTab("chat");
   agentOpenStructureDialog();
 };
+$("#agentChangeStructure").onclick = () => agentOpenStructureDialog();
 $("#studioSearch").oninput = studioRenderList;
 
 document.addEventListener("keydown", event => {
@@ -288,8 +455,8 @@ function syncStructureDialog() {
   if (summary) {
     summary.hidden = !has;
     summary.textContent = has
-      ? t("当前结构：{formula} · {n} 个原子", {formula: agentStructure.model.formula, n: agentStructure.model.atoms.length})
-      : "";
+      ? t("{formula} · {n} 个原子", {formula: agentStructure.model.formula, n: agentStructure.model.atoms.length})
+      : t("尚未选择结构");
   }
   const change = $("#agentChangeStructure");
   if (change) change.textContent = t(has ? "更换结构" : "选择结构");
@@ -364,6 +531,7 @@ function agentApplyStructure(source, model) {
   agentComposerHint("");
   agentSourceHint(t("已读取结构。请核对二维/三维结构、电荷和立体化学，然后勾选确认。"));
   $("#agentVerified").focus();
+  studioPersistSession();
 }
 
 function agentWaitStructure(action) {
@@ -398,10 +566,12 @@ $("#structureDialogConfirm").onclick = () => {
   structureDialog.close();
   agentComposerHint("");
   $("#agentInput").focus();
+  studioPersistSession();
 };
 $("#agentVerified").onchange = () => {
   syncStructureDialog();
   if ($("#agentVerified").checked) agentSourceHint("");
+  studioPersistSession();
 };
 
 // ---- Planner thread ------------------------------------------------------
@@ -575,7 +745,7 @@ function agentPlanCard(message, index) {
     check.type = "checkbox";
     check.checked = Boolean(message.checked);
     check.id = "agentCheck" + index;
-    check.onchange = () => { message.checked = check.checked; submit.disabled = !check.checked; };
+    check.onchange = () => { message.checked = check.checked; submit.disabled = !check.checked; studioPersistSession(); };
     label.append(check, element("span", t("我已核对上述方案、结构和预览")));
     const submit = element("button", t("确认提交批次"), "primary");
     submit.type = "button";
@@ -692,6 +862,7 @@ function agentSubmitMessage(text) {
   });
   agentCurrent = agentThread[agentThread.length - 1];
   agentStreaming = true;
+  studioPersistSession();
   $("#agentInput").value = "";
   agentComposerHint(t("模型正在思考并生成方案…"));
   syncAgentControls();
@@ -766,6 +937,7 @@ function agentFinish(reply) {
   }
   syncAgentControls();
   renderAgentThread({scroll: true});
+  studioPersistSession();
 }
 
 function submitAgentPlan(message) {
@@ -806,6 +978,7 @@ function finishStudioBatchSubmit(reply) {
   $("input[type=search]").value = "";
   refresh();
   renderAgentThread();
+  studioPersistSession();
 }
 
 function agentHandleStructureResult(reply) {
@@ -869,13 +1042,36 @@ new MutationObserver(() => {
   }
 }).observe(studioReceiptNode, {childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"]});
 
+let studioTheme = "light";
+function studioApplyTheme(theme) {
+  studioTheme = theme === "dark" ? "dark" : "light";
+  if (studioTheme === "dark") document.documentElement.dataset.theme = "dark";
+  else delete document.documentElement.dataset.theme;
+  const button = $("#themeToggle");
+  if (button) {
+    button.textContent = t(studioTheme === "dark" ? "浅色" : "深色");
+    button.setAttribute("aria-label", t("切换深浅色"));
+  }
+}
+
+$("#themeToggle").onclick = () => {
+  studioApplyTheme(studioTheme === "dark" ? "light" : "dark");
+  try { localStorage.setItem("molrelay.theme", studioTheme); } catch (_) {}
+};
+
 window.relocalizeStudio = function () {
   if (agentStructure) agentRenderStructure();
   renderAgentThread();
   studioRenderList();
+  studioRenderSessionList();
+  studioUpdatePlanTopbar();
   refreshStudioInsightButton();
   syncAgentControls();
+  studioApplyTheme(studioTheme);
 };
 
+try { studioTheme = localStorage.getItem("molrelay.theme") === "dark" ? "dark" : "light"; } catch (_) {}
+studioApplyTheme(studioTheme);
+studioInitSessions();
 if (typeof window.studioSync === "function") window.studioSync();
 studioShow("plan");

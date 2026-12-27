@@ -20,6 +20,7 @@
   <div class="mast-actions">
     <p class="clock"><span aria-hidden="true"></span><time id="updated" data-i18n="正在连接">正在连接</time></p>
     <div class="mast-buttons">
+      <button id="themeToggle" class="quiet" type="button" aria-label="切换深浅色">深色</button>
       <button id="language" class="quiet" type="button">EN</button>
       <button id="llmSettingsOpen" class="quiet" type="button"><span data-i18n="模型设置">模型设置</span></button>
       <button id="refresh" class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3v6h-6M3 21v-6h6M3.6 9a9 9 0 0 1 17-1L21 9M3 15l.4 1a9 9 0 0 0 17-1"/></svg><span data-i18n="刷新">刷新</span></button>
@@ -155,6 +156,11 @@
     <p class="eyebrow">MolRelay · workspace</p>
     <h2 class="studio-brand" data-i18n="工作台">工作台</h2>
     <button id="studioNewPlan" class="studio-new" type="button"><span aria-hidden="true">✦</span><span data-i18n="新研究规划">新研究规划</span></button>
+    <section class="studio-sessions" aria-labelledby="studioSessionsTitle">
+      <div class="studio-sessions-head"><span id="studioSessionsTitle" data-i18n="会话">会话</span><span id="studioSessionCount"></span></div>
+      <div id="studioSessionList" class="studio-session-list"></div>
+    </section>
+    <p class="studio-list-label" data-i18n="任务记录">任务记录</p>
     <label class="search studio-search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
       <input id="studioSearch" type="search" placeholder="搜索任务" data-i18n-placeholder="搜索任务" aria-label="搜索任务" data-i18n-aria="搜索任务">
@@ -170,18 +176,67 @@
     <section id="studioTaskView" class="studio-view" hidden></section>
     <section id="studioInsight" class="studio-view" hidden></section>
     <section id="studioPlanView" class="studio-view plan-view" hidden>
-      <div class="agent-scroll" id="agentScroll">
-        <section id="agentThread" class="agent-thread" aria-live="polite"></section>
-      </div>
-      <form id="agentForm" class="agent-composer">
-        <label class="sr-only" for="agentInput" data-i18n="研究目标">研究目标</label>
-        <textarea id="agentInput" rows="2" spellcheck="false" placeholder="描述你的研究目标，例如：4 个候选构象的水相 Opt+Freq，B3LYP/6-31G(d)，再加 Def2TZVP 单点" data-i18n-placeholder="描述你的研究目标，例如：4 个候选构象的水相 Opt+Freq，B3LYP/6-31G(d)，再加 Def2TZVP 单点"></textarea>
-        <div class="agent-composer-side">
-          <button id="agentSend" class="primary" type="submit" data-i18n="发送">发送</button>
-          <button id="agentCancel" class="quiet" type="button" hidden data-i18n="停止生成">停止生成</button>
+      <div class="plan-main">
+        <header class="plan-topbar">
+          <div class="plan-title-row">
+            <h2 id="planSessionTitle">新研究规划</h2>
+            <span class="plan-session-meta" id="planSessionMeta"></span>
+            <span class="plan-session-usage" id="planSessionUsage"></span>
+          </div>
+          <nav class="plan-tabs" role="tablist" aria-label="规划视图">
+            <button class="plan-tab is-active" type="button" role="tab" aria-selected="true" data-plan-tab="chat" data-i18n="对话">对话</button>
+            <button class="plan-tab" type="button" role="tab" aria-selected="false" data-plan-tab="trace" data-i18n="轨迹">轨迹</button>
+            <button class="plan-tab" type="button" role="tab" aria-selected="false" data-plan-tab="library" data-i18n="文献库">文献库</button>
+          </nav>
+        </header>
+        <div id="planChatPanel" class="plan-tabpanel">
+          <div class="agent-scroll" id="agentScroll">
+            <section id="agentThread" class="agent-thread" aria-live="polite"></section>
+          </div>
+          <form id="agentForm" class="agent-composer">
+            <label class="sr-only" for="agentInput" data-i18n="研究目标">研究目标</label>
+            <textarea id="agentInput" rows="2" spellcheck="false" placeholder="描述你的研究目标，例如：4 个候选构象的水相 Opt+Freq，B3LYP/6-31G(d)，再加 Def2TZVP 单点" data-i18n-placeholder="描述你的研究目标，例如：4 个候选构象的水相 Opt+Freq，B3LYP/6-31G(d)，再加 Def2TZVP 单点"></textarea>
+            <div class="agent-composer-side">
+              <button id="agentSend" class="primary" type="submit" data-i18n="发送">发送</button>
+              <button id="agentCancel" class="quiet" type="button" hidden data-i18n="停止生成">停止生成</button>
+            </div>
+            <p id="agentComposerHint" class="agent-composer-hint" role="status"></p>
+          </form>
         </div>
-        <p id="agentComposerHint" class="agent-composer-hint" role="status"></p>
-      </form>
+        <div id="planTracePanel" class="plan-tabpanel plan-placeholder" role="tabpanel" hidden>
+          <h3 data-i18n="轨迹">轨迹</h3>
+          <p data-i18n="本会话暂无额外的执行轨迹。">本会话暂无额外的执行轨迹。</p>
+        </div>
+        <div id="planLibraryPanel" class="plan-tabpanel plan-placeholder" role="tabpanel" hidden>
+          <h3 data-i18n="文献库">文献库</h3>
+          <p data-i18n="本会话还没有关联文献。">本会话还没有关联文献。</p>
+        </div>
+      </div>
+      <aside id="studioContext" class="plan-context" aria-label="环境">
+        <div class="context-head">
+          <p class="eyebrow">ENVIRONMENT</p>
+          <h3 data-i18n="环境">环境</h3>
+        </div>
+        <div class="context-card context-repo">
+          <span aria-hidden="true">▱</span>
+          <div><b>MolRelay</b><small data-i18n="本地研究规划">本地研究规划</small></div>
+        </div>
+        <div class="context-card context-facts">
+          <div class="context-row">
+            <span data-i18n="当前结构">当前结构</span>
+            <strong id="agentStructureSummary">—</strong>
+          </div>
+          <button id="agentChangeStructure" class="quiet" type="button" data-i18n="更换结构">更换结构</button>
+          <div class="context-row">
+            <span data-i18n="模型">模型</span>
+            <strong id="contextModel">—</strong>
+          </div>
+          <div class="context-row">
+            <span data-i18n="本会话 tokens">本会话 tokens</span>
+            <strong id="contextUsage">—</strong>
+          </div>
+        </div>
+      </aside>
     </section>
     <section id="studioEmpty" class="studio-view empty-view">
       <div>

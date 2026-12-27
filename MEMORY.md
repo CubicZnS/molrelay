@@ -340,3 +340,13 @@ during failures. A language switch must not advance the timestamp.
 - 用户随后截图：plan 顶部出现「已取消解读。」长期不消失（来自 resultOpen/batchExplain 被取消后 receipt text，MutationObserver 镜像到 #studioNotice）。build50：在 studio.js observer 加 5s timer → #studioNotice.classList.add('notice-fade')；CSS transition opacity .5s → 500ms 后 hidden、clear timer/fromReceipt；新 receipt 文案 clear timers 重新计；receipt hidden 清 timer。测试：无头 Chrome 写 receipt → notice 立显，5.2s opacity≈0.37/class notice-fade，5.8s hidden；无异常。
 - 验证：193 tests OK（test_panel 加 header 已删/无 agent-source/notice-fade 断言）；ruff/mypy/swiftc/node --check 全过。build49 已生成但未安装（用户打断），合并到 build50 安装。
 - Build 50：备份 /tmp/MolRelay-build48-backup-1798350471.app，旧 pid 22342 → 新 pid 23087，Info.plist 50，文档更新；PATH 复用 /tmp/molrelay-sshwrap-reuse/ssh 的 pinned controller endpoint（网络仍不可达）。
+
+## 2026-12-27 下午 · 参考 DeepSeek Harness 的会话工作台 + 可选深色（panel 2.0 build 51）
+
+- 用户贴 DSH 截图并确认「1 + 可选深色」：整体骨架照做（会话列表/可切换历史会话、小号标题+标签、主区对话、右侧环境卡）+ 深色主题切换。
+- 左侧新增 studio-sessions：localStorage `molrelay.studio.sessions.v1` 保存 `{id,title,created,updated,thread,structure,verified}`（最多30条），`molrelay.studio.active.v1` 存 active；第一条用户目标自动当标题（30字裁剪）；「新研究规划」先 persist 旧会话→studioOpenPlan→agentNewThread→studioCreateNewSession→set tab chat→弹导入结构 dialog；切会话 studioLoadSession 恢复 thread/structure/verified/agentPendingMessage 并重渲染。原任务记录列表保留在「任务记录」标题下。
+- 主区顶部：新 #planSessionTitle / #planSessionMeta / #planSessionUsage，3 个 .plan-tab（对话/轨迹/文献库；后两为明确占位，文案诚实写暂无）。#planChatPanel 包 agent-scroll+agentForm；plan-view 改 grid 两列（.plan-main + #studioContext），窄屏容器 <1080 隐藏 context。
+- 右侧 #studioContext 环境卡：MolRelay 本地研究规划卡、#agentStructureSummary、#agentChangeStructure（重新接回 dialog）、#contextModel、#contextUsage。syncStructureDialog 文案改 `{formula} · {n} 个原子`，无结构显示「尚未选择结构」。
+- 可选深色：masthead #themeToggle（浅色/深色），html[data-theme=dark] 覆盖 CSS vars + board/grid/canvas/claimed 硬浅底；localStorage `molrelay.theme` 持久；relocalizeStudio 调 studioApplyTheme。新增中文/英文翻译；新 i18n 标签全过 test_panel labels<=english。
+- 验证：193 tests OK（panel 静态断言改为 context 版 #agentChangeStructure 并加 sessions/tabs/context/theme 断言）；node --check、ruff、mypy、compileall、swiftc 全过。无头 Chrome（临时 profile）：初始 1 空会话 + 3 tabs + context + 自动 dialog → 取消→trace tab 切换→导 CCO→确认→提交「用 CCO 做水相 optfreq」→needs_input 回复（usage 123/model）→ top/session title & context 值正确 → 新研究规划→2 sessions → 切回旧会话 thread=2 → 点 theme→dark body bg rgb(20,21,24) → reload 后 sessions=2/active/title/thread/theme=dark 全在，dialog 不误弹，无异常。
+- Build 51：/tmp/MolRelay-build51.app，备份 /tmp/MolRelay-build50-backup-1798351559.app，旧 pid 23087 → 新 pid 24380，Info 51；docs（LLM-Planning 新增节、Deployment、README 文案）更新。
