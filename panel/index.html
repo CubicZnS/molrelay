@@ -174,36 +174,15 @@
         <div>
           <p class="eyebrow">Research planner · plan-v1</p>
           <h2 data-i18n="AI 研究规划">AI 研究规划</h2>
+          <p id="agentStructureSummary" class="agent-structure-summary" hidden></p>
         </div>
         <div class="studio-head-actions">
+          <button id="agentChangeStructure" class="quiet" type="button" data-i18n="选择结构">选择结构</button>
           <button id="agentNewThread" class="quiet" type="button" data-i18n="新对话">新对话</button>
           <button id="agentModelSettings" class="quiet" type="button" data-i18n="模型设置">模型设置</button>
         </div>
       </header>
       <div class="agent-scroll" id="agentScroll">
-        <section class="agent-source" aria-labelledby="agentSourceTitle">
-          <div class="agent-source-head">
-            <div>
-              <p class="eyebrow">01 · confirmed structure</p>
-              <h3 id="agentSourceTitle" data-i18n="确认结构">确认结构</h3>
-            </div>
-            <div class="agent-source-actions">
-              <button id="agentPick" class="quiet" type="button" data-i18n="选择 ChemDraw 文件…">选择 ChemDraw 文件…</button>
-              <button id="agentPaste" class="quiet" type="button" data-i18n="粘贴结构 ⌘V">粘贴结构 ⌘V</button>
-            </div>
-          </div>
-          <p id="agentStructureEmpty" data-i18n="还未选择结构。请用 ChemDraw 画好并保存为 MOL / CDXML，或复制为 SMILES。">还未选择结构。请用 ChemDraw 画好并保存为 MOL / CDXML，或复制为 SMILES。</p>
-          <div id="agentStructureCard" hidden>
-            <div id="agentStructureFacts"></div>
-            <div id="agentInspectorSlot"></div>
-            <label class="check agent-verified"><input id="agentVerified" type="checkbox"><span data-i18n="我已核对结构、立体化学、电荷和多重度">我已核对结构、立体化学、电荷和多重度</span></label>
-          </div>
-          <details class="agent-smiles">
-            <summary data-i18n="输入 SMILES…">输入 SMILES…</summary>
-            <div class="agent-smiles-row"><input id="agentSmiles" autocomplete="off" spellcheck="false" aria-label="SMILES" placeholder="CCO"><button id="agentSmilesLoad" class="quiet" type="button" data-i18n="读取">读取</button></div>
-          </details>
-          <p id="agentSourceHint" role="status"></p>
-        </section>
         <section id="agentThread" class="agent-thread" aria-live="polite"></section>
       </div>
       <form id="agentForm" class="agent-composer">
@@ -374,6 +353,35 @@
   <footer class="dialog-actions">
     <button id="projectCancel" class="quiet" data-i18n="取消">取消</button>
     <button id="projectSave" class="primary" data-i18n="保存">保存</button>
+  </footer>
+</dialog>
+
+ <dialog id="structureDialog" aria-labelledby="structureDialogTitle">
+  <button id="structureDialogClose" class="dialog-close" aria-label="关闭" data-i18n-aria="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <header class="dialog-header">
+    <p class="eyebrow">New research plan · import structure</p>
+    <h2 id="structureDialogTitle" data-i18n="导入结构">导入结构</h2>
+  </header>
+  <div class="detail-body structure-dialog-body">
+    <div class="agent-source-actions">
+      <button id="agentPick" class="quiet" type="button" data-i18n="选择 ChemDraw 文件…">选择 ChemDraw 文件…</button>
+      <button id="agentPaste" class="quiet" type="button" data-i18n="粘贴结构 ⌘V">粘贴结构 ⌘V</button>
+    </div>
+    <p id="agentStructureEmpty" data-i18n="还未选择结构。请用 ChemDraw 画好并保存为 MOL / CDXML，或复制为 SMILES。">还未选择结构。请用 ChemDraw 画好并保存为 MOL / CDXML，或复制为 SMILES。</p>
+    <div id="agentStructureCard" hidden>
+      <div id="agentStructureFacts"></div>
+      <div id="agentInspectorSlot"></div>
+      <label class="check agent-verified"><input id="agentVerified" type="checkbox"><span data-i18n="我已核对结构、立体化学、电荷和多重度">我已核对结构、立体化学、电荷和多重度</span></label>
+    </div>
+    <details class="agent-smiles">
+      <summary data-i18n="输入 SMILES…">输入 SMILES…</summary>
+      <div class="agent-smiles-row"><input id="agentSmiles" autocomplete="off" spellcheck="false" aria-label="SMILES" placeholder="CCO"><button id="agentSmilesLoad" class="quiet" type="button" data-i18n="读取">读取</button></div>
+    </details>
+    <p id="agentSourceHint" role="status"></p>
+  </div>
+  <footer class="dialog-actions">
+    <button id="structureDialogCancel" class="quiet" type="button" data-i18n="取消">取消</button>
+    <button id="structureDialogConfirm" class="primary" type="button" disabled data-i18n="使用此结构并开始规划">使用此结构并开始规划</button>
   </footer>
 </dialog>
 

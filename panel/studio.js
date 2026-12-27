@@ -5,6 +5,7 @@
 const studioRoot = $("#studio");
 const studioTaskView = $("#studioTaskView");
 const studioPlanView = $("#studioPlanView");
+const structureDialog = $("#structureDialog");
 const legacyTaskDialog = $("#taskDialog");
 while (legacyTaskDialog.firstChild) studioTaskView.append(legacyTaskDialog.firstChild);
 legacyTaskDialog.remove();
@@ -156,6 +157,7 @@ function studioShow(view) {
     agentRenderStructure();
     renderAgentThread();
     syncAgentControls();
+    if (!agentStructure && !structureDialog.open) agentOpenStructureDialog();
   }
   requestAnimationFrame(drawViews);
 }
@@ -265,8 +267,9 @@ $("#studioNewPlan").onclick = () => {
   if (agentStreaming) return agentComposerHint(t("请先停止当前生成。"), true);
   studioOpenPlan();
   agentNewThread();
-  $("#agentInput").focus();
+  agentOpenStructureDialog();
 };
+$("#agentChangeStructure").onclick = () => agentOpenStructureDialog();
 $("#studioSearch").oninput = studioRenderList;
 $("#agentNewThread").onclick = () => {
   if (agentStreaming) return agentComposerHint(t("请先停止当前生成。"), true);
@@ -287,6 +290,30 @@ document.addEventListener("keydown", event => {
 });
 
 // ---- Confirmed structure -------------------------------------------------
+function syncStructureDialog() {
+  const has = Boolean(agentStructure);
+  const confirm = $("#structureDialogConfirm");
+  if (confirm) confirm.disabled = !has || !$("#agentVerified").checked;
+  const summary = $("#agentStructureSummary");
+  if (summary) {
+    summary.hidden = !has;
+    summary.textContent = has
+      ? t("当前结构：{formula} · {n} 个原子", {formula: agentStructure.model.formula, n: agentStructure.model.atoms.length})
+      : "";
+  }
+  const change = $("#agentChangeStructure");
+  if (change) change.textContent = t(has ? "更换结构" : "选择结构");
+}
+
+function agentOpenStructureDialog() {
+  if (agentStreaming) return agentComposerHint(t("请先停止当前生成。"), true);
+  if (!structureDialog || structureDialog.open) return;
+  agentRenderStructure();
+  agentSourceHint("");
+  structureDialog.showModal();
+  (agentStructure ? $("#agentVerified") : $("#agentPick")).focus();
+}
+
 function agentMountInspector() {
   const slot = $("#agentInspectorSlot");
   const inspector = $("#inspector");
@@ -296,6 +323,7 @@ function agentMountInspector() {
 
 function agentRenderStructure() {
   const has = Boolean(agentStructure);
+  syncStructureDialog();
   $("#agentStructureEmpty").hidden = has;
   $("#agentStructureCard").hidden = !has;
   if (!has) {
@@ -370,6 +398,20 @@ $("#agentPaste").onclick = () => agentWaitStructure("pasteDrawing");
 $("#agentSmilesLoad").onclick = agentSmiles;
 $("#agentSmiles").onkeydown = event => {
   if (event.key === "Enter") { event.preventDefault(); agentSmiles(); }
+};
+$("#structureDialogClose").onclick = () => structureDialog.close();
+$("#structureDialogCancel").onclick = () => structureDialog.close();
+$("#structureDialogConfirm").onclick = () => {
+  if (operation) return;
+  if (!agentStructure) return agentSourceHint(t("请先导入一个结构。"), true);
+  if (!$("#agentVerified").checked) return agentSourceHint(t("请先核对结构并勾选确认。"), true);
+  structureDialog.close();
+  agentComposerHint("");
+  $("#agentInput").focus();
+};
+$("#agentVerified").onchange = () => {
+  syncStructureDialog();
+  if ($("#agentVerified").checked) agentSourceHint("");
 };
 
 // ---- Planner thread ------------------------------------------------------
@@ -623,7 +665,6 @@ function renderAgentThread(options = {}) {
   const box = $("#agentScroll");
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
   const frag = document.createDocumentFragment();
-  if (!agentThread.length) frag.append(agentIntroNode());
   agentThread.forEach((message, index) => frag.append(agentMessageNode(message, index)));
   host.replaceChildren(frag);
   if (options.scroll || near) box.scrollTop = box.scrollHeight;
@@ -643,8 +684,16 @@ function agentSubmitMessage(text) {
   const value = String(text || "").trim();
   if (!value) return agentComposerHint(t("请先输入研究目标。"), true);
   if (agentStreaming || operation) return;
-  if (!agentStructure) return agentSourceHint(t("请先选择一个 ChemDraw 结构并勾选确认。"), true);
-  if (!$("#agentVerified").checked) return agentSourceHint(t("请先核对结构并勾选确认。"), true);
+  if (!agentStructure) {
+    agentComposerHint(t("请先导入并确认结构。"), true);
+    agentOpenStructureDialog();
+    return;
+  }
+  if (!$("#agentVerified").checked) {
+    agentComposerHint(t("请先核对结构并勾选确认。"), true);
+    agentOpenStructureDialog();
+    return;
+  }
   if (agentPendingMessage) agentPendingMessage = null;
   agentLastPrompt = value;
   agentThread.push({role: "user", content: value});

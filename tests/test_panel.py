@@ -195,6 +195,12 @@ class PanelTest(unittest.TestCase):
         self.assertNotIn("linear-gradient(180deg, rgba(31,69,201,.07), transparent 34%)", css)
         self.assertIn("window.studioOpenInsight", studio)
         self.assertIn('studioShow("plan");', studio)
+        self.assertIn('id="structureDialog"', html)
+        self.assertIn('id="structureDialogConfirm"', html)
+        self.assertIn('id="agentChangeStructure"', html)
+        self.assertNotIn('<section class="agent-source"', html)
+        self.assertNotIn('<div class="agent-intro"', html)
+        self.assertNotIn("frag.append(agentIntroNode())", studio)
         self.assertIn("function studioClearSelection()", studio)
         self.assertIn("selected = null;", studio)
 

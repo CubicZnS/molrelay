@@ -235,4 +235,4 @@ flowchart TD
 
 此阶段不自动控制 ChemDraw 界面、不生成新分子或反应物结构、不引入通用 Agent 执行权限，也不自动开启新的网络端点。其余 M4/M5 科研模板按各自验证计划推进。
 
-**2026-12-26 晚 · 本地切片已实现。** 面板 2.0 build 47 起默认双栏工作台：左侧任务列表，右侧任务详情/批次解读/流式研究规划。`molrelay/agent_plan.py` 的 `plan-v1` 有严格 JSON 回复、完整 `Quantum` 参数面和 `conformers`/`follow_basis`/`parallel` 批次设置；本地复用 `BatchDraft` → `batch_preview` 校验并生成精确预览，用户勾选后再走现有原生口令和 `batchSubmit`。真实 deepseek-flash 调用已取得一次 8 步乙醇方案（未提交）。详见 [LLM-Planning.md](LLM-Planning.md)。上面的 A1–A5 仍未全部完成（特别是可信结构引用的持久化、对映体/带电/异常样例和 Windows 端到端验收），所以不勾选。
+**2026-12-26 晚 · 本地切片已实现。** 面板 2.0 build 48 起默认双栏工作台：左侧任务列表，右侧任务详情/批次解读/流式研究规划。`molrelay/agent_plan.py` 的 `plan-v1` 有严格 JSON 回复、完整 `Quantum` 参数面和 `conformers`/`follow_basis`/`parallel` 批次设置；本地复用 `BatchDraft` → `batch_preview` 校验并生成精确预览，用户勾选后再走现有原生口令和 `batchSubmit`。真实 deepseek-flash 调用已取得一次 8 步乙醇方案（未提交）。详见 [LLM-Planning.md](LLM-Planning.md)。上面的 A1–A5 仍未全部完成（特别是可信结构引用的持久化、对映体/带电/异常样例和 Windows 端到端验收），所以不勾选。

@@ -607,6 +607,13 @@ const EN = {
   "停止批次失败：{error}": "Failed to stop batch: {error}",
   "已停止批次：取消 {n} 个未完成步骤。": "Batch stopped: cancelled {n} unfinished steps.",
   "已停止批次：取消 {n} 个步骤，但 Windows 清理未确认。": "Batch stopped: cancelled {n} steps, but Windows cleanup is unconfirmed.",
+  "导入结构": "Import structure",
+  "使用此结构并开始规划": "Use this structure and start planning",
+  "更换结构": "Change structure",
+  "选择结构": "Choose structure",
+  "当前结构：{formula} · {n} 个原子": "Current structure: {formula} · {n} atoms",
+  "请先导入并确认结构。": "Import and confirm a structure first.",
+  "请先导入一个结构。": "Import a structure first.",
 };
 
 let panelLanguage = (() => {

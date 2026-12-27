@@ -89,6 +89,22 @@
 - 去掉 `.studio-side` 顶部由 `linear-gradient(180deg, rgba(31,69,201,.07), transparent 34%)`
   产生的灰黑渐变，侧栏现在只是 `var(--paper-2)` 平色。
 
+## 结构导入弹窗（build 48）
+
+- 主规划页不再放巨大的「确认结构」块和「流程」说明/示例（`.agent-source` 不在
+  `#studioPlanView` 内，`agentIntroNode()` 不再插入空 thread）。
+- 点击「新研究规划」会在 `#structureDialog` 弹出「导入结构」dialog：可「选择 ChemDraw 文件…」、
+  「粘贴结构 ⌘V」或展开「输入 SMILES…」。读入结构后显示 facts、2D/3D 查看器和
+  `#agentVerified` 勾选；`#structureDialogConfirm` 在结构存在且已勾选前保持 disabled。
+  确认后 dialog 关闭，header 显示「当前结构：C6H6N2O2 · N 个原子」，并把 `#agentChangeStructure`
+  改成「更换结构」，可再次打开 dialog 更换结构。
+- 没有确认结构时从 `studioShow("plan")` 进入也会自动弹 dialog（如启动默认页）；
+  `#studioNewPlan` 仍会清 thread 并弹 dialog。若在无结构/未勾选时直接发送目标，
+  composer 给提示并打开该 dialog。
+- dialog 里的导入和校验仍复用原 `agentStructure`/`selectDrawing`/`pasteDrawing` 流程与
+  `agentApplyStructure`：新结构会清掉旧 thread 和勾选。`agentComposer`、提交校验和
+  plan/pv2 通道未改。
+
 ## 规划流程
 
 1. 在规划区域的「确认结构」中选择 ChemDraw MOL/CDXML（原生文件选择）、粘贴结构（MOL/
@@ -231,6 +247,12 @@ follow_basis；plan-v2 顶层只可有 version/label/summary/checks/variants/par
 
 - build47 无头 Chrome：初始列表里所有无批次单任务收为「单批次任务 · 16 步」折叠组（.studio-task DOM 0 个，点组头后出现 16 个）；
   .studio-side 的 background-image 测为 none，无异常。
+
+- build48 无头 Chrome：加载即为 plan view 且自动弹出 `#structureDialog`；`#studioPlanView .agent-source`
+  与 `.agent-intro` 都不存在；取消 dialog 后点「新研究规划」再次弹出且 thread=0；点
+  `#agentPick` 发 selectDrawing；喂入 CCO structure 后结构卡出现、确认按钮仍 disabled，
+  勾 `#agentVerified` 后 enabled，点确认 dialog 关闭，header 显示「当前结构：C2H6O · 9 个原子」
+  和「更换结构」，再提交目标发出带 structure 的 agentPlan；无异常。
 
 ## 范围与未完成
 

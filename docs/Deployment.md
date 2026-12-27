@@ -160,7 +160,7 @@ TLS 的 SNI 和证书校验仍用原 hostname。隧道在约 1 秒内就绪（�
 自动回退到原来的直连下载。成功回执带 `via: "windows-relay"`，界面提示「经 Windows 中转」。
 可设 `MOLRELAY_DISABLE_WINDOWS_RELAY=1` 禁用中转。controller、worker 和下载校验流程不变。
 
-### AI 研究规划与双栏工作台（panel 2.0 build 47）
+### AI 研究规划与双栏工作台（panel 2.0 build 48）
 
 build 43 起，应用启动直接进入 Codex 式双栏：顶部是更紧凑的 MolRelay 标题与三主机状态，下面左栏是可搜索的任务/批次记录，右栏默认是流式研究规划对话；点击左侧任务在右栏显示结果讨论（build 44 起；更早构建直接显示详情），不再弹 dialog。侧栏「运行台」可回到旧总览。点「新研究规划」/「新对话」会清除选中任务的高亮。规划先确认 ChemDraw MOL/CDXML/SMILES 结构（本地 `drawing()` 重校验并显示二维/三维），勾选核对后再输入自然语言。LLM 与 `batch-explain-v1` 共用 endpoint/model/API Key 设置，流式显示 reasoning 与正文，返回严格 `plan-v1` JSON；本地用同一 `BatchDraft`/`batch_preview` 校验并生成精确 preview，然后需要再勾选确认并输入 Operator 口令才提交。没有新增 controller 路由。计划记录保存在 `~/Library/Application Support/MolRelay/plans/`。完整参数面、拒绝规则、取消和验证见 [LLM-Planning.md](LLM-Planning.md)。build 43 只统一旧运行台工具栏中「AI 研究规划」按钮的边框、字号、内边距，使它与「一键恢复」「新建研究批次」同一 style；无功能变更。
 
@@ -171,6 +171,8 @@ build 45：下载成功后会把任务目录记到 `local-results.json`（批次
 build 46：结果讨论右侧显示「运行台记录」折叠块——同样五列的任务/ID、状态、节点、提交、更新，包含排队/运行中的未完成步骤；summary 展示实时状态计数。新增「一键停止批次」按钮，经 Operator 口令走 `batchCancel`：controller 把整批 waiting/queued/running 置 cancelled，清 preview 回执，并只对 win01 活动 step 调 `_windows_cleanup`。无成功结果的批次也能看到 roster 并停止。
 
 build 47：工作台左侧把没有批次的单任务统一收进可折叠的「单批次任务」组（默认收起，搜索/选中时展开），并移除侧栏顶部的灰黑渐变背景。
+
+build 48：AI 研究规划主页面里的「确认结构」大块与「流程」说明/示例去掉，改为点击「新研究规划」弹出「导入结构」dialog（选 ChemDraw 文件 / 粘贴 / SMILES → 核对 → 使用此结构并开始规划）。确认后 header 显示当前结构和「更换结构」按钮。
 
 ### 状态说明
 

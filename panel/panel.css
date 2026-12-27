@@ -440,6 +440,9 @@ body.studio-open .studio { flex: 1 1 0; min-height: 0; width: min(1480px, calc(1
 
 .plan-view { display: flex; flex-direction: column; overflow: hidden; }
 .agent-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 20px 30px 12px; }
+.agent-structure-summary { margin: 5px 0 0; color: var(--muted); font: .65rem/1.4 var(--mono); }
+#structureDialog { width: min(56rem, 95vw); }
+.structure-dialog-body .agent-source-actions { margin-top: 2px; }
 .agent-source { max-width: 64rem; margin: 0 auto; padding: 14px 16px; border: 1px solid var(--ink); background: var(--paper); }
 .agent-source-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .agent-source-head h3 { margin-top: 2px; font: 600 1.5rem/1.2 var(--serif); letter-spacing: -.02em; }

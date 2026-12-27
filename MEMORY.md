@@ -325,3 +325,11 @@ during failures. A language switch must not advance the timestamp.
 - 修改：`.studio-side` 背景改纯 `var(--paper-2)`；`studioRenderList` 把所有 `!job.batch` 的可见单任务合入 `otherGroup` 的 studio-batch 折叠组（`groups.set(otherGroup, singles)`），沿用 `groupName(otherGroup)="单批次任务"`、chevron 组头和 `{n} 步`。默认折叠；搜索自动展开；选中组内任务自动展开。
 - 验证：无头 Chrome 的真实 snapshot（88 jobs、16 个单任务、4 个批次）：初始组顺序 `单批次任务` 第一，`.studio-task`=0（折叠），点组头后=16；`.studio-side` 的 backgroundImage=none；无异常。tests/test_panel.py 增静态断言 `groups.set(otherGroup, singles)` 与移除 gradient。193 tests OK、ruff、mypy、swiftc。
 - Build 47：/tmp/MolRelay-build47.app；备份 /tmp/MolRelay-build46-backup-1798349575.app；旧 pid 13532 → 新 pid 20565；Info.plist 47；README/PRD/Tech-Spec/Deployment/ChemDraw-Research-Plan/LLM-Planning 更新。
+
+## 2026-12-27 下午 · 结构导入弹窗替代内联确认块（panel 2.0 build 48）
+
+- 用户截图要求「这一坨东西都不要，在点击新研究规划的时候弹出导入结构的提示框」：去掉 #studioPlanView 内的 .agent-source 大块以及 agentIntroNode 的流程/示例（renderAgentThread 不再插 agent-intro）。
+- index.html 新增 #structureDialog：标题「导入结构」，保留原结构导入 IDs（agentPick/agentPaste/agentStructureEmpty/agentStructureCard/agentStructureFacts/agentInspectorSlot/agentVerified/agentSmiles/agentSourceHint），底部 #structureDialogCancel + #structureDialogConfirm（结构存在且已勾选才 enabled）。plan header 加 #agentStructureSummary（「当前结构：C2H6O · 9 个原子」）与 #agentChangeStructure（选择结构/更换结构）。
+- studio.js 新增 structureDialog 常量、syncStructureDialog()、agentOpenStructureDialog()；studioShow("plan") 无 agentStructure 时自动弹 dialog（启动默认页会看到导入提示）；#studioNewPlan 重置 thread 后弹 dialog；#agentChangeStructure 打开；#agentVerified change 更新 confirm，确认后关闭并 focus 输入；没有结构/未勾选直接提交改为 composer 提示并弹 dialog。导入仍复用 agentStructure/selectDrawing/pasteDrawing 与 agentApplyStructure（新结构清旧 thread）。
+- 无头 Chrome：启动 dialog.open=true，.agent-source 无、.agent-intro 无；取消→点新研究规划→dialog.open=true thread=0；agentPick→selectDrawing；operatorResult 给 CCO → 结构卡显示 confirm disabled；勾 agentVerified → enabled；确认 → dialog 关、summary 正确、button=更换结构；提交发出含 structure 的 agentPlan；无异常。test_panel 加静态断言；193 tests OK。
+- 构建时 Mac mini SSH 连续 banner timeout（经 win 跳板也断，直连同样 timeout）。用 /tmp/molrelay-sshwrap-reuse/ssh 对 build-panel 的 Tailscale serve status 探测返回已安装 app 的 controller.txt（URL + ' /'，满足 awk 行），成功 build；后网络恢复无需重试。备份 /tmp/MolRelay-build47-backup-1798350253.app；旧 pid 20565 → 新 pid 22342；Info.plist 48；文档更新。
