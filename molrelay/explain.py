@@ -661,15 +661,39 @@ def build_messages(digest: dict) -> list[dict[str, str]]:
 
 
 def build_discussion_messages(
-    digest: dict, history: list[dict[str, str]]
+    digest: dict, history: list[dict[str, str]], *, refreshed: bool = False
 ) -> list[dict[str, str]]:
-    """Turn a deterministic digest plus prior turns into a follow-up prompt."""
+    """Turn a deterministic digest plus prior turns into a follow-up prompt.
+
+    After a digest refresh the old assistant messages still describe the old
+    snapshot. Put a visible system reminder immediately before the new question
+    so the model treats the new evidence as authoritative rather than continuing
+    the old "no new evidence" thread.
+    """
     evidence = json.dumps(digest, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    return [
+    messages = [
         {"role": "system", "content": DISCUSSION_SYSTEM_PROMPT},
         {"role": "user", "content": "<evidence>\n" + evidence + "\n</evidence>"},
         *history,
     ]
+    if refreshed and history:
+        batch = digest.get("batch") or {}
+        coverage = digest.get("coverage") or {}
+        counts = json.dumps(batch.get("counts") or {}, ensure_ascii=False, sort_keys=True)
+        scientific = json.dumps(
+            coverage.get("scientific_counts") or {}, ensure_ascii=False, sort_keys=True
+        )
+        notice = (
+            "注意：本轮 <evidence> 已经刷新为最新队列快照。"
+            f"batch.state={batch.get('state')}，counts={counts}，scientific_counts={scientific}。"
+            "此前历史中任何与当前 <evidence> 冲突的旧描述都已过期；必须只依据当前 "
+            "<evidence> 回答，并在冲突时明确指出旧说法已过期。"
+        )
+        for index in range(len(messages) - 1, 1, -1):
+            if messages[index].get("role") == "user":
+                messages.insert(index, {"role": "system", "content": notice})
+                break
+    return messages
 
 
 def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int):
@@ -892,9 +916,10 @@ def analyze_discussion(
     settings: dict[str, str],
     api_key: str,
     on_delta: Callable[[str, str], None] | None = None,
+    refreshed: bool = False,
 ) -> dict:
     """Continue the grounded reading conversation without changing its evidence."""
-    messages = build_discussion_messages(digest, history)
+    messages = build_discussion_messages(digest, history, refreshed=refreshed)
     started = time.perf_counter()
     if on_delta is None:
         reply = chat_completion(

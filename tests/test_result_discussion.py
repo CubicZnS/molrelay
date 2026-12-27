@@ -271,6 +271,30 @@ class ResultDiscussionTests(unittest.TestCase):
         self.assertEqual(saved["turns"][0]["text"], "回答")
         self.assertEqual(saved["history"][-1], {"role": "assistant", "content": "回答"})
 
+    def test_refreshed_discussion_adds_system_notice_before_question(self):
+        digest = {
+            "version": explain.VERSION,
+            "batch": {"id": "x", "state": "incomplete", "counts": {"succeeded": 48}},
+            "coverage": {"scientific_counts": {"review": 24, "normal": 24}},
+            "steps": [],
+        }
+        history = [
+            {"role": "assistant", "content": "旧证据没有新变化"},
+            {"role": "user", "content": "继续？"},
+        ]
+        messages = explain.build_discussion_messages(digest, history, refreshed=True)
+        self.assertEqual(
+            [message["role"] for message in messages],
+            ["system", "user", "assistant", "system", "user"],
+        )
+        self.assertIn("已经刷新", messages[-2]["content"])
+        self.assertIn("succeeded", messages[-2]["content"])
+        self.assertEqual(messages[-1]["content"], "继续？")
+        plain = explain.build_discussion_messages(digest, history)
+        self.assertEqual(
+            [message["role"] for message in plain], ["system", "user", "assistant", "user"]
+        )
+
     def test_recovered_batch_evidence_refreshes_from_effective_view(self):
         batch_id = "c" * 32
         old_id = "a" * 32

@@ -987,6 +987,10 @@ def result_followup(request: dict, progress: Callable[..., None] | None = None) 
     if size > 800000:
         raise PlanError("证据摘要过大，无法继续讨论。")
     history = validate_messages(request.get("history"))
+    # Old assistant messages can describe an earlier snapshot. Always put a
+    # current-evidence system reminder right before the last question; the
+    # prompt rule alone was not strong enough for the model to override it.
+    refreshed = True
     api_key = explain.read_api_key()
     if not api_key:
         return {"error": "尚未配置大模型 API Key。", "code": "llm_config_required"}
@@ -1014,12 +1018,14 @@ def result_followup(request: dict, progress: Callable[..., None] | None = None) 
         on_delta = send_delta
         try:
             record = explain.analyze_discussion(
-                digest, history, settings, api_key, on_delta=on_delta
+                digest, history, settings, api_key, on_delta=on_delta, refreshed=refreshed
             )
         finally:
             flush()
     else:
-        record = explain.analyze_discussion(digest, history, settings, api_key)
+        record = explain.analyze_discussion(
+            digest, history, settings, api_key, refreshed=refreshed
+        )
     saved = _save_explanation(digest, record)
     local_results.save_followup(digest, history, record, str(saved))
     if progress is not None:

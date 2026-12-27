@@ -440,3 +440,9 @@ during failures. A language switch must not advance the timestamp.
 - 验证：无头 Chrome 用旧 discussion 文件 + snap5：stale true → 输入“现在呢”→ resultRefresh → 收到 fresh digest 后自动 resultFollowup，digest count 48；stale after false。用真实 controller probe 结果在本地 _batch_digest 校验：counts 48 succeeded，coverage missing 24 review，v10-c001 replacement job 30c4f8c7 且 normal，gibbs_available 24。已 local_results.replace_digest 替换本地旧 state（备份 /private/tmp/discussion-8b8f-before-refresh.json）→ turns3 保留。
 - 新增测试 test_recovered_batch_evidence_refreshes_from_effective_view + test_recovered_step_exposes_replacement_state_for_digest；full suite 215 tests 全过，ruff/format/mypy/compileall/node --check 全过。
 - Build70：panel/Info.plist 70，装后旧 pid 74397 → 新 pid 75789，备份 /private/tmp/MolRelay-build69-backup-1798383961.app；安装版无头测试：新 state stale=false 直接 resultFollowup（digest count 48），旧 state stale=true → resultRefresh → resultFollowup，无异常。controller hash 560e894f… 已部署重启。清理 refresh-probe LaunchAgent 与 /private/tmp 临时 code。
+
+## 2026-12-27 23:12 · build 71：模型仍复述旧状态 → 每题前加 system 提醒
+
+- 用户说四硝基苯胺「也没恢复」。查 23:09:37 的 turn「继续？」：prompt_sha 证明它发送的确是 fresh digest（48 succeeded），digest_sha 一致；但模型 reasoning 说“仍无新证据”，回答照旧 open 10/1/37。旧 assistant 历史太强，system prompt 第7条不够。
+- 修：explain.build_discussion_messages(digest, history, refreshed=False) 支持 refreshed；在最后一条 user 前插 system：“注意：本轮 <evidence> 已经刷新为最新队列快照。batch.state=… counts=… scientific_counts=… 此前历史… 都已过期…”；operator_ui.result_followup 所有追问都按 refreshed=True（不再依赖前端标志）；JS 的 insightEvidenceRefreshed 仍传但服务端忽略。用同一 state 真实调 deepseek-flash 验证：返回“旧描述已过期，48 succeeded，24 normal/24 review，state incomplete”。
+- 216 tests OK、ruff/mypy/compileall 全过；Build71 安装：/private/tmp/MolRelay-build71.app，备份 /private/tmp/MolRelay-build70-backup-1798384588.app，旧 pid 75789 → 新 pid 76893，Info 71；装后 UI 与源码 cmp 一致。

@@ -210,6 +210,8 @@ build 69：同样的归组应用到「计算记录」运行台：不再显示 12
 
 build 70：结果讨论的证据会过期。`/batches/{id}` 的 step 加 `recovered_by`（最新恢复子任务）；`operator_ui._effective_batch_view` 在构建 digest 时把 old failed step 替换为恢复子任务，48 条全部 succeeded（24 normal / 24 review）。`resultRefresh`（Operator 口令）只重读最新 view+result，不调用模型；JS 恢复讨论后/追问前用 snapshot 与 digest 比对 state、scientific status，发现过期先弹结果刷新提示并发 resultRefresh，收到后替换 digest 再继续原追问。`local_results.replace_digest` 与 `save_followup` 保存新 digest。
 
+build 71：build 70 之后实测：模型收到新 digest 后仍复述旧历史里的「10 succeeded / 1 running / 37 queued / open」。现在每次 resultFollowup 都在最后一条用户问题前插入一条 system 提醒（当前 batch.state、counts、scientific_counts，旧冲突描述已过期，必须依据当前 evidence），强制纠正历史惯性。用同一份 state 对 deepseek-flash 验证：模型回答「旧描述已过期，48 succeeded，24 normal / 24 review」。
+
 ### 状态说明
 
 - 面板使用已有 SSH 别名 `mac-mini`、`win` 和已验证的主机密钥，以当前用户权限运行固定只读查询。无需在面板中输入口令。

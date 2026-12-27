@@ -25,6 +25,7 @@ let insightTurns = [];
 let insightHistory = [];
 let insightFollowStream = null;
 let insightRefreshQuestion = null;
+let insightEvidenceRefreshed = false;
 let llmSettingsReply = null;
 let llmPendingRetry = null;
 let llmHasKey = false;
@@ -350,6 +351,7 @@ function restoreInsightState(state) {
   insightStream = null;
   insightFollowStream = null;
   insightRefreshQuestion = null;
+  insightEvidenceRefreshed = false;
   renderInsight(insightReply);
   if (insightDigestStale()) setFollowHint(t("队列已有新结果：发送问题时会先刷新证据。"));
 }
@@ -448,6 +450,7 @@ function beginInsightLive(target) {
   insightHistory = [];
   insightFollowStream = null;
   insightRefreshQuestion = null;
+  insightEvidenceRefreshed = false;
   insightStream = {id: target.id, reasoning: "", text: "", digest: null, scrolled: false};
   insightDialog.dataset.batch = target.id;
   insightDialog.dataset.kind = target.kind;
@@ -490,6 +493,7 @@ function showNoResult(job) {
   insightStream = null;
   insightFollowStream = null;
   insightRefreshQuestion = null;
+  insightEvidenceRefreshed = false;
   insightTurns = [];
   insightHistory = [];
   insightDialog.dataset.batch = insightTarget.id;
@@ -573,7 +577,9 @@ function sendInsightFollowup() {
   setFollowHint(t("模型正在思考…"));
   renderInsightFollowups();
   syncInsightButtons();
-  send("resultFollowup", {digest: insightReply.digest, history});
+  const payload = {digest: insightReply.digest, history};
+  if (insightEvidenceRefreshed) payload.refreshed = true;
+  send("resultFollowup", payload);
 }
 
 window.insightProgress = function (payload) {
@@ -628,6 +634,7 @@ window.insightOperatorResult = function (action, reply) {
     }
     if (reply.digest) {
       insightReply.digest = reply.digest;
+      insightEvidenceRefreshed = true;
       renderInsight(insightReply);
       setFollowHint(t("证据已更新。"));
     }
@@ -728,6 +735,7 @@ window.insightOperatorResult = function (action, reply) {
       turn.meta = analysis;
       turn.error = null;
       insightHistory = [...stream.history, {role: "assistant", content: turn.text}];
+      insightEvidenceRefreshed = false;
       setFollowHint("");
     }
     renderInsightFollowups();
