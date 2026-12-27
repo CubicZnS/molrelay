@@ -88,7 +88,6 @@ const STUDIO_SESSIONS_KEY = "molrelay.studio.sessions.v1";
 const STUDIO_ACTIVE_KEY = "molrelay.studio.active.v1";
 let studioSessions = [];
 let studioActiveSessionId = null;
-let studioPlanTab = "chat";
 
 function studioSessionId() {
   try {
@@ -144,9 +143,6 @@ function studioUpdatePlanTopbar() {
   const usage = agentThread.reduce((total, message) => total + Number(message?.meta?.usage?.total_tokens || 0), 0);
   const usageText = usage ? t("本会话 {n} tokens", {n: usage.toLocaleString()}) : "";
   if ($("#planSessionUsage")) $("#planSessionUsage").textContent = usageText;
-  if ($("#contextUsage")) $("#contextUsage").textContent = usage ? usage.toLocaleString() : "—";
-  const model = [...agentThread].reverse().find(message => message.meta?.model)?.meta?.model || "";
-  if ($("#contextModel")) $("#contextModel").textContent = model || "—";
   syncStructureDialog();
 }
 
@@ -220,7 +216,6 @@ function studioLoadSession(id) {
     studioPersistSession();
     studioRestoreSession(session);
     studioOpenPlan();
-    setStudioPlanTab("chat");
     studioRenderSessionList();
     studioUpdatePlanTopbar();
   } else {
@@ -229,21 +224,6 @@ function studioLoadSession(id) {
   $("#agentInput").focus();
 }
 
-function setStudioPlanTab(tab) {
-  studioPlanTab = ["chat", "trace", "library"].includes(tab) ? tab : "chat";
-  for (const button of document.querySelectorAll("[data-plan-tab]")) {
-    const active = button.dataset.planTab === studioPlanTab;
-    button.classList.toggle("is-active", active);
-    button.setAttribute("aria-selected", String(active));
-  }
-  if ($("#planChatPanel")) $("#planChatPanel").hidden = studioPlanTab !== "chat";
-  if ($("#planTracePanel")) $("#planTracePanel").hidden = studioPlanTab !== "trace";
-  if ($("#planLibraryPanel")) $("#planLibraryPanel").hidden = studioPlanTab !== "library";
-}
-
-for (const button of document.querySelectorAll("[data-plan-tab]")) {
-  button.onclick = () => setStudioPlanTab(button.dataset.planTab);
-}
 
 function studioRenderList() {
   const host = $("#studioList");
@@ -319,7 +299,6 @@ function studioShow(view) {
     renderAgentThread();
     syncAgentControls();
     studioUpdatePlanTopbar();
-    setStudioPlanTab(studioPlanTab);
     if (!agentStructure && !structureDialog.open) agentOpenStructureDialog();
   }
   requestAnimationFrame(drawViews);
@@ -432,10 +411,8 @@ $("#studioNewPlan").onclick = () => {
   studioOpenPlan();
   agentNewThread();
   studioCreateNewSession();
-  setStudioPlanTab("chat");
   agentOpenStructureDialog();
 };
-$("#agentChangeStructure").onclick = () => agentOpenStructureDialog();
 $("#studioSearch").oninput = studioRenderList;
 
 document.addEventListener("keydown", event => {

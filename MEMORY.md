@@ -350,3 +350,10 @@ during failures. A language switch must not advance the timestamp.
 - 可选深色：masthead #themeToggle（浅色/深色），html[data-theme=dark] 覆盖 CSS vars + board/grid/canvas/claimed 硬浅底；localStorage `molrelay.theme` 持久；relocalizeStudio 调 studioApplyTheme。新增中文/英文翻译；新 i18n 标签全过 test_panel labels<=english。
 - 验证：193 tests OK（panel 静态断言改为 context 版 #agentChangeStructure 并加 sessions/tabs/context/theme 断言）；node --check、ruff、mypy、compileall、swiftc 全过。无头 Chrome（临时 profile）：初始 1 空会话 + 3 tabs + context + 自动 dialog → 取消→trace tab 切换→导 CCO→确认→提交「用 CCO 做水相 optfreq」→needs_input 回复（usage 123/model）→ top/session title & context 值正确 → 新研究规划→2 sessions → 切回旧会话 thread=2 → 点 theme→dark body bg rgb(20,21,24) → reload 后 sessions=2/active/title/thread/theme=dark 全在，dialog 不误弹，无异常。
 - Build 51：/tmp/MolRelay-build51.app，备份 /tmp/MolRelay-build50-backup-1798351559.app，旧 pid 23087 → 新 pid 24380，Info 51；docs（LLM-Planning 新增节、Deployment、README 文案）更新。
+
+## 2026-12-27 傍晚 · 删除照抄的 tabs 与环境栏（panel 2.0 build 52）
+
+- 用户批评：「你明白什么叫参考吗？没有的东西不需要加啊。『对话/轨迹/文献库』你告诉我这三个是什么？」以及「最右边的环境栏也取消！」。承认：这三个 tab 是照 DSH 截图硬加的（无真实轨迹/文献数据），环境栏也是多余占位。
+- build52 删除：整个 .plan-tabs nav / 3 个 data-plan-tab 按钮 / #planTracePanel / #planLibraryPanel；studioPlanTab 变量 + setStudioPlanTab 函数、调用与点击绑定；对应 CSS（plan-tabs/plan-tab/plan-placeholder）；tests 改为 assertNotIn ids。也删 #studioContext 整个 aside（#agentStructureSummary/#agentChangeStructure/#contextModel/#contextUsage）与 context CSS + `#agentChangeStructure` click handler + contextUpdate refs；.plan-view 恢复 flex 单列，`.plan-topbar` padding-bottom 10px。保留：会话列表、会话标题行/用量、可选深色、session persistence。
+- 验证：193 tests / ruff / mypy / swiftc / node --check 全过；无头 Chrome 加载 tabs=0、context=false、sessionList=1、theme 按钮在、自动 dialog、无异常。
+- Build52：/tmp/MolRelay-build52.app，备份 /tmp/MolRelay-build51-backup-1798353377.app，旧 pid 24380 → 新 pid 26915，Info 52；doc 的 build51 段已改写为 51→52 收窄。

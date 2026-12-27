@@ -183,11 +183,6 @@
             <span class="plan-session-meta" id="planSessionMeta"></span>
             <span class="plan-session-usage" id="planSessionUsage"></span>
           </div>
-          <nav class="plan-tabs" role="tablist" aria-label="规划视图">
-            <button class="plan-tab is-active" type="button" role="tab" aria-selected="true" data-plan-tab="chat" data-i18n="对话">对话</button>
-            <button class="plan-tab" type="button" role="tab" aria-selected="false" data-plan-tab="trace" data-i18n="轨迹">轨迹</button>
-            <button class="plan-tab" type="button" role="tab" aria-selected="false" data-plan-tab="library" data-i18n="文献库">文献库</button>
-          </nav>
         </header>
         <div id="planChatPanel" class="plan-tabpanel">
           <div class="agent-scroll" id="agentScroll">
@@ -203,40 +198,7 @@
             <p id="agentComposerHint" class="agent-composer-hint" role="status"></p>
           </form>
         </div>
-        <div id="planTracePanel" class="plan-tabpanel plan-placeholder" role="tabpanel" hidden>
-          <h3 data-i18n="轨迹">轨迹</h3>
-          <p data-i18n="本会话暂无额外的执行轨迹。">本会话暂无额外的执行轨迹。</p>
-        </div>
-        <div id="planLibraryPanel" class="plan-tabpanel plan-placeholder" role="tabpanel" hidden>
-          <h3 data-i18n="文献库">文献库</h3>
-          <p data-i18n="本会话还没有关联文献。">本会话还没有关联文献。</p>
-        </div>
       </div>
-      <aside id="studioContext" class="plan-context" aria-label="环境">
-        <div class="context-head">
-          <p class="eyebrow">ENVIRONMENT</p>
-          <h3 data-i18n="环境">环境</h3>
-        </div>
-        <div class="context-card context-repo">
-          <span aria-hidden="true">▱</span>
-          <div><b>MolRelay</b><small data-i18n="本地研究规划">本地研究规划</small></div>
-        </div>
-        <div class="context-card context-facts">
-          <div class="context-row">
-            <span data-i18n="当前结构">当前结构</span>
-            <strong id="agentStructureSummary">—</strong>
-          </div>
-          <button id="agentChangeStructure" class="quiet" type="button" data-i18n="更换结构">更换结构</button>
-          <div class="context-row">
-            <span data-i18n="模型">模型</span>
-            <strong id="contextModel">—</strong>
-          </div>
-          <div class="context-row">
-            <span data-i18n="本会话 tokens">本会话 tokens</span>
-            <strong id="contextUsage">—</strong>
-          </div>
-        </div>
-      </aside>
     </section>
     <section id="studioEmpty" class="studio-view empty-view">
       <div>

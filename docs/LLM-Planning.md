@@ -125,25 +125,23 @@
 - 无头 Chrome：写入 receipt 的「已取消解读。」→ notice 立即显示；5.2s 时已有
   `notice-fade`、opacity≈0.37；5.8s hidden=true；无异常。193 tests OK。
 
-## DSH 式会话工作台（build 51）
+## DSH 式会话工作台（build 51；build 52 收窄）
 
 - 左侧加入「会话」列表：localStorage `molrelay.studio.sessions.v1` 保存
   `{id,title,created,updated,thread,structure,verified}`，`molrelay.studio.active.v1` 记住当前；
   首条用户目标自动作会话标题（≤30 字），最多 30 条，切换会话恢复 thread/structure/勾选状态/
   待确认方案，重启后仍在。原有任务记录/批次列表保留在下方「任务记录」。点「新研究规划」
   先把旧会话存盘，再清 thread、创建新会话并弹「导入结构」dialog。
-- 主区顶部改成 DSH 式小标题行：`#planSessionTitle`（当前会话标题）、
-  `plan-v1 / plan-v2 · 本地校验`、本会话 tokens；下方 `对话 / 轨迹 / 文献库` 三个 tab
-  （chat 为原 thread+composer；轨迹/文献库为占位空态，不假装已有数据）。
-- 右侧新增 `#studioContext` 环境栏：MolRelay 工作区卡、当前结构（`#agentStructureSummary`）、
-  `#agentChangeStructure`、模型、本会话 tokens；结构摘要/换结构 action 已重新接到 context，
-  不再放在顶栏。
+- 主区顶部只留小标题行：`#planSessionTitle`（当前会话标题）、
+  `plan-v1 / plan-v2 · 本地校验`、本会话 tokens。**build 52 删除了 build 51 照 DSH 截图塞进
+  来的「对话 / 轨迹 / 文献库」三个 tab**——没有真实轨迹/文献数据，不该做占位；现在整个
+  plan 视图只有聊天 thread 与 composer。也删除了右侧 `#studioContext` 环境栏及其
+  结构摘要/更换结构/模型/tokens 字段（没有这些也要显示的必要）。
 - 可选深色：masthead 加 `#themeToggle`（浅色/深色），`html[data-theme="dark"]` 覆盖一套
   CSS 变量与少数硬编码浅底（board/canvas/claimed/grid），localStorage `molrelay.theme` 持久化。
-- 验证：无头 Chrome 会话 1→发送→needs_input→2 条会话→切回旧会话→切深色→reload；
-  reload 后 sessions=2、active/标题/thread 恢复、theme=dark、dialog 未误弹；tabs 切换与 context
-  全部有值；无异常。193 tests（test_panel 增加 session/tabs/context/theme 静态断言）、lint/mypy/Swift 通过。
-
+- 验证（build 52 收窄后）：无头 Chrome 加载后 tabs=0、context 无、sessionList=1、theme
+  按钮在、自动弹导入结构 dialog、无异常；会话 1→发送→needs_input→2 条会话→切回旧会话→
+  切深色→reload 的会话/标题/thread/theme 恢复仍通过。193 tests、lint/mypy/Swift 通过。
 ## 规划流程
 
 1. 在规划区域的「确认结构」中选择 ChemDraw MOL/CDXML（原生文件选择）、粘贴结构（MOL/
