@@ -269,17 +269,7 @@ $("#studioNewPlan").onclick = () => {
   agentNewThread();
   agentOpenStructureDialog();
 };
-$("#agentChangeStructure").onclick = () => agentOpenStructureDialog();
 $("#studioSearch").oninput = studioRenderList;
-$("#agentNewThread").onclick = () => {
-  if (agentStreaming) return agentComposerHint(t("请先停止当前生成。"), true);
-  agentNewThread();
-  studioClearSelection();
-  $("#agentInput").focus();
-};
-$("#agentModelSettings").onclick = () => {
-  if (typeof openLLMDialog === "function") openLLMDialog();
-};
 
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
@@ -674,10 +664,8 @@ function syncAgentControls() {
   $("#agentSend").disabled = agentStreaming;
   $("#agentCancel").hidden = !agentStreaming;
   if (!agentStreaming) $("#agentCancel").disabled = false;
-  $("#agentNewThread").disabled = agentStreaming;
   $("#agentPick").disabled = agentStreaming;
   $("#agentPaste").disabled = agentStreaming;
-  $("#agentModelSettings").disabled = agentStreaming;
 }
 
 function agentSubmitMessage(text) {
@@ -851,14 +839,31 @@ window.studioOperatorResult = function (action, reply) {
 // Mirror the existing local receipt into the studio without changing its data.
 const studioReceiptNode = $("#receipt");
 const studioNoticeNode = $("#studioNotice");
+let studioNoticeTimer = 0;
+let studioNoticeHideTimer = 0;
+function clearStudioNoticeTimers() {
+  clearTimeout(studioNoticeTimer);
+  clearTimeout(studioNoticeHideTimer);
+  studioNoticeNode.classList.remove("notice-fade");
+}
 new MutationObserver(() => {
   const text = studioReceiptNode.textContent.trim();
   if (!studioReceiptNode.hidden && text) {
+    clearStudioNoticeTimers();
     studioNoticeNode.hidden = false;
     studioNoticeNode.className = studioReceiptNode.className === "error" ? "error" : "";
     studioNoticeNode.textContent = text;
     studioNoticeNode.dataset.fromReceipt = "1";
+    studioNoticeTimer = setTimeout(() => {
+      studioNoticeNode.classList.add("notice-fade");
+      studioNoticeHideTimer = setTimeout(() => {
+        studioNoticeNode.hidden = true;
+        studioNoticeNode.classList.remove("notice-fade");
+        delete studioNoticeNode.dataset.fromReceipt;
+      }, 500);
+    }, 5000);
   } else if (studioNoticeNode.dataset.fromReceipt) {
+    clearStudioNoticeTimers();
     studioNoticeNode.hidden = true;
     delete studioNoticeNode.dataset.fromReceipt;
   }

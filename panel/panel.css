@@ -421,7 +421,8 @@ body.studio-open .studio { flex: 1 1 0; min-height: 0; width: min(1480px, calc(1
 .studio-empty-line { padding: 28px 8px; color: var(--muted); font: italic .86rem/1.5 var(--serif); }
 
 .studio-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--paper-high); }
-#studioNotice { flex: none; margin: 12px 26px 0; padding: 9px 12px; border-left: 3px solid var(--accent); background: var(--accent-soft); font: .7rem/1.5 var(--mono); }
+#studioNotice { flex: none; margin: 12px 26px 0; padding: 9px 12px; border-left: 3px solid var(--accent); background: var(--accent-soft); font: .7rem/1.5 var(--mono); transition: opacity .5s ease; }
+#studioNotice.notice-fade { opacity: 0; }
 #studioNotice.error { border-left-color: var(--rust); background: var(--rust-soft); }
 .studio-view { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .studio-view.empty-view { display: grid; place-items: center; padding: 32px; }

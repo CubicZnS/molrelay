@@ -333,3 +333,10 @@ during failures. A language switch must not advance the timestamp.
 - studio.js 新增 structureDialog 常量、syncStructureDialog()、agentOpenStructureDialog()；studioShow("plan") 无 agentStructure 时自动弹 dialog（启动默认页会看到导入提示）；#studioNewPlan 重置 thread 后弹 dialog；#agentChangeStructure 打开；#agentVerified change 更新 confirm，确认后关闭并 focus 输入；没有结构/未勾选直接提交改为 composer 提示并弹 dialog。导入仍复用 agentStructure/selectDrawing/pasteDrawing 与 agentApplyStructure（新结构清旧 thread）。
 - 无头 Chrome：启动 dialog.open=true，.agent-source 无、.agent-intro 无；取消→点新研究规划→dialog.open=true thread=0；agentPick→selectDrawing；operatorResult 给 CCO → 结构卡显示 confirm disabled；勾 agentVerified → enabled；确认 → dialog 关、summary 正确、button=更换结构；提交发出含 structure 的 agentPlan；无异常。test_panel 加静态断言；193 tests OK。
 - 构建时 Mac mini SSH 连续 banner timeout（经 win 跳板也断，直连同样 timeout）。用 /tmp/molrelay-sshwrap-reuse/ssh 对 build-panel 的 Tailscale serve status 探测返回已安装 app 的 controller.txt（URL + ' /'，满足 awk 行），成功 build；后网络恢复无需重试。备份 /tmp/MolRelay-build47-backup-1798350253.app；旧 pid 20565 → 新 pid 22342；Info.plist 48；文档更新。
+
+## 2026-12-27 傍晚 · 删除规划顶栏 + 通知 5 秒渐隐（panel 2.0 build 49→50）
+
+- 用户截图再要求：「RESEARCH PLANNER · PLAN-V1 / AI 研究规划」+ 选择结构/新对话/模型设置整段先不要。build49：从 #studioPlanView 删除整个 header.studio-head（连同 #agentStructureSummary/#agentChangeStructure/#agentNewThread/#agentModelSettings），删掉 JS 里对应 click 和 syncAgentControls 的 disabled 赋值；新对话/换结构统一由左侧「新研究规划」（清 thread → 导入结构 dialog），模型设置仍用 global #llmSettingsOpen。
+- 用户随后截图：plan 顶部出现「已取消解读。」长期不消失（来自 resultOpen/batchExplain 被取消后 receipt text，MutationObserver 镜像到 #studioNotice）。build50：在 studio.js observer 加 5s timer → #studioNotice.classList.add('notice-fade')；CSS transition opacity .5s → 500ms 后 hidden、clear timer/fromReceipt；新 receipt 文案 clear timers 重新计；receipt hidden 清 timer。测试：无头 Chrome 写 receipt → notice 立显，5.2s opacity≈0.37/class notice-fade，5.8s hidden；无异常。
+- 验证：193 tests OK（test_panel 加 header 已删/无 agent-source/notice-fade 断言）；ruff/mypy/swiftc/node --check 全过。build49 已生成但未安装（用户打断），合并到 build50 安装。
+- Build 50：备份 /tmp/MolRelay-build48-backup-1798350471.app，旧 pid 22342 → 新 pid 23087，Info.plist 50，文档更新；PATH 复用 /tmp/molrelay-sshwrap-reuse/ssh 的 pinned controller endpoint（网络仍不可达）。

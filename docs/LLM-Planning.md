@@ -105,6 +105,26 @@
   `agentApplyStructure`：新结构会清掉旧 thread 和勾选。`agentComposer`、提交校验和
   plan/pv2 通道未改。
 
+## 规划顶栏收起（build 49）
+
+- 删除了 `#studioPlanView` 里整个 `<header class="studio-head">`：不再显示
+  「RESEARCH PLANNER · PLAN-V1 / AI 研究规划」标题，以及「选择结构」「新对话」「模型设置」
+  三个按钮和结构摘要行。规划视图现在顶部直接是对话，底部仍是目标输入框。
+- 新对话/更换结构统一走左侧「新研究规划」：清空 thread 并弹出「导入结构」dialog。
+  模型设置仍可用最上方 masthead 的「模型设置」（#llmSettingsOpen）。
+- 已同步移除 studio.js 中对已删按钮的 click / disabled 赋值和 #agentStructureSummary 引用
+  （syncStructureDialog 中的可选检查保留）。无头 Chrome 重新验证 dialog→导结构→勾选→确认→
+  提交 agentPlan 全流程仍通过，且 `.studio-head` 不存在、无异常；193 tests OK。
+
+## 通知自动淡出（build 50）
+
+- `#studioNotice` 改为 receipt MutationObserver 驱动的 5 秒自动淡出：显示后 `setTimeout` 5000ms
+  加 `.notice-fade`（CSS `opacity: 0`，`transition: opacity .5s`），再 500ms 设 `hidden=true`、
+  清 fromReceipt/class。新 receipt 文案到来时 clear 两段 timer 重新计时；receipt 收起时也清。
+  修复取消解读后「已取消解读。」长期挂在规划页顶部不消失的问题。
+- 无头 Chrome：写入 receipt 的「已取消解读。」→ notice 立即显示；5.2s 时已有
+  `notice-fade`、opacity≈0.37；5.8s hidden=true；无异常。193 tests OK。
+
 ## 规划流程
 
 1. 在规划区域的「确认结构」中选择 ChemDraw MOL/CDXML（原生文件选择）、粘贴结构（MOL/
@@ -253,6 +273,9 @@ follow_basis；plan-v2 顶层只可有 version/label/summary/checks/variants/par
   `#agentPick` 发 selectDrawing；喂入 CCO structure 后结构卡出现、确认按钮仍 disabled，
   勾 `#agentVerified` 后 enabled，点确认 dialog 关闭，header 显示「当前结构：C2H6O · 9 个原子」
   和「更换结构」，再提交目标发出带 structure 的 agentPlan；无异常。
+
+- build49 无头 Chrome：加载后无 `.studio-head`、无 `#agentNewThread`/`#agentModelSettings`/`#agentChangeStructure`，
+  `#structureDialog` 自动出现；取消→点「新研究规划」再弹；导 CCO→勾选→确认→提交 agentPlan 全通；无异常。
 
 ## 范围与未完成
 
