@@ -471,6 +471,17 @@ class BatchQueueTests(unittest.TestCase):
         lifted = self.op.request(f"/batches/{reply['recovered'][0]['batch']}")
         self.assertEqual(lifted["label"], "自定义项目")
 
+    def test_recovered_step_exposes_replacement_state_for_digest(self):
+        batch, _ = self.make()
+        old_id = step_id(batch.id, "opt")
+        reply = self.op.request(f"/jobs/{old_id}/recover", Recovery(label="测试"))
+        view = self.op.request(f"/batches/{batch.id}")
+        step = next(item for item in view["steps"] if item["key"] == "opt")
+        self.assertEqual(view["state"], "incomplete")
+        self.assertEqual(step["state"], "failed")
+        self.assertEqual(step["recovered_by"]["job_id"], reply["id"])
+        self.assertEqual(step["recovered_by"]["state"], "queued")
+
 
 if __name__ == "__main__":
     unittest.main()

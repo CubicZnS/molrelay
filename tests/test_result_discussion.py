@@ -271,6 +271,82 @@ class ResultDiscussionTests(unittest.TestCase):
         self.assertEqual(saved["turns"][0]["text"], "回答")
         self.assertEqual(saved["history"][-1], {"role": "assistant", "content": "回答"})
 
+    def test_recovered_batch_evidence_refreshes_from_effective_view(self):
+        batch_id = "c" * 32
+        old_id = "a" * 32
+        new_id = "b" * 32
+        old_digest = {
+            "version": explain.VERSION,
+            "batch": {
+                "id": batch_id,
+                "label": "旧证据",
+                "state": "open",
+                "counts": {"failed": 1},
+            },
+            "steps": [{"key": "k1", "job_id": old_id, "state": "failed"}],
+            "target": {"kind": "batch", "id": batch_id},
+        }
+        local_results.save_initial(old_digest, {"text": "旧解读"})
+        view = {
+            "id": batch_id,
+            "label": "测试批次",
+            "state": "incomplete",
+            "cancelled": False,
+            "created": 1,
+            "updated": 2,
+            "budget": {"max_jobs": 1, "max_parallel": 1},
+            "counts": {"failed": 1},
+            "missing": [{"key": "k1", "state": "failed", "reason": "engine_failed"}],
+            "steps": [
+                {
+                    "key": "k1",
+                    "job_id": old_id,
+                    "state": "failed",
+                    "scientific_status": None,
+                    "error": "engine_failed",
+                    "worker": "win01",
+                    "task": self.q.task,
+                    "method": self.q.method,
+                    "basis": self.q.basis,
+                    "final_basis": self.q.final_basis,
+                    "after": [],
+                    "geometry_from": None,
+                    "blocked_reason": None,
+                    "updated": 1,
+                    "recovered_by": {
+                        "job_id": new_id,
+                        "state": "succeeded",
+                        "scientific_status": "normal",
+                        "error": None,
+                        "worker": "win01",
+                        "updated": 3,
+                        "blocked_reason": None,
+                    },
+                }
+            ],
+        }
+
+        summary_text = json.dumps(make_summary(self.q))
+
+        class Api:
+            def request(self, path: str):
+                if path == f"/batches/{batch_id}":
+                    return view
+                if path == f"/jobs/{new_id}/result":
+                    return {"files": {"summary.json": {"text": summary_text}}}
+                raise AssertionError(path)
+
+        reply = operator_ui.result_refresh(Api(), batch_id)
+        digest = reply["digest"]
+        self.assertEqual(digest["batch"]["state"], "complete")
+        self.assertEqual(digest["batch"]["counts"], {"succeeded": 1})
+        self.assertEqual(digest["steps"][0]["job_id"], new_id)
+        self.assertEqual(digest["steps"][0]["state"], "succeeded")
+        self.assertEqual(digest["steps"][0]["scientific_status"], "normal")
+        saved = local_results.load_discussion({"kind": "batch", "id": batch_id})
+        self.assertEqual(saved["digest"], digest)
+        self.assertEqual(saved["initial"]["text"], "旧解读")
+
 
 if __name__ == "__main__":
     unittest.main()

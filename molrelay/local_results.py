@@ -260,6 +260,21 @@ def save_initial(
     return state
 
 
+def replace_digest(digest: dict) -> dict | None:
+    """Replace the saved evidence with a newer snapshot from the controller."""
+    target = _target_of(digest)
+    state = load_discussion(target)
+    if state is None:
+        return None
+    state["digest"] = digest
+    state["updated"] = int(time.time())
+    try:
+        _write_json(_discussion_path(target), state)
+    except (OSError, ValueError):
+        return None
+    return state
+
+
 def save_followup(
     digest: dict, history: list[dict], record: dict, saved: str | None = None
 ) -> dict | None:
@@ -288,6 +303,7 @@ def save_followup(
         *history,
         {"role": "assistant", "content": str(record.get("text") or "")},
     ]
+    state["digest"] = digest
     state["updated"] = int(time.time())
     try:
         _write_json(_discussion_path(target), state)

@@ -493,6 +493,22 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
             body["target"] = ["kind": kind, "id": id]
             body["force"] = (request["force"] as? Bool) ?? false
+        case "resultRefresh":
+            guard let id = request["id"] as? String, id.count == 32,
+                  id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
+                return finish(["error": L("批次 ID 无效。", "Invalid batch ID.")])
+            }
+            body["id"] = id
+            guard let secret = authorize(L("刷新结果证据", "Refresh result evidence"),
+                id: id + "\n" + L("只读取最新批次状态与结果摘要，不调用大模型，也不改动队列。",
+                                "Read the latest batch state and result digest only; no LLM call and no queue changes.")) else {
+                return finish(cancel)
+            }
+            guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
+                  secret.first != " ", secret.last != " " else {
+                return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
+            }
+            body["passphrase"] = secret
         case "llmSettings":
             break
         case "llmConfig":
@@ -618,11 +634,11 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         default:
             return finish(["error": L("不支持该操作。", "This operation is not supported.")])
         }
-        if action == "download" || action == "batchExplain" || action == "jobExplain" || action == "resultFollowup" || action == "resultOpen" || action == "agentPlan" { body["progress"] = true }
+        if action == "download" || action == "batchExplain" || action == "jobExplain" || action == "resultFollowup" || action == "resultOpen" || action == "resultRefresh" || action == "agentPlan" { body["progress"] = true }
         guard let data = try? JSONSerialization.data(withJSONObject: body) else {
             return finish(["error": L("输入格式错误，请检查参数。", "Invalid input format; check the parameters.")])
         }
-        let explaining = action == "batchExplain" || action == "jobExplain" || action == "resultFollowup" || action == "resultOpen" || action == "agentPlan"
+        let explaining = action == "batchExplain" || action == "jobExplain" || action == "resultFollowup" || action == "resultOpen" || action == "resultRefresh" || action == "agentPlan"
         if explaining { explainEpoch += 1 }
         let epoch = explainEpoch
         let onProgress: (([String: Any]) -> Void)?

@@ -211,6 +211,32 @@ def create_app(database: Path, operator: str, worker: str) -> FastAPI:
                     "updated": item["updated"],
                 }
             )
+        if detail:
+            # A recovered step stays a failed historical row in this batch, but
+            # evidence readers need the current replacement state. Report the
+            # latest recovery child without changing this view's own state or
+            # counts (which describe the immutable original batch).
+            children: dict[str, list[sqlite3.Row]] = {}
+            for childrow in db.execute("SELECT * FROM jobs WHERE recovered_from IS NOT NULL"):
+                children.setdefault(childrow["recovered_from"], []).append(childrow)
+            for entry in steps:
+                found = children.get(entry["job_id"])
+                child: sqlite3.Row | None = found[-1] if found else None
+                for _ in range(16):
+                    if child is None:
+                        break
+                    next_children = children.get(child["id"])
+                    entry["recovered_by"] = {
+                        "job_id": child["id"],
+                        "state": child["state"],
+                        "scientific_status": science(child),
+                        "error": child["error"],
+                        "worker": child["worker"],
+                        "updated": child["updated"],
+                        "blocked_reason": child["blocked"],
+                    }
+                    child = next_children[-1] if next_children else None
+
         counts = dict(Counter(item["state"] for item in steps))
         missing = [
             {

@@ -208,6 +208,8 @@ build 68：恢复（recover）出来的单步批次不再在左栏各占一条�
 
 build 69：同样的归组应用到「计算记录」运行台：不再显示 12 个单步批次行，原批次展开为 48 条有效步骤（36 原成功 + 12 恢复），头部的 counts 用有效成员重算为「已回传 48 · 并行上限 4」；标签页计数按 92 条有效任务（全部 92 / 已结束 92）；搜索恢复的 step 仍命中原批次。恢复任务的详情「批次」显示原批次 id（`恢复自` 仍为旧 job id），旧 failed 行不再出现。四个分组 helper 移到 panel.js（studio.js 在 panel.js 之后加载），避免首次 render 的 ReferenceError。
 
+build 70：结果讨论的证据会过期。`/batches/{id}` 的 step 加 `recovered_by`（最新恢复子任务）；`operator_ui._effective_batch_view` 在构建 digest 时把 old failed step 替换为恢复子任务，48 条全部 succeeded（24 normal / 24 review）。`resultRefresh`（Operator 口令）只重读最新 view+result，不调用模型；JS 恢复讨论后/追问前用 snapshot 与 digest 比对 state、scientific status，发现过期先弹结果刷新提示并发 resultRefresh，收到后替换 digest 再继续原追问。`local_results.replace_digest` 与 `save_followup` 保存新 digest。
+
 ### 状态说明
 
 - 面板使用已有 SSH 别名 `mac-mini`、`win` 和已验证的主机密钥，以当前用户权限运行固定只读查询。无需在面板中输入口令。

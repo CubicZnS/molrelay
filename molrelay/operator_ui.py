@@ -749,16 +749,91 @@ def _save_explanation(digest: dict, record: dict) -> Path:
     return target
 
 
-def batch_explain(
-    api: Client, batch_id: str, progress: Callable[..., None] | None = None
-) -> dict:
-    """Fetch per-step worker summaries, build the grounded digest and ask the LLM."""
+def _effective_batch_view(view: dict) -> dict:
+    """Substitute a recovered step's current state for evidence building only.
+
+    The controller's /batches/{id} view still counts the original failed row
+    (the batch history is immutable). Each detail step can carry recovered_by:
+    the latest recovery child. Its state and science replace the old ones in a
+    copy used for the digest, so a discussion is not frozen at an old snapshot.
+    """
+    steps = view.get("steps")
+    if not isinstance(steps, list):
+        return view
+    changed = False
+    effective: list[dict] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            effective.append(step)
+            continue
+        recovery = step.get("recovered_by")
+        if not isinstance(recovery, dict) or not isinstance(recovery.get("job_id"), str):
+            effective.append(step)
+            continue
+        changed = True
+        copy = dict(step)
+        for field in (
+            "job_id",
+            "state",
+            "scientific_status",
+            "error",
+            "worker",
+            "updated",
+            "blocked_reason",
+        ):
+            if field in recovery:
+                copy[field] = recovery[field]
+        copy.pop("recovered_by", None)
+        effective.append(copy)
+    if not changed:
+        return view
+    counts: dict[str, int] = {}
+    for step in effective:
+        state = str(step.get("state") or "unknown")
+        counts[state] = counts.get(state, 0) + 1
+    missing = [
+        {
+            "key": step.get("key"),
+            "state": step.get("state"),
+            "reason": step.get("blocked_reason")
+            or step.get("error")
+            or step.get("scientific_status")
+            or "not delivered",
+        }
+        for step in effective
+        if step.get("state") != "succeeded" or step.get("scientific_status") != "normal"
+    ]
+    result = {**view, "steps": effective, "counts": counts, "missing": missing}
+    if view.get("cancelled"):
+        result["state"] = "cancelled"
+    elif any(step.get("state") in ("waiting", "queued", "running") for step in effective):
+        result["state"] = "open"
+    elif not missing:
+        result["state"] = "complete"
+    else:
+        result["state"] = "incomplete"
+    updates = [
+        float(step["updated"])
+        for step in effective
+        if isinstance(step.get("updated"), (int, float))
+    ]
+    base = view.get("updated")
+    if not isinstance(base, (int, float)):
+        base = 0
+    if updates:
+        result["updated"] = max([base, *updates])
+    return result
+
+
+def _batch_digest(api: Client, batch_id: str) -> dict:
+    """Build the digest from the latest controller evidence for this batch."""
     view = api.request(f"/batches/{batch_id}")
     steps = view.get("steps")
     if not isinstance(steps, list):
         raise PlanError("控制端没有返回该批次的步骤。")
+    view = _effective_batch_view(view)
     summaries: dict[str, dict] = {}
-    for step in steps:
+    for step in view["steps"]:
         if step.get("state") != "succeeded":
             continue
         result = api.request(f"/jobs/{step['job_id']}/result")
@@ -772,9 +847,29 @@ def batch_explain(
         raise PlanError("该批次还没有成功回传的结果可供解读。")
     digest = explain.build_digest(view, summaries)
     digest["target"] = {"kind": "batch", "id": batch_id}
+    return digest
+
+
+def batch_explain(
+    api: Client, batch_id: str, progress: Callable[..., None] | None = None
+) -> dict:
+    """Fetch per-step worker summaries, build the grounded digest and ask the LLM."""
+    digest = _batch_digest(api, batch_id)
     if progress is not None:
         progress({"phase": "digest", "digest": digest})
     return _explain_digest(digest, progress)
+
+
+def result_refresh(
+    api: Client, batch_id: str, progress: Callable[..., None] | None = None
+) -> dict:
+    """Return the latest digest after queue changes, without calling the LLM."""
+    batch_id = TypeAdapter(Id).validate_python(batch_id)
+    digest = _batch_digest(api, batch_id)
+    local_results.replace_digest(digest)
+    if progress is not None:
+        progress({"phase": "digest", "digest": digest})
+    return {"digest": digest}
 
 
 def _explain_digest(digest: dict, progress: Callable[..., None] | None = None) -> dict:
@@ -1327,6 +1422,8 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
         receipts = Path.home() / "Library/Application Support/MolRelay/previews"
         if action == "batchExplain":
             return batch_explain(api, request["id"], progress)
+        if action == "resultRefresh":
+            return result_refresh(api, request["id"], progress)
         if action == "jobExplain":
             return job_explain(api, request["id"], progress)
         if action == "batchSubmit":
@@ -1400,6 +1497,8 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return {"error": "结果讨论未完成。请检查网络和模型设置后重试。"}
         if action == "resultOpen":
             return {"error": "无法打开这个结果讨论。请再试一次。"}
+        if action == "resultRefresh":
+            return {"error": "刷新证据未完成。请检查网络后重试。"}
         if action == "agentPlan":
             return {"error": "研究规划未完成。请检查网络和模型设置后重试。"}
         if action == "llmConfig":

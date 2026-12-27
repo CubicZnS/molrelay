@@ -24,6 +24,7 @@ let insightTarget = null;
 let insightTurns = [];
 let insightHistory = [];
 let insightFollowStream = null;
+let insightRefreshQuestion = null;
 let llmSettingsReply = null;
 let llmPendingRetry = null;
 let llmHasKey = false;
@@ -231,6 +232,30 @@ function insightTurnNode(turn) {
   return wrap;
 }
 
+function insightDigestStale() {
+  const digest = insightReply?.digest;
+  if (!digest || !insightTarget) return false;
+  const steps = Array.isArray(digest.steps) ? digest.steps : [];
+  if (insightTarget.kind === "batch") {
+    const members = studioConversationMembers(insightTarget.id);
+    if (members.length !== steps.length) return true;
+    const byKey = new Map(members.map(job => [job.step, job]));
+    for (const step of steps) {
+      const job = byKey.get(step.key);
+      if (!job || job.state !== step.state) return true;
+      if (job.science && step.scientific_status !== job.science) return true;
+    }
+    return false;
+  }
+  if (insightTarget.kind === "job") {
+    const job = jobs.find(item => item.id === insightTarget.id);
+    const step = steps[0];
+    if (!job || !step) return false;
+    return job.state !== step.state || Boolean(job.science && step.scientific_status !== job.science);
+  }
+  return false;
+}
+
 function renderInsightFollowups() {
   const host = $("#insightFollowups");
   host.replaceChildren(...insightTurns.map(insightTurnNode));
@@ -324,7 +349,9 @@ function restoreInsightState(state) {
   }));
   insightStream = null;
   insightFollowStream = null;
+  insightRefreshQuestion = null;
   renderInsight(insightReply);
+  if (insightDigestStale()) setFollowHint(t("队列已有新结果：发送问题时会先刷新证据。"));
 }
 
 function showInsightError(message) {
@@ -420,6 +447,7 @@ function beginInsightLive(target) {
   insightTurns = [];
   insightHistory = [];
   insightFollowStream = null;
+  insightRefreshQuestion = null;
   insightStream = {id: target.id, reasoning: "", text: "", digest: null, scrolled: false};
   insightDialog.dataset.batch = target.id;
   insightDialog.dataset.kind = target.kind;
@@ -461,6 +489,7 @@ function showNoResult(job) {
   insightReply = null;
   insightStream = null;
   insightFollowStream = null;
+  insightRefreshQuestion = null;
   insightTurns = [];
   insightHistory = [];
   insightDialog.dataset.batch = insightTarget.id;
@@ -529,6 +558,12 @@ function sendInsightFollowup() {
   const value = $("#insightInput").value.trim();
   if (!value) return setFollowHint(t("请先输入一个追问。"), true);
   if (insightHistory.length + 2 > 24) return setFollowHint(t("对话较长，请重新打开这个结果。"), true);
+  if (insightDigestStale() && insightTarget?.kind === "batch") {
+    insightRefreshQuestion = value;
+    setFollowHint(t("队列已有新结果，正在读取最新证据…"));
+    send("resultRefresh", {id: insightTarget.id});
+    return;
+  }
   const history = [...insightHistory, {role: "user", content: value}];
   const turn = {question: value, text: "", reasoning: "", streaming: true,
     reasoningOpen: true, error: null, meta: null};
@@ -585,6 +620,28 @@ window.insightProgress = function (payload) {
 };
 
 window.insightOperatorResult = function (action, reply) {
+  if (action === "resultRefresh") {
+    if (reply.error) {
+      insightRefreshQuestion = null;
+      setFollowHint(translateDiagnostic(reply.error), true);
+      return true;
+    }
+    if (reply.digest) {
+      insightReply.digest = reply.digest;
+      renderInsight(insightReply);
+      setFollowHint(t("证据已更新。"));
+    }
+    const question = insightRefreshQuestion;
+    insightRefreshQuestion = null;
+    if (question != null) {
+      setTimeout(() => {
+        if (operation) return;
+        $("#insightInput").value = question;
+        sendInsightFollowup();
+      }, 0);
+    }
+    return true;
+  }
   if (action === "resultOpen" && reply.state) {
     window.insightPending = null;
     insightStream = null;
