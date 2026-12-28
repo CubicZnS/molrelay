@@ -2,6 +2,22 @@
 // MolRelay panel bilingual copy. Chinese is the source language and lookup key.
 // English entries are the complete display copy used by the language switch.
 const EN = {
+  "查看旧数据下的讨论": "Discussion before the data update",
+  "已回传 {n}/{total} · 正常 {ok} · 需复核 {review}": "Returned {n}/{total} · Passed {ok} · Review {review}",
+  "各构象最强跃迁的波长范围": "Wavelength range of the strongest transitions across candidates",
+  "按振子强度选取，非实验吸收峰。": "Selected by oscillator strength, not measured absorption peaks.",
+  "研究背景": "Research context",
+  "待验证的假设": "Hypothesis",
+  "人工复核意见": "Review notes",
+  "待解决的问题": "Open questions",
+  "仅用于本次研究的追问，保留原始检查结果。": "Used for follow-ups in this study. Original checks are preserved.",
+  "保存背景": "Save context",
+  "已保存背景": "Context saved",
+  "激发态数据": "Excited states",
+  "{n} 条跃迁": "{n} transitions",
+  "此前的回答基于较早的数据。": "Earlier replies used previous data.",
+  "查看最近追问": "Latest question",
+  "请先保存研究背景。": "Save your research context first.",
   "电子云可视化": "Electron Cloud",
   "电子密度": "Electron density",
   "选择结果目录": "Choose result folder",

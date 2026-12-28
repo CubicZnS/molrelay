@@ -478,6 +478,15 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
             }
             body["passphrase"] = secret
+        case "resultContext":
+            guard let target = request["target"] as? [String: String],
+                  let kind = target["kind"], ["job","batch"].contains(kind),
+                  let id = target["id"], id.count == 32, id.allSatisfy({ $0.isHexDigit }),
+                  let notes = request["research"] as? [String: String] else {
+                return finish(["error": L("研究背景无效。", "Invalid research context.")])
+            }
+            body["target"] = ["kind": kind, "id": id]
+            body["research"] = notes
         case "resultFollowup":
             guard let digest = request["digest"] as? [String: Any],
                   let history = request["history"] as? [[String: Any]] else {

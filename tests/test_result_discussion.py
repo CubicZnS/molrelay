@@ -371,6 +371,84 @@ class ResultDiscussionTests(unittest.TestCase):
         self.assertEqual(saved["digest"], digest)
         self.assertEqual(saved["initial"]["text"], "旧解读")
 
+    def test_transition_lookup_and_free_energy_references(self):
+        from molrelay.discussion import select_evidence
+
+        steps = []
+        summaries = {}
+        for n, solvent in enumerate([None, "Water", "Water"]):
+            key = f"v{n + 1}-c001"
+            summary = make_summary(self.q)
+            summary["job"]["solvent"] = solvent
+            summary["analysis"]["sections"][0].update(
+                gibbs_hartree=-76 + n / 100,
+                excitations=[
+                    {"state": 1, "eV": 2.8, "nm": 443.0, "f": 0.001},
+                    {"state": 2, "eV": 3.2, "nm": 387.45, "f": 0.3},
+                ],
+            )
+            steps.append(
+                {"key": key, "task": "td", "state": "succeeded", "scientific_status": "normal"}
+            )
+            summaries[key] = summary
+        with patch.object(explain, "_conformer_views", return_value=(None, None)):
+            data = explain.build_digest({"steps": steps}, summaries)
+        self.assertEqual(data["coverage"]["transition_count"], 6)
+        self.assertEqual(len(data["strongest_by_condition"]), 2)
+        self.assertEqual(data["steps"][1]["delta_g_kj_mol"], 0)
+        self.assertGreater(data["steps"][2]["delta_g_kj_mol"], 0)
+        rows = select_evidence(data, "水中 c001 的 S1？")["steps"]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual([x["state"] for x in rows[0]["excitations"]], [1])
+        self.assertEqual(rows[0]["strongest_transition"]["state"], 2)
+        self.assertEqual(len(select_evidence(data, "v1-c001 的跃迁")["steps"]), 1)
+        self.assertEqual(len(data["steps"][1]["excitations"]), 2)
+
+    def test_research_is_isolated_and_old_answers_stay_out_after_refresh(self):
+        target = {"kind": "batch", "id": self.job_id}
+        data = {
+            "version": explain.VERSION,
+            "batch": {"id": self.job_id},
+            "steps": [],
+            "target": target,
+        }
+        local_results.save_initial(data, {"text": "obsolete answer"})
+        saved = operator_ui.handle(
+            {
+                "action": "resultContext",
+                "target": target,
+                "research": {"goal": "solvatochromism", "review": "checked separately"},
+            },
+            self.root,
+        )
+        self.assertEqual(saved["research"]["goal"], "solvatochromism")
+        self.assertIsNone(local_results.load_discussion({"kind": "job", "id": self.job_id}))
+        new = {**data, "coverage": {"total": 0}}
+        local_results.replace_digest(new)
+        prompts = []
+
+        def answer(messages, **kwargs):
+            prompts.append(messages)
+            return {"model": "mock", "text": "current result"}
+
+        with (
+            patch.object(explain, "read_api_key", return_value="synthetic"),
+            patch.object(explain, "chat_completion", side_effect=answer),
+        ):
+            for n in range(15):
+                operator_ui.result_followup(
+                    {"digest": new, "history": [{"role": "user", "content": f"question {n}"}]}
+                )
+        state = local_results.load_discussion(target)
+        self.assertEqual(len(state["history"]), 31)
+        self.assertEqual(len(state["turns"]), 15)
+        self.assertIn("obsolete answer", state["initial"]["text"])
+        self.assertNotIn("obsolete answer", str(prompts))
+        self.assertLessEqual(len(prompts[-1]), 7)
+        self.assertIn("solvatochromism", prompts[-1][1]["content"])
+        self.assertEqual(prompts[-1][-1]["content"], "question 14")
+        self.assertIn("question 0", prompts[-1][1]["content"])
+
 
 if __name__ == "__main__":
     unittest.main()

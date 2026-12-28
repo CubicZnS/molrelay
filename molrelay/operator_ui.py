@@ -903,10 +903,15 @@ def _explain_digest(digest: dict, progress: Callable[..., None] | None = None) -
         finally:
             flush()
     saved = _save_explanation(digest, record)
-    local_results.save_initial(digest, record, str(saved))
+    state = local_results.save_initial(digest, record, str(saved))
     if progress is not None:
         progress({"phase": "done", "saved": str(saved)})
-    return {"digest": digest, "analysis": record, "saved": str(saved)}
+    return {
+        "digest": digest,
+        "analysis": record,
+        "saved": str(saved),
+        "research": state["research"],
+    }
 
 
 def job_explain(api: Client, job_id: str, progress: Callable[..., None] | None = None) -> dict:
@@ -986,11 +991,25 @@ def result_followup(request: dict, progress: Callable[..., None] | None = None) 
         raise PlanError("证据摘要无效，请重新打开这个结果。") from exc
     if size > 800000:
         raise PlanError("证据摘要过大，无法继续讨论。")
-    history = validate_messages(request.get("history"))
-    # Old assistant messages can describe an earlier snapshot. Always put a
-    # current-evidence system reminder right before the last question; the
-    # prompt rule alone was not strong enough for the model to override it.
-    refreshed = True
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", str(batch.get("id") or "")):
+        raise PlanError("无效的结果编号。")
+    target = local_results._target_of(digest)
+    if target["id"] != batch["id"]:
+        raise PlanError("讨论与结果不匹配。")
+    state = local_results.load_discussion(target) or {}
+    incoming = request.get("history")
+    if isinstance(incoming, list) and len(incoming) > 24:
+        # Compatibility with an older panel that sent its entire transcript.
+        incoming = incoming[-1:]
+    history = validate_messages(incoming)
+    if state.get("history"):
+        history = [*state["history"], history[-1]]
+    start = state.get("evidence_start", 0)
+    model_history = history[start:]
+    evidence = dict(digest)
+    if state.get("research"):
+        evidence["research"] = state["research"]
+    refreshed = bool(start and len(model_history) == 1)
     api_key = explain.read_api_key()
     if not api_key:
         return {"error": "尚未配置大模型 API Key。", "code": "llm_config_required"}
@@ -1018,15 +1037,20 @@ def result_followup(request: dict, progress: Callable[..., None] | None = None) 
         on_delta = send_delta
         try:
             record = explain.analyze_discussion(
-                digest, history, settings, api_key, on_delta=on_delta, refreshed=refreshed
+                evidence,
+                model_history,
+                settings,
+                api_key,
+                on_delta=on_delta,
+                refreshed=refreshed,
             )
         finally:
             flush()
     else:
         record = explain.analyze_discussion(
-            digest, history, settings, api_key, refreshed=refreshed
+            evidence, model_history, settings, api_key, refreshed=refreshed
         )
-    saved = _save_explanation(digest, record)
+    saved = _save_explanation(evidence, record)
     local_results.save_followup(digest, history, record, str(saved))
     if progress is not None:
         progress({"phase": "done", "saved": str(saved)})
@@ -1417,6 +1441,10 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return agent_structure(request)
         if action == "agentPlan":
             return agent_plan(request, progress)
+        if action == "resultContext":
+            return {
+                "research": local_results.save_research(request["target"], request["research"])
+            }
         if action == "resultFollowup":
             return result_followup(request, progress)
         if action == "resultOpen":
@@ -1499,6 +1527,8 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return {"error": "批次解读未完成。请检查网络和模型设置后重试。"}
         if action == "jobExplain":
             return {"error": "任务结果讨论未完成。请检查网络和模型设置后重试。"}
+        if action == "resultContext":
+            return {"error": "研究背景保存失败，请检查内容或重新打开讨论。"}
         if action == "resultFollowup":
             return {"error": "结果讨论未完成。请检查网络和模型设置后重试。"}
         if action == "resultOpen":

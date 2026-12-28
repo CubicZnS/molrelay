@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from . import explain
+from .discussion import ResearchContext
 
 INDEX_VERSION = 1
 STATE_VERSION = "result-discussion-state-v1"
@@ -238,16 +239,31 @@ def load_discussion(target: dict) -> dict | None:
     return value
 
 
+def save_research(target: dict, notes: dict) -> dict:
+    """Edit the notes of an existing discussion without touching its measurements."""
+    state = load_discussion(target)
+    if state is None or state.get("target") != target:
+        raise ValueError("Discussion not found")
+    state["research"] = ResearchContext.model_validate(notes).model_dump()
+    state["updated"] = int(time.time())
+    _write_json(_discussion_path(target), state)
+    return state["research"]
+
+
 def save_initial(
     digest: dict, record: dict, saved: str | None = None, local_paths: list[str] | None = None
 ) -> dict:
     target = _target_of(digest)
+    previous = load_discussion(target) or {}
     state = {
         "version": STATE_VERSION,
         "target": target,
         "updated": int(time.time()),
         "digest": digest,
         "initial": record,
+        "research": previous.get(
+            "research", {"goal": str(digest.get("batch", {}).get("label", ""))[:600]}
+        ),
         "saved": saved,
         "local_paths": list(local_paths or []),
         "history": [{"role": "assistant", "content": str(record.get("text") or "")}],
@@ -266,6 +282,9 @@ def replace_digest(digest: dict) -> dict | None:
     state = load_discussion(target)
     if state is None:
         return None
+    if state["digest"] != digest:
+        # Keep the transcript, but exclude previous interpretations from new prompts.
+        state["evidence_start"] = len(state["history"])
     state["digest"] = digest
     state["updated"] = int(time.time())
     try:

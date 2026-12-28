@@ -238,12 +238,13 @@ function insightDigestStale() {
   if (!digest || !insightTarget) return false;
   const steps = Array.isArray(digest.steps) ? digest.steps : [];
   if (insightTarget.kind === "batch") {
+    if (digest.coverage?.transition_count == null && steps.some(s => s.task === "td" && s.state === "succeeded")) return true;
     const members = studioConversationMembers(insightTarget.id);
     if (members.length !== steps.length) return true;
     const byKey = new Map(members.map(job => [job.step, job]));
     for (const step of steps) {
       const job = byKey.get(step.key);
-      if (!job || job.state !== step.state) return true;
+      if (!job || job.state !== step.state || (step.job_id && step.job_id !== job.id)) return true;
       if (job.science && step.scientific_status !== job.science) return true;
     }
     return false;
@@ -259,7 +260,107 @@ function insightDigestStale() {
 
 function renderInsightFollowups() {
   const host = $("#insightFollowups");
-  host.replaceChildren(...insightTurns.map(insightTurnNode));
+  const count = Math.max(0, ((insightReply?.evidence_start || 1)-1)/2);
+  const current = insightTurns.slice(count);
+  if (insightFollowStream && host.children.length === current.length && current.length) {
+    host.lastElementChild.replaceWith(insightTurnNode(current.at(-1)));
+  } else {
+    host.replaceChildren(...current.map(insightTurnNode));
+  }
+}
+
+let researchDirty = false;
+const researchForm = $("#researchForm");
+researchForm.oninput = () => {
+  researchDirty = true;
+  $("#researchStatus").textContent = "";
+};
+researchForm.onsubmit = event => {
+  event.preventDefault();
+  if (operation || !insightTarget || !insightReply) return;
+  send("resultContext", {target: insightTarget, research: Object.fromEntries(new FormData(researchForm))});
+};
+
+function inspectResearch(id) {
+  setInsightSidebar(true);
+  $(id).open = true;
+  $("#insightSidebarBody").scrollTop = 0;
+  $(id).scrollIntoView({block:"nearest"});
+}
+
+function updateArchive(reply) {
+  const archive = $("#insightArchive");
+  const initial = $("#insightInitial");
+  const findings = $("#currentFindings");
+  const old = $("#archivedTurns");
+  const count = Math.max(0, ((reply?.evidence_start || 1)-1)/2);
+  findings.hidden = archive.hidden = !reply?.evidence_start;
+  archive.open = false;
+  archive.after(initial);
+  old.replaceChildren();
+  findings.replaceChildren();
+  if (archive.hidden) return;
+  old.append(initial, ...insightTurns.slice(0,count).map(insightTurnNode));
+  const coverage = reply.digest.coverage || {};
+  const science = coverage.scientific_counts || {};
+  findings.append(element("strong",t("已回传 {n}/{total} · 正常 {ok} · 需复核 {review}",{
+    n:reply.digest.batch.counts?.succeeded || 0,total:reply.digest.steps.length,
+    ok:science.normal || 0,review:science.review || 0
+  })));
+  const groups = reply.digest.strongest_by_condition || [];
+  if (!groups.length) return;
+  findings.append(element("h3",t("各构象最强跃迁的波长范围")));
+  const list = document.createElement("dl");
+  for (const g of groups) {
+    const label = g.solvent || t("气相");
+    const range = [...new Set(g.range_nm)].map(x => x.toFixed(2)).join(" – ");
+    const name = element("dt", label);
+    name.title = [g.method,g.basis,...g.steps].join(" · ");
+    list.append(name,element("dd",range+" nm"));
+  }
+  findings.append(list, element("small",t("按振子强度选取，非实验吸收峰。")));
+}
+
+function showResearch(reply) {
+  const notes = reply.research || {};
+  $("#researchNotes").hidden = false;
+  if (!researchDirty) {
+    for (const field of researchForm.querySelectorAll("textarea")) field.value = notes[field.name] || "";
+  }
+  const meta = $("#insightMeta");
+  const context = element("button", t("研究背景"), "quiet");
+  context.onclick = () => inspectResearch("#researchNotes");
+  meta.append(context);
+  const td = reply.digest.steps.filter(s => s.excitations?.length);
+  $("#transitionData").hidden = !td.length;
+  if (td.length) {
+    const count = td.reduce((n,s) => n+s.excitations.length,0);
+    const button = element("button",t("{n} 条跃迁",{n:count}),"quiet");
+    button.onclick = () => inspectResearch("#transitionData");
+    meta.append(button);
+    const select = $("#transitionStep");
+    select.replaceChildren(...td.map(s => new Option(s.key+" · "+(s.solvent || t("气相")),s.key)));
+    select.onchange = () => {
+      const step = td[select.selectedIndex];
+      $("#transitionData tbody").replaceChildren(...step.excitations.map(x => {
+        const tr = document.createElement("tr");
+        if (x.state === step.strongest_transition?.state) tr.className = "strongest";
+        for (const v of ["S"+x.state,x.eV,x.nm,x.f]) tr.append(element("td",String(v)));
+        return tr;
+      }));
+    };
+    select.onchange();
+  }
+  updateArchive(reply);
+  if (insightTurns.length) {
+    const latest = element("button",t("查看最近追问"),"quiet");
+    latest.onclick = () => {
+      const last = $("#insightFollowups").lastElementChild;
+      if (!last) $("#insightArchive").open = true;
+      (last || $("#archivedTurns").lastElementChild)?.scrollIntoView({block:"start"});
+    };
+    meta.append(latest);
+  }
 }
 
 function renderInsight(reply) {
@@ -277,7 +378,7 @@ function renderInsight(reply) {
   const meta = $("#insightMeta");
   meta.replaceChildren();
   if (insightTarget.kind === "job") meta.append(element("span", t("单任务")));
-  meta.append(element("code", batch.id));
+  showResearch(reply);
   $("#insightInitial").hidden = false;
   $("#insightElapsed").textContent = insightElapsedText(reply.analysis.elapsed_seconds);
   if (Array.isArray(reply.local_paths) && reply.local_paths.length) {
@@ -340,7 +441,7 @@ function restoreInsightState(state) {
     ? state.target : (digest.target && digest.target.id ? digest.target : {kind: "batch", id: digest.batch.id});
   insightTarget = {kind: target.kind === "job" ? "job" : "batch", id: target.id};
   const initial = state.initial && typeof state.initial === "object" ? state.initial : {text: ""};
-  insightReply = {digest, analysis: initial, saved: state.saved || "", local_paths: state.local_paths || []};
+  insightReply = {digest, research: state.research, evidence_start: state.evidence_start, analysis: initial, saved: state.saved || "", local_paths: state.local_paths || []};
   insightHistory = Array.isArray(state.history) && state.history.length
     ? state.history.map(row => ({role: row.role, content: row.content}))
     : [{role: "assistant", content: initial.text || ""}];
@@ -443,6 +544,11 @@ function beginInsightLive(target) {
   if (typeof target === "string") target = {kind: "batch", id: target};
   if (!target || !target.id) return;
   insightBatchNotice = "";
+  updateArchive(null);
+  researchDirty = false;
+  $("#researchNotes").open = $("#transitionData").open = false;
+  $("#researchNotes").hidden = $("#transitionData").hidden = true;
+  $("#researchStatus").textContent = "";
   setInsightSidebar(false);
   insightTarget = target;
   insightReply = null;
@@ -486,6 +592,9 @@ function startResultDiscussion(target, fresh = false) {
 }
 
 function showNoResult(job) {
+  updateArchive(null);
+  $("#researchNotes").hidden = $("#transitionData").hidden = true;
+  researchDirty = false;
   insightBatchNotice = "";
   setInsightSidebar(false);
   insightTarget = job.batch ? {kind: "batch", id: job.batch} : {kind: "job", id: job.id};
@@ -561,14 +670,18 @@ function sendInsightFollowup() {
   if (insightStream || insightFollowStream) return;
   const value = $("#insightInput").value.trim();
   if (!value) return setFollowHint(t("请先输入一个追问。"), true);
-  if (insightHistory.length + 2 > 24) return setFollowHint(t("对话较长，请重新打开这个结果。"), true);
-  if (insightDigestStale() && insightTarget?.kind === "batch") {
+  if (researchDirty) {
+    inspectResearch("#researchNotes");
+    $("#researchStatus").textContent = t("请先保存研究背景。");
+    return;
+  }
+  if (!insightEvidenceRefreshed && insightDigestStale() && insightTarget?.kind === "batch") {
     insightRefreshQuestion = value;
     setFollowHint(t("队列已有新结果，正在读取最新证据…"));
     send("resultRefresh", {id: insightTarget.id});
     return;
   }
-  const history = [...insightHistory, {role: "user", content: value}];
+  const history = [{role: "user", content: value}];
   const turn = {question: value, text: "", reasoning: "", streaming: true,
     reasoningOpen: true, error: null, meta: null};
   insightTurns.push(turn);
@@ -626,6 +739,14 @@ window.insightProgress = function (payload) {
 };
 
 window.insightOperatorResult = function (action, reply) {
+  if (action === "resultContext") {
+    if (!reply.error) {
+      insightReply.research = reply.research;
+      researchDirty = Array.from(new FormData(researchForm)).some(([k,v]) => reply.research[k] !== v);
+    }
+    $("#researchStatus").textContent = reply.error || t("已保存背景");
+    return true;
+  }
   if (action === "resultRefresh") {
     if (reply.error) {
       insightRefreshQuestion = null;
@@ -634,6 +755,7 @@ window.insightOperatorResult = function (action, reply) {
     }
     if (reply.digest) {
       insightReply.digest = reply.digest;
+      insightReply.evidence_start = 1 + 2 * insightTurns.length;
       insightEvidenceRefreshed = true;
       renderInsight(insightReply);
       setFollowHint(t("证据已更新。"));

@@ -545,6 +545,26 @@ html[data-theme="dark"] #studioPlanView.is-welcome .agent-composer { box-shadow:
 .insight-sidebar-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 10px; border-bottom: 1px solid var(--line); }
 .insight-sidebar-head h2 { margin: 2px 0 0; font: 600 1.25rem/1.2 var(--serif); }
 .insight-sidebar-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 18px 26px; }
+#insightArchive { margin: 12px 0 16px; }
+#insightArchive > summary { color: var(--ink-soft); font-size: .84rem; cursor: pointer; }
+#currentFindings { border-block: 1px solid var(--line); padding: 16px 0; font-size: .9rem; }
+#currentFindings h3 { margin: 14px 0 6px; font: 600 1.05rem/1.3 var(--serif); }
+#currentFindings small { color: var(--ink-soft); }
+#currentFindings dl { margin: 8px 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 14px; }
+#currentFindings :is(dt,dd) { margin: 0; border-bottom: 1px solid var(--line-soft); padding: 6px 0; overflow-wrap: anywhere; }
+#currentFindings dd { font-variant-numeric: tabular-nums; }
+#researchNotes, #transitionData { border-bottom: 1px solid var(--line); padding: 10px 0; margin-bottom: 10px; }
+#researchNotes summary, #transitionData summary { font-size: .87rem; font-weight: 600; cursor: pointer; }
+#researchForm { display: grid; gap: 10px; padding: 14px 0 4px; }
+#researchForm label { display: grid; gap: 5px; font-size: .78rem; }
+#researchForm textarea, #transitionStep { width: 100%; min-width: 0; font-size: .85rem; }
+#researchForm textarea { resize: vertical; min-height: 3.8rem; }
+#researchForm small, #insightMeta span { color: var(--ink-soft); }
+#transitionStep { margin: 10px 0; }
+#transitionData .insight-table { min-width: 0; width: 100%; font-variant-numeric: tabular-nums; }
+#transitionData .insight-table :is(th,td) { text-align: right; padding: 5px; }
+#transitionData tr.strongest { color: var(--accent); font-weight: 700; }
+#insightMeta button { font-size: inherit; padding: 3px 8px; }
 .insight-sidebar .insight-task-details { margin-top: 0; }
 .insight-sidebar-body .insight-table-wrap { max-height: none; }
 .insight-sidebar .insight-batch-rows { overflow: auto; max-height: min(36vh, 22rem); container-type: inline-size; }

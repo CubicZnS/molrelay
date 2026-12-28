@@ -1,5 +1,13 @@
 # MolRelay
 
+## Result discussions (panel build 73)
+
+Expand a TD step to inspect state numbers, energies, wavelengths and oscillator
+strengths. Save a goal, hypothesis, manual review and open questions for the
+current job or batch. Follow-ups use those notes and matching result fields
+with the configured model. Refreshing evidence archives earlier answers locally.
+Manual notes never change the scientific status or the queue.
+
 ## Windows dual Worker support (opt-in)
 
 Panel build 59 distinguishes the batch parallel limit from the two Windows

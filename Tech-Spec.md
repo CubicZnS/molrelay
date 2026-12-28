@@ -473,3 +473,15 @@ See [LLM-Planning.md](docs/LLM-Planning.md). This does not complete the Windows
 end-to-end qualification.
 
 **Result-discussion evidence refresh (panel 2.0 build 70).** A saved discussion used to keep the digest from the moment it was first built (often while the batch was open), so a later follow-up still saw stale counts. `GET /batches/{id}` detail steps now carry `recovered_by` (the latest recovery child's job_id/state/scientific_status/error/worker/updated/blocked_reason) without changing the original batch's counts or state. The new `resultRefresh` operator action (passphrase prompt, same shell as batchExplain) builds the digest from a copy of the view in which a recovered step is replaced by its current replacement, fetches each succeeded step's result summary, and returns it without calling the LLM. The old `batchExplain` also uses this effective view. The panel compares the digest with the live snapshot (state and scientific status per step) on restore and before a follow-up: if stale, it shows a notice, sends `resultRefresh`, replaces `insightReply.digest`, and then continues the pending `resultFollowup` with the same history. `local_results.replace_digest` stores the fresh evidence and `save_followup` now persists the digest with the new turn. The model still repeated the old snapshot from a long history even when given the new digest; therefore every `resultFollowup` prompt now inserts a system reminder immediately before the last user question with the current batch.state, counts and scientific_counts, and says old conflicting statements are expired (build 71). Build 72 shortens the discussion prompt to answer-first: state the answer, limit caveats to once, no repeated disclaimers; an explicitly labelled exploratory ranking within one solvent may be given instead of refusing every ranking request.
+
+**Result discussions (build 73).** The local discussion record adds optional
+`research` and `evidence_start` fields. The latter indexes the first message
+grounded in the current digest. The panel sends only the new question with
+the digest. The bridge restores saved context by target and includes up to
+two recent exchanges and short excerpts of earlier questions since refresh.
+`resultContext` saves validated notes locally. Follow-ups select structured
+evidence locally by step, solvent, excitation number and topic. The model
+has no filesystem or queue access. TD groups report ranges of the strongest
+positive oscillator strength transition wavelengths across normal results
+under matching conditions. These are neither broadened spectra nor assignments
+of the same electronic state across solvents.
