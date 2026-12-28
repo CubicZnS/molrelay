@@ -453,6 +453,32 @@ follow_basis；plan-v2 顶层只可有 version/label/summary/checks/variants/par
   `[[plot:bar:2,3,4,5,6]]` 渲染为 5 系列（18 个非缺失柱、5 图例）无异常，227 tests、
   ruff、mypy、compileall、node --check 全过。
 
+## 研究建议与冲突优先（build 86 · M6）
+
+- `discussion.conflicts(digest, question)` 由本地程序检测证据冲突：重复 step key、参考条件不一致、
+  同字段混合单位、scientific_status=review、终止/分析异常、input_conflicts、几何依赖不一致、
+  同一条件下态编号不一致，以及研究记录里 disputed finding。每项给 label、原因、影响步骤和
+  区分方法；`disputed` 同时保留支持内容和反驳。空列表仅表示未发现，不表示数据完整。
+- `discussion.guidance` 把冲突转成按最小行动分级的建议：reuse → reread / reanalyze →
+  new computation。每条有 hypothesis / needed / expected / support（当前软件是否支持），
+  固定 `status="proposed"`，文本明确「尚未执行，未写入队列」。没有冲突时不强行附加下一步。
+  `style_only` 命令（与 panel 的 editFromChat 词表同源）只保留 `status_labels`，不写长冲突
+  提示；问候/短寒暄也不带引导。
+- `explain.build_messages`、`build_discussion_messages` 把 `guidance` 放进 evidence，
+  并在 system 文本 `GUIDANCE_GUIDE` 要求：冲突在答案开头说一次，建议按影响范围与最小行动
+  排序，不估成本，纯样式只确认，不能把 proposed 说成已提交。`_answer` 再在本地把
+  conflict_notice 预置到答案开头，并把 next_step_text 附在末尾，所以即使模型想「直接赞同
+  用户」，开头也已给出冲突与区分方法；流式 on_delta 同样先送冲突提示。
+- 结构化 writer 的 hypothesis 在没有冲突（证据已足够）时不得建议重算/重提交；
+  `research_checks.check_result(..., allow_new_work=False)` 会判无效并走既有一次重试。
+  普通自由文本仍只受限 prompt 和确定性前置提示，不算自动验证模型推理。
+- `conflicts` / `next_steps` / `guidance` 保存在新分析记录；`local_results.save_followup` 的 turn
+  保存冲突与建议。旧记录、旧讨论没有这些字段仍能显示。controller/worker 无改动，没有入队入口。
+- 验证：`test_research_replay` 新增反例（证据足够却要求重算、冲突仍直接赞同用户、样式修改
+  不重复冲突 disclaimer、greeting/smalltalk、建议四字段、持久化、支持+反驳）；六类 24 个合成
+  variant 的冲突检测均为 complete/missing/rewrite 0 冲突、conflict 1 冲突。详见
+  [评测报告](../Research-Agent-Evaluation.md) 的 Build 86 节。
+
 ## 范围与未完成
 
 

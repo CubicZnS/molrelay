@@ -59,7 +59,7 @@ def check_request(dataset: Dataset, request: AnalysisRequest) -> list[CheckResul
     return checks
 
 
-def check_result(results: list[dict], text: str) -> dict:
+def check_result(results: list[dict], text: str, *, allow_new_work: bool = True) -> dict:
     """The writer may choose a view and offer a hypothesis, never supply a data cell."""
     import json
     import re
@@ -80,4 +80,10 @@ def check_result(results: list[dict], text: str) -> dict:
         raise ValueError("Unverified figure or claim")
     if note and any(r["checks"] or not r["values"] for r in results):
         raise ValueError("Unresolved prerequisites")
+    if (
+        note
+        and not allow_new_work
+        and re.search(r"重新计算|重新提交|重新跑|重算|再计算|再跑|重做", note)
+    ):
+        raise ValueError("Unneeded recalculation on sufficient evidence")
     return claim

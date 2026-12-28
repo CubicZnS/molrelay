@@ -1,6 +1,6 @@
 # MolRelay
 
-## Result discussions (panel build 85)
+## Result discussions (panel build 86)
 
 New local analyses have editable tables and charts. Use the inline controls or
 short commands such as “合并”, “分组”, “换成绿色”, “降序” and “撤销”. Select a
@@ -28,6 +28,15 @@ unknown total. Source conflicts and incompatible units limit derived claims.
 The model chooses the operation. Ordinary prose outside this path is not
 a verified calculation. See [evaluation](docs/Research-Agent-Evaluation.md)
 and the [upgrade plan](docs/superpowers/plans/2026-12-28-research-agent.md).
+
+When evidence conflicts with a conclusion, the answer opens once with the
+conflict and how to distinguish it. Next-step suggestions are ranked by the
+smallest useful action: reuse existing evidence, then reread delivered files
+or reanalyse locally, and only then consider a new calculation. Each says
+which hypothesis it would distinguish, what data it needs, how the judgement
+would change and whether the current software supports it. It is a proposal,
+never a queued or completed job. Display-only edits keep their status labels
+without repeating the caveat; greetings and simple questions stay short.
 
 Save a goal, hypothesis, manual review and open questions for the
 current job or batch. Follow-ups use those notes and matching result fields

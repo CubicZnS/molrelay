@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from molrelay import explain, local_results, log_tools
+from molrelay import discussion, explain, local_results, log_tools
 
 CASES = json.loads((Path(__file__).parent / "fixtures/research/scenarios.json").read_text())
 SETTINGS = {"endpoint": "https://example.invalid", "model": "synthetic"}
@@ -242,3 +242,142 @@ class Replay(unittest.TestCase):
         local_results.save_followup(d, [{"role": "user", "content": "mean"}], rec)
         saved = local_results.load_discussion(d["target"])
         self.assertEqual(saved["turns"][0]["research_results"], rec["research_results"])
+
+    def test_sufficient_evidence_forbids_new_calculation_suggestion(self):
+        d, _ = sample(CASES["cases"][4], "complete")
+
+        def writer(messages, **kwargs):
+            ids = json.loads(messages[0]["content"].split("result_ids=")[-1])
+            return {
+                "model": "mock",
+                "text": json.dumps(
+                    {"result_ids": ids, "hypothesis": "建议重新提交一批计算来复核。"}
+                ),
+            }
+
+        with (
+            patch.object(
+                explain,
+                "_post_json",
+                side_effect=[
+                    event("analyze_results", operation="mean", field="reading"),
+                    event(),
+                ],
+            ),
+            patch.object(explain, "chat_completion", side_effect=writer),
+        ):
+            rec = explain.analyze_digest(
+                d, SETTINGS, "", retrieval=lambda *a: log_tools.augment(*a, None)
+            )
+        self.assertTrue(rec["local_fallback"])
+        self.assertNotIn("重新提交", rec["text"])
+        self.assertEqual(rec["next_steps"], [])
+
+    def test_conflict_is_stated_once_before_a_model_agreement(self):
+        d, _ = sample(CASES["cases"][0], "conflict")
+        with patch.object(
+            explain,
+            "chat_completion",
+            return_value={"model": "mock", "text": "对，alpha 最低。"},
+        ):
+            rec = explain.analyze_discussion(
+                d, [{"role": "user", "content": "alpha 最低对吧"}], SETTINGS, ""
+            )
+        self.assertTrue(rec["text"].startswith("**证据冲突**"))
+        self.assertEqual(rec["text"].count("证据冲突"), 1)
+        self.assertIn("temperature_K", rec["text"])
+        self.assertIn("condition", [c["kind"] for c in rec["conflicts"]])
+
+    def test_style_edit_does_not_repeat_conflict_disclaimer(self):
+        d, _ = sample(CASES["cases"][0], "conflict")
+        messages = explain.build_discussion_messages(
+            d, [{"role": "user", "content": "把图改成绿色"}]
+        )
+        selected = json.loads(
+            messages[1]["content"].split("<evidence>\n", 1)[1].rsplit("\n</evidence>", 1)[0]
+        )
+        self.assertTrue(selected["guidance"]["style_only"])
+        self.assertNotIn("conflicts", selected["guidance"])
+        self.assertTrue(selected["guidance"]["status_labels"])
+        with patch.object(
+            explain, "chat_completion", return_value={"model": "mock", "text": "已改为绿色。"}
+        ):
+            rec = explain.analyze_discussion(
+                d, [{"role": "user", "content": "把图改成绿色"}], SETTINGS, ""
+            )
+        self.assertEqual(rec["text"], "已改为绿色。")
+        self.assertNotIn("证据冲突", rec["text"])
+
+    def test_next_steps_are_impact_ranked_and_carry_four_fields(self):
+        d, _ = sample(CASES["cases"][3], "conflict")
+        guidance = discussion.guidance(d, "比较评分排名")
+        self.assertTrue(guidance["conflicts"])
+        self.assertTrue(guidance["next_steps"])
+        self.assertEqual(guidance["next_steps"][0]["kind"], "reread")
+        for step in guidance["next_steps"]:
+            for field in ("hypothesis", "needed", "expected", "support"):
+                self.assertTrue(step.get(field))
+            self.assertEqual(step["status"], "proposed")
+
+    def test_greeting_and_simple_query_do_not_force_research_guidance(self):
+        d, _ = sample(CASES["cases"][0], "conflict")
+        greeting = discussion.guidance(d, "你好")
+        self.assertFalse(greeting["style_only"])
+        self.assertEqual(greeting["conflicts"], [])
+        self.assertEqual(greeting["next_steps"], [])
+        self.assertEqual(greeting["status_labels"], [])
+        simple = discussion.guidance(sample(CASES["cases"][4], "complete")[0], "有几个步骤？")
+        self.assertEqual(simple["conflicts"], [])
+        self.assertEqual(simple["next_steps"], [])
+
+    def test_guidance_metadata_survives_turn_storage(self):
+        d, _ = sample(CASES["cases"][0], "conflict")
+        d["target"] = {"kind": "batch", "id": "b" * 32}
+        local_results.save_initial(d, {"text": "initial"})
+        g = discussion.guidance(d, "alpha 最低对吧")
+        record = {
+            "text": "answer",
+            "conflicts": g["conflicts"],
+            "next_steps": g["next_steps"],
+        }
+        state = local_results.save_followup(
+            d,
+            [{"role": "assistant", "content": "initial"}, {"role": "user", "content": "q"}],
+            record,
+        )
+        self.assertEqual(state["turns"][0]["conflicts"], g["conflicts"])
+        self.assertEqual(state["turns"][0]["next_steps"], g["next_steps"])
+
+    def test_support_and_counterevidence_are_named_together(self):
+        d, _ = sample(CASES["cases"][0], "complete")
+        d["research_memory"] = {
+            "finding": [{"status": "disputed", "text": "alpha 更稳定", "origin": "program"}]
+        }
+        g = discussion.guidance(d, "哪个更稳定")
+        disputed = [c for c in g["conflicts"] if c["kind"] == "disputed"]
+        self.assertTrue(disputed)
+        notice = discussion.conflict_notice(disputed)
+        self.assertIn("支持", notice)
+        self.assertIn("反驳", notice)
+        self.assertIn("区分方法", notice)
+
+    def test_guidance_matrix_marks_only_conflict_variants(self):
+        for case in CASES["cases"]:
+            for variant in ("complete", "missing", "conflict", "rewrite"):
+                with self.subTest(case=case[0], variant=variant):
+                    d, q = sample(case, variant)
+                    g = discussion.guidance(d, q)
+                    if variant == "conflict":
+                        self.assertTrue(g["conflicts"])
+                        self.assertTrue(g["next_steps"])
+                    else:
+                        self.assertEqual(g["conflicts"], [])
+                        self.assertEqual(g["next_steps"], [])
+                    for step in g["next_steps"]:
+                        self.assertTrue(
+                            all(
+                                step.get(f)
+                                for f in ("hypothesis", "needed", "expected", "support")
+                            )
+                        )
+                        self.assertEqual(step["status"], "proposed")

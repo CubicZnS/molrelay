@@ -582,3 +582,28 @@ bridge checks these against the bound rows before saving. A failed chart
 keeps its table and last successful revision. Receipts confirm DOM output
 only. No model-provided markup, selectors, scripts, CSS or raw rows are
 accepted. All actions are local, with no controller or worker changes.
+
+## Panel 86 · research guidance (M6)
+
+`discussion.conflicts` deterministically detects duplicate step keys, mixed
+reference conditions, mixed units, review status, abnormal termination,
+input conflicts, geometry mismatches, unstable transition-state numbering and
+disputed research findings. It works only from the target-local digest and
+current analysis checks and never reads a file, calls a model or writes a
+queue. A conflict carries its affected ids, a distinction method and (for a
+disputed finding) both the supporting statement and the objection.
+
+`discussion.guidance` ranks next steps by the smallest useful action: reuse
+existing evidence, reread a delivered file or reanalyse locally, and only
+then consider a new calculation. Each typed step states its hypothesis, the
+data it needs, how the judgement would change and whether the current
+software supports it. It is `status=proposed`; no step can enqueue a job.
+The record keeps `guidance`, `conflicts` and `next_steps`; saved turns keep
+the last two. Any conflict that changes the conclusion is prepended to the
+answer once by local code while the system prompt asks for the same order.
+A style-only command keeps its `status_labels` only. Greetings and smalltalk
+get no guidance. Old discussions without these fields remain readable.
+
+The writer's optional hypothesis must not propose a recalculation when the
+evidence already answers within scope (`check_result(... allow_new_work=...)`).
+No controller, worker or wire contract changes; the panel build is 86.

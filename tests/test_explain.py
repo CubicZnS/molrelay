@@ -266,7 +266,8 @@ class ExplainTests(unittest.TestCase):
                 on_delta=lambda field, text: deltas.append((field, text)),
             )
         self.assertTrue(stream.call_args.kwargs["on_delta"])
-        self.assertEqual(record["text"], "最终")
+        self.assertTrue(record["text"].startswith("**证据冲突**"))
+        self.assertIn("最终", record["text"])
         self.assertEqual(record["reasoning_text"], "先想")
 
     def test_analysis_record_binds_prompt_and_digest(self):
@@ -286,7 +287,8 @@ class ExplainTests(unittest.TestCase):
             record = explain.analyze_digest(
                 digest, {"endpoint": "https://api.example.com", "model": "m"}, "k"
             )
-        self.assertEqual(record["text"], "结果 OK")
+        self.assertTrue(record["text"].startswith("**证据冲突**"))
+        self.assertIn("结果 OK", record["text"])
         self.assertEqual(record["reasoning_text"], "先看证据。")
         self.assertIsInstance(record["elapsed_seconds"], float)
         self.assertEqual(
