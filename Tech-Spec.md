@@ -527,3 +527,24 @@ additive: they only add bulky detail, never drop the compact per-step rows or
 `strongest_by_condition`; a `selection_note` restates that re-selected evidence
 wins over older “missing data” answers. Chart markers accept one or comma-
 separated numeric columns for grouped plots.
+
+## research-v1 · local, read-only analysis (panel 83)
+
+The planner may request analyze_results with an operation, field, optional paired
+x_field, explicit scope, task filter, grouping, ordering and output unit. Only
+the current target supplies records. Keys are exact, units are registered and
+operations are enumerated. No expression, path, raw values or job submission
+is accepted. An explicit list is always labelled as a subset. The authoritative
+manifest is separate from the rows returned. Legacy digests without a manifest
+have unknown coverage. Each requested key is included, excluded or missing
+exactly once. Unexpected rows are quarantined. Grouping and pairing use stable
+keys, never display position. Results reference the target, evidence revision,
+request, unrounded values, units, checks and source field paths. The versioned
+contract is local to the discussion and adds no controller or worker endpoint.
+
+Checks distinguish pass, warn, block and unknown. Missing prerequisites restrict
+the affected operation or interpretation. A completed process alone does not
+establish a stationary point, comparable reference or shared state identity.
+The writer references result IDs. Local rendering owns numbers, citations,
+coverage, table and restrictions. On invalid output retry once then show only
+local results. No unchecked quantitative draft is streamed for this path.

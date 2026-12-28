@@ -60,6 +60,7 @@ def snapshot(db, kind, target):
                 cancelled=False,
                 budget={"max_jobs": 1, "max_parallel": 1},
             )
+    view["expected_ids"] = list(geometry) if kind == "batch" else ["job"]
     view["steps"] = steps
     return {"view": view, "summaries": summaries}
 

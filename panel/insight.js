@@ -167,6 +167,7 @@ function insightTurnNode(turn) {
     text.className = "insight-text";
     renderInsightMarkdown(text, turn.text);
     assistant.append(text);
+    appendResearchDetails(assistant, turn.meta);
   }
   if (turn.error) assistant.append(element("p", turn.error, "turn-error"));
   if (turn.cancelled) assistant.append(element("p", t("讨论已取消。"), "turn-meta"));
@@ -324,6 +325,7 @@ function renderInsight(reply, options = {}) {
     return row;
   }));
   renderInsightMarkdown($("#insightText"), reply.analysis.text || "");
+  appendResearchDetails($("#insightText"), reply.analysis);
   renderInsightActivity($("#insightActivity"), insightActivityFor(reply.analysis || {}),
     reply.analysis?.retrieval?.notice || "");
   if (!insightHistory.length && reply.analysis && reply.analysis.text) {
@@ -356,7 +358,7 @@ function restoreInsightState(state) {
     : [{role: "assistant", content: initial.text || ""}];
   insightTurns = (Array.isArray(state.turns) ? state.turns : []).map(turn => ({
     question: turn.question || "", text: turn.text || "", reasoning: turn.reasoning || "",
-    streaming: false, error: null, cancelled: false, meta: {model: turn.model, elapsed_seconds: turn.elapsed_seconds, usage: turn.usage, sources: turn.sources, retrieval: turn.retrieval},
+    streaming: false, error: null, cancelled: false, meta: {model: turn.model, elapsed_seconds: turn.elapsed_seconds, usage: turn.usage, sources: turn.sources, retrieval: turn.retrieval, research_results: turn.research_results},
     activity: insightActivityFor({sources: turn.sources, retrieval: turn.retrieval}),
   }));
   insightStream = null;

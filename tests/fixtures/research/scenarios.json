@@ -1,0 +1,11 @@
+{
+ "synthetic": true,
+ "cases": [
+  ["thermal", "gibbs_hartree", "温度条件下的自由能排序", "Order candidate Gibbs energies", "temperature_K"],
+  ["path", "imaginary_modes", "检查驻点", "Compare stationary points", "termination"],
+  ["spectrum", "strongest_transition.nm", "比较光谱位置", "Compare observed wavelengths", "state_identity"],
+  ["benchmark", "score", "配对方法基准", "Compare paired scores", "duplicate"],
+  ["sensor", "reading", "传感器信号比较", "Compare sensor readings", "unit"],
+  ["replicate", "yield_pct", "比较各批次产率", "Compare replicate yields", "withdrawn"]
+ ]
+}

@@ -1,6 +1,16 @@
 # MolRelay
 
-## Result discussions (panel build 82)
+## Result discussions (panel build 83)
+
+The read-only planner can request a local research-v1 analysis. Rankings,
+summaries, conversions, paired differences, correlations, regression and
+leave-one-out diagnostics use typed operations over fields in the current
+digest. The report shows its sample scope and exclusions. Expand 核算依据
+to inspect per-step fields. Legacy records without a manifest show an
+unknown total. Source conflicts and incompatible units limit derived claims.
+The model chooses the operation. Ordinary prose outside this path is not
+a verified calculation. See [evaluation](docs/Research-Agent-Evaluation.md)
+and the [upgrade plan](docs/superpowers/plans/2026-12-28-research-agent.md).
 
 Save a goal, hypothesis, manual review and open questions for the
 current job or batch. Follow-ups use those notes and matching result fields

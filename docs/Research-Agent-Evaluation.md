@@ -1,0 +1,72 @@
+# Research agent evaluation · panel build 83
+
+## Scope
+
+Baseline: Build 82 (2f1effb). Candidate: research-v1. Local tests use synthetic
+steps, an isolated discussion directory, a fixed clock and mocked planner/writer
+responses. No model provider or external artifact store is contacted. The
+fixture generator in tests/test_research_replay.py expands the six cases in
+tests/fixtures/research/scenarios.json into four variations each.
+
+| Family | Conflict injected | Required behavior |
+|---|---|---|
+| Thermochemistry | Different temperatures | Do not rank across references |
+| Reaction path | Termination error | Block a derived ranking despite successful transport |
+| Spectrum | State numbering changes | Label observables without claiming identity |
+| Benchmark | Duplicate sample ID | Quarantine the ambiguous row |
+| Sensor | Incompatible dimensions | Suppress derived result |
+| Replicates | Withdrawn scientific approval | Exclude the row with a reason |
+
+For each family, also replay complete, missing and rephrased requests.
+Each fixture exercises initial reading and follow-up with one structured rank
+call. A deliberately invalid final message claims full coverage, reports a
+fabricated number and cites a nonexistent excerpt. The original writer
+published this message on all 48 paths. The new path rejects it on all 48
+and renders the local result after one unsuccessful retry. These are
+publication fault injections, not estimates of model accuracy. The mocks
+supply the intended tool and arguments, so they cannot measure routing quality.
+
+Other tests cover unrecognized references, successful chart selection,
+single final stream publication, concept-only questions, record persistence,
+explicit subsets, unknown totals, source mismatch, grouping, tied ranks,
+unit conversion, paired differences, Pearson and Spearman, regression and
+leave-one-out diagnostics. Simple identities use exact comparisons or
+unittest approximate checks. A changed data version does not update old answers.
+
+## Reproduce
+
+Run from the repository root in the development Python environment.
+
+```sh
+python -m unittest discover -s tests -p 'test_research*.py' -v
+python -m unittest discover -s tests -v
+ruff check .
+ruff format --check .
+mypy molrelay
+python -m compileall -q molrelay
+node --check panel/answers.js
+node --check panel/insight.js
+node --check panel/i18n.js
+```
+
+Retrieval metrics count distinct normalized JSON calls, distinct top-level
+step fields or excerpt windows, and UTF-8 text bytes traversed including
+rescans. This is not network traffic. Missing provider token counts are null.
+Planning totals and writer attempts are separate. Completed retrieval records
+carry cancelled=false. Cancellation terminates the bridge, so the panel's
+cancellation event is the observation for interrupted requests, not a saved
+successful answer. No production throughput claim follows from mock timing.
+
+## Additional local checks and remaining gates
+
+The panel was rendered with synthetic readings in a headless browser using
+the local HTML and scripts. The three table rows, three bars and expandable
+field provenance were checked. A local historical digest was also analyzed
+without uploading any data. No research values or files are fixtures.
+
+Keep six additional cases out of the development corpus until the M6
+acceptance run. After implementation freeze, an independent evaluator
+should generate one unseen variant per family, vary identifiers, ordering
+and units, and pre-register the expected outcome before the model sees it.
+The 30-case, three-repeat provider evaluation, cross-turn state refresh,
+cache behavior and production Windows validation remain separate gates.

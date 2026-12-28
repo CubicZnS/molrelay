@@ -2,6 +2,9 @@
 // MolRelay panel bilingual copy. Chinese is the source language and lookup key.
 // English entries are the complete display copy used by the language switch.
 const EN = {
+  "核算依据 · {n} 条记录": "Calculation sources · {n} records",
+  "缺少字段": "Missing fields",
+  "本地核算": "Local analysis",
   "达到本轮检索上限，结果可能不完整。": "Retrieval limit reached. Results may be incomplete.",
   "部分文件不可用或摘录已截断，请核对引用范围。": "Some files were unavailable or excerpts were truncated. Check the cited ranges.",
   "绘图列": "Plot column",

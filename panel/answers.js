@@ -383,6 +383,32 @@ function appendThinking(parent, message, className, activity) {
   parent.append(block);
 }
 
+// Keep the provenance of each table with its saved answer.
+function appendResearchDetails(host, analysis) {
+  for (const result of analysis?.research_results || []) {
+    const data = result.dataset;
+    if (!data || result.schema_version !== "research-v1") continue;
+    const details = element("details", null, "answer-evidence");
+    details.append(element("summary", t("核算依据 · {n} 条记录", {n:data.rows.length})));
+    const info = element("p", result.request.operation + " · " + result.id, "turn-meta");
+    info.title = data.revision;
+    details.append(info);
+    for (const row of data.rows) {
+      for (const ref of row.sources) {
+        const field = ref.field_path;
+        const line = element("p", row.key + " · " + field + " = " +
+          row.values[field] + " " + (data.units[field] || ""), "turn-meta");
+        line.title = ref.source_version;
+        details.append(line);
+      }
+    }
+    for (const [key, fields] of Object.entries(data.missing_fields)) {
+      details.append(element("p", key + " · " + t("缺少字段") + " · " + fields.join(", "), "turn-meta"));
+    }
+    host.append(details);
+  }
+}
+
 // References are resolved against this answer's verified slices only.
 function renderAnswerSources(host, text, analysis) {
   host.replaceChildren();
@@ -436,6 +462,7 @@ const RETRIEVAL_TOOL_LABELS = {
   list_calculations: "查看步骤清单",
   get_research_context: "查看研究背景",
   compare_results: "对比步骤结果",
+  analyze_results: "本地核算",
   search_logs: "搜索日志",
   read_log: "读取日志",
   get_section: "读取日志章节",

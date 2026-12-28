@@ -173,6 +173,12 @@ class PanelTest(unittest.TestCase):
             (root / "i18n.js").read_text(encoding="utf-8"),
         )
 
+    def test_research_details_in_initial_and_saved_followups(self):
+        js = Path("panel/insight.js").read_text()
+        self.assertEqual(js.count("appendResearchDetails("), 2)
+        self.assertIn("research_results: turn.research_results", js)
+        self.assertIn("source_version", Path("panel/answers.js").read_text())
+
     def test_panel_motion_stays_restrained(self):
         root = Path("panel")
         css = (root / "panel.css").read_text(encoding="utf-8")
