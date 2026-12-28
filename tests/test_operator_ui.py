@@ -539,7 +539,8 @@ class OperatorTest(unittest.TestCase):
         }
         events = []
 
-        def fake_analyze(digest, settings, api_key, on_delta=None):
+        def fake_analyze(digest, settings, api_key, on_delta=None, retrieval=None):
+            self.assertTrue(callable(retrieval))
             self.assertIsNotNone(on_delta)
             on_delta("reasoning", "先看")
             on_delta("reasoning", "证据")

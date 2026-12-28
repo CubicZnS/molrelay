@@ -520,17 +520,6 @@ function agentIntroNode() {
   return intro;
 }
 
-function agentRenderReasoning(article, message) {
-  if (!message.reasoning) return;
-  const block = document.createElement("details");
-  block.className = "agent-thinking";
-  block.open = message.reasoningOpen !== false;
-  block.append(element("summary", t("思考过程")));
-  block.append(element("pre", message.reasoning));
-  block.ontoggle = () => { message.reasoningOpen = block.open; };
-  article.append(block);
-}
-
 function agentOptionValue(key, value) {
   if (value === null || value === undefined || value === "") {
     return t(key === "solvent" ? "气相" : key === "follow_basis" ? "不追加" : "未指定");
@@ -667,7 +656,9 @@ function agentMessageNode(message, index) {
   }
   const article = element("article", null, "agent-msg assistant");
   if (message.streaming) article.append(element("p", t("正在规划…"), "agent-role"));
-  agentRenderReasoning(article, message);
+  const elapsed = insightElapsedText(message.meta?.elapsed);
+  if (elapsed) article.append(element("p", elapsed, "agent-meta model-elapsed"));
+  appendThinking(article, message, "agent-thinking");
   if (message.streaming) {
     if (message.text) {
       const pre = element("pre", message.text, "agent-prose streaming-text");
@@ -709,10 +700,7 @@ function agentMessageNode(message, index) {
     raw.append(element("summary", t("模型原文")), element("pre", message.content));
     article.append(raw);
   }
-  const bits = [];
-  if (message.meta?.elapsed != null) bits.push(t("模型用时 {n} 秒", {n: Number(message.meta.elapsed).toFixed(1)}));
-  if (message.saved) bits.push(t("已保存：{path}", {path: message.saved}));
-  if (bits.length) article.append(element("p", bits.join(" · "), "agent-meta"));
+  if (message.saved) article.append(element("p", t("已保存：{path}", {path: message.saved}), "agent-meta"));
   return article;
 }
 
@@ -736,17 +724,61 @@ function agentWelcomeNode() {
   return wrap;
 }
 
+// Both chats pin to the newest line while the reader is at the bottom. Once
+// they scroll away, streaming leaves the view alone and offers a round arrow.
+const CHAT_BOTTOM_SLACK = 24;
+const chatScrollState = {
+  agent: {
+    scroll: $("#agentScroll"),
+    content: $("#agentThread"),
+    button: $("#agentToBottom"),
+    stick: true,
+  },
+  insight: {
+    scroll: $("#insightScroll"),
+    content: document.querySelector("#insightScroll > .insight-body"),
+    button: $("#insightToBottom"),
+    stick: true,
+  },
+};
+
+function chatAtBottom(chat) {
+  return chat.scroll.scrollHeight - chat.scroll.scrollTop - chat.scroll.clientHeight <= CHAT_BOTTOM_SLACK;
+}
+
+function chatRefreshBottom(chat) {
+  chat.stick = chatAtBottom(chat);
+  chat.button.hidden = chat.stick;
+}
+
+function chatSyncBottom(chat) {
+  if (chat.stick) chat.scroll.scrollTop = chat.scroll.scrollHeight;
+  chatRefreshBottom(chat);
+}
+
+function chatStickBottom(chat) {
+  chat.stick = true;
+  chat.scroll.scrollTop = chat.scroll.scrollHeight;
+  chat.button.hidden = true;
+}
+
+for (const chat of Object.values(chatScrollState)) {
+  chat.scroll.addEventListener("scroll", () => chatRefreshBottom(chat));
+  chat.button.addEventListener("click", () => chatStickBottom(chat));
+  if (window.ResizeObserver) new ResizeObserver(() => chatSyncBottom(chat)).observe(chat.content);
+}
+
 function renderAgentThread(options = {}) {
   const host = $("#agentThread");
-  const box = $("#agentScroll");
-  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  const chat = chatScrollState.agent;
+  if (options.scroll) chat.stick = true;
   const welcome = !agentThread.length;
   studioPlanView.classList.toggle("is-welcome", welcome);
   const frag = document.createDocumentFragment();
   if (welcome) frag.append(agentWelcomeNode());
   agentThread.forEach((message, index) => frag.append(agentMessageNode(message, index)));
   host.replaceChildren(frag);
-  if (options.scroll || near) box.scrollTop = box.scrollHeight;
+  chatSyncBottom(chat);
 }
 
 function syncAgentControls() {
@@ -777,7 +809,7 @@ function agentSubmitMessage(text) {
   const api = agentApiMessages();
   agentThread.push({
     role: "assistant", type: "stream", content: "", text: "", reasoning: "",
-    streaming: true, reasoningOpen: true, plan: null, preview: null, meta: null, saved: null
+    streaming: true, reasoningOpen: false, plan: null, preview: null, meta: null, saved: null
   });
   agentCurrent = agentThread[agentThread.length - 1];
   agentStreaming = true;
@@ -793,12 +825,7 @@ $("#agentForm").onsubmit = event => {
   event.preventDefault();
   agentSubmitMessage($("#agentInput").value);
 };
-$("#agentInput").onkeydown = event => {
-  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-    event.preventDefault();
-    $("#agentForm").requestSubmit();
-  }
-};
+$("#agentInput").onkeydown = submitChatOnEnter;
 $("#agentCancel").onclick = () => {
   if (!agentStreaming || operation !== "agentPlan") return;
   $("#agentCancel").disabled = true;
@@ -808,7 +835,15 @@ $("#agentCancel").onclick = () => {
 
 window.agentProgress = function (payload) {
   if (operation !== "agentPlan" || !agentCurrent || !payload) return;
-  if (payload.phase === "reasoning") agentCurrent.reasoning += payload.text || "";
+  if (payload.phase === "reasoning") {
+    agentCurrent.reasoning += payload.text || "";
+    const block = $("#agentThread").lastElementChild?.querySelector(".agent-thinking");
+    if (block) {
+      updateThinking(block, agentCurrent.reasoning, !agentCurrent.text);
+      chatSyncBottom(chatScrollState.agent);
+      return;
+    }
+  }
   else if (payload.phase === "text") agentCurrent.text += payload.text || "";
   renderAgentThread();
 };
@@ -855,7 +890,7 @@ function agentFinish(reply) {
     agentComposerHint(message.error, true);
   }
   syncAgentControls();
-  renderAgentThread({scroll: true});
+  renderAgentThread();
   studioUpdatePlanTopbar();
 }
 

@@ -217,10 +217,18 @@ class PanelTest(unittest.TestCase):
         self.assertIn('id="agentThread"', html)
         ledger, workspace = html.split('<section id="studio"', 1)
         self.assertIn('id="returnStudio"', ledger)
+        self.assertIn('id="recoverAll"', ledger)
         self.assertIn('id="enterLedger"', workspace)
-        for action in ("recoverAll", "newBatch", "new"):
+        self.assertNotIn("studio-actions", html)
+        self.assertNotIn('id="recoverAll"', workspace)
+        sidebar, main = workspace.split('<section class="studio-main">', 1)
+        self.assertIn('id="studioNewPlan"', sidebar)
+        self.assertLess(sidebar.index('id="studioNewPlan"'), sidebar.index('id="newBatch"'))
+        self.assertLess(sidebar.index('id="studioNewPlan"'), sidebar.index('id="new"'))
+        for action in ("newBatch", "new"):
             self.assertNotIn(f'id="{action}"', ledger)
             self.assertEqual(workspace.count(f'id="{action}"'), 1)
+            self.assertNotIn(f'id="{action}"', main)
         self.assertIn('src="studio.js"', html)
         self.assertIn("window.studioOpenTask(job.id)", script)
         self.assertNotIn("dialog.showModal();", script.replace("HTMLDialogElement", ""))
@@ -245,6 +253,15 @@ class PanelTest(unittest.TestCase):
         css = (root / "panel.css").read_text(encoding="utf-8")
         self.assertNotIn("linear-gradient(180deg, rgba(31,69,201,.07), transparent 34%)", css)
         self.assertIn("window.studioOpenInsight", studio)
+        for control in ("agentToBottom", "insightToBottom"):
+            self.assertEqual(html.count(f'id="{control}"'), 1)
+        self.assertIn('class="chat-to-bottom"', html)
+        self.assertIn('data-i18n-aria="回到底端"', html)
+        self.assertIn("const chatScrollState", studio)
+        self.assertIn(
+            "chatSyncBottom(chatScrollState.insight)",
+            (root / "insight.js").read_text(encoding="utf-8"),
+        )
         self.assertIn('studioShow("plan");', studio)
         self.assertIn('id="structureDialog"', html)
         self.assertIn('id="structureDialogConfirm"', html)

@@ -452,3 +452,10 @@ during failures. A language switch must not advance the timestamp.
 - 用户说回复「防御性太强」「精简一点 问什么答什么」。重写 DISCUSSION_SYSTEM_PROMPT：允许在用户要排序时给「探索性排序（非 conformer_v1 正式结果）」，按同溶剂组内 delta_g_kj_mol 排，不跨溶剂混排；保留科学状态规则但不反复免责声明；先结论、限制一次、不说教。
 - 实际用新提示词（+ refreshed reminder）调 deepseek-flash：用户问「溶剂致变色有什么作用」得到直接的分节回答，说明缺少激发能并列出可用的基态数据。
 - Build72 Info 72；216 tests/ruff/mypy/compileall OK。安装 /private/tmp/MolRelay-build72.app，备份 /private/tmp/MolRelay-build71-backup-1798385187.app，旧 pid 76893 → 新 pid 77733。
+
+## 2026-12-28 · build 77：按钮归位，对话流式贴底与「回到底端」
+
+- 用户截图要求删掉工作台右上角的三按钮（`.studio-actions`）。一键恢复 `#recoverAll` 放回运行台 `.workspace .toolbar`（搜索与「返回工作台」之间）；新增研究批次 `#newBatch` 与新建计算任务 `#new` 放到左栏「新研究规划」正下方的 `.studio-new-actions`（同为描边按钮，不再用 #new 的黑底）。删掉相关 `.studio-actions` CSS；窄屏首行 18rem→24rem 给左栏按钮留高度。
+- 规则/结果讨论两处对话：`#agentToBottom` / `#insightToBottom` 是 composer 上方的圆形下箭头（`.chat-to-bottom`，aria/title「回到底端」/“Back to bottom”）。`chatScrollState` + `chatAtBottom` / `chatRefreshBottom` / `chatSyncBottom` / `chatStickBottom` 用 scroll 事件与 ResizeObserver 维护贴底：初始解读的 digest/reasoning/text、追问流式和完成都保持 scrollTop=scrollHeight；用户上滚则 stick=false，不抢滚动并显示按钮，点击回到底端并恢复跟随。`renderInsight` 新 `{keepBottom:true}` 选项，成功/完成路径不再被 `scrollInsightTop()` 拉回顶部。
+- 验证：219 tests OK、ruff check/format、mypy、compileall、node --check 全过；无头 Chrome 用 48 步快照与已存 discussion：位置/按钮显示、流式贴底、上滚显示、点击回底、英文 aria 均通过，无异常。
+- Build77 安装：`/private/tmp/molrelay77.djJISj/MolRelay.app` → `~/Applications/MolRelay.app`，备份 `/private/tmp/MolRelay-build76-backup-1798437306.app`，旧 pid 23076 → 新 pid 25072，Info 77；装后 UI cmp 一致并用安装版无头 Chrome 复验。

@@ -63,6 +63,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
           <input type="search" placeholder="搜索分子、任务或节点" data-i18n-placeholder="搜索分子、任务或节点" aria-label="搜索任务或节点" data-i18n-aria="搜索任务或节点">
         </label>
+        <button id="recoverAll"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3v6h-6M3 21v-6h6M3.6 9a9 9 0 0 1 17-1L21 9M3 15l.4 1a9 9 0 0 0 17-1"/></svg><span data-i18n="一键恢复">一键恢复</span></button>
         <button id="returnStudio" type="button"><span aria-hidden="true">←</span><span data-i18n="返回工作台">返回工作台</span></button>
       </div>
     </div>
@@ -142,6 +143,10 @@
     </div>
     <h2 class="studio-brand" data-i18n="工作台">工作台</h2>
     <button id="studioNewPlan" class="studio-new" type="button"><span aria-hidden="true">✦</span><span data-i18n="新研究规划">新研究规划</span></button>
+    <div class="studio-new-actions">
+      <button id="newBatch" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7M19 14v6M16 17h6"/></svg><span data-i18n="新建研究批次">新建研究批次</span></button>
+      <button id="new" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg><span data-i18n="新建计算任务">新建计算任务</span></button>
+    </div>
     <label class="search studio-search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
       <input id="studioSearch" type="search" placeholder="搜索研究" data-i18n-placeholder="搜索研究" aria-label="搜索研究" data-i18n-aria="搜索研究">
@@ -149,11 +154,6 @@
     <div id="studioList" class="studio-list"></div>
   </aside>
   <section class="studio-main">
-    <div class="toolbar studio-actions">
-      <button id="recoverAll"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3v6h-6M3 21v-6h6M3.6 9a9 9 0 0 1 17-1L21 9M3 15l.4 1a9 9 0 0 0 17-1"/></svg><span data-i18n="一键恢复">一键恢复</span></button>
-      <button id="newBatch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7M19 14v6M16 17h6"/></svg><span data-i18n="新建研究批次">新建研究批次</span></button>
-      <button class="primary" id="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg><span data-i18n="新建计算任务">新建计算任务</span></button>
-    </div>
     <div id="studioNotice" role="status" hidden></div>
     <section id="studioTaskView" class="studio-view" hidden></section>
     <section id="studioInsight" class="studio-view" hidden></section>
@@ -169,6 +169,7 @@
             <section id="agentThread" class="agent-thread" aria-live="polite"></section>
           </div>
           <form id="agentForm" class="agent-composer">
+            <button id="agentToBottom" class="chat-to-bottom" type="button" hidden aria-label="回到底端" data-i18n-aria="回到底端" title="回到底端" data-i18n-title="回到底端"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
             <label class="sr-only" for="agentInput" data-i18n="研究目标">研究目标</label>
             <textarea id="agentInput" rows="2" spellcheck="false" placeholder="描述你的研究目标，例如：4 个候选构象的水相 Opt+Freq，B3LYP/6-31G(d)，再加 Def2TZVP 单点" data-i18n-placeholder="描述你的研究目标，例如：4 个候选构象的水相 Opt+Freq，B3LYP/6-31G(d)，再加 Def2TZVP 单点"></textarea>
             <div class="agent-composer-side">
@@ -398,12 +399,13 @@
       <div id="archivedTurns"></div>
     </details>
     <article id="insightInitial" class="insight-turn assistant" hidden>
+      <p id="insightElapsed" class="turn-meta model-elapsed"></p>
       <details id="insightReasoning" class="turn-reasoning" hidden>
         <summary data-i18n="思考过程">思考过程</summary>
         <pre id="insightReasoningText"></pre>
       </details>
       <div id="insightText" class="insight-text"></div>
-      <p id="insightElapsed" class="turn-meta"></p>
+      <div id="insightSources" class="answer-sources"></div>
     </article>
     <p id="insightSaved" class="insight-saved"></p>
     <details id="insightEvidence"><summary data-i18n="查看证据摘要 (JSON)">查看证据摘要 (JSON)</summary><pre id="insightEvidenceCode"></pre></details>
@@ -411,6 +413,7 @@
   </div>
   </div>
   <section id="insightDock" class="insight-composer-dock">
+    <button id="insightToBottom" class="chat-to-bottom" type="button" hidden aria-label="回到底端" data-i18n-aria="回到底端" title="回到底端" data-i18n-title="回到底端"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     <form id="insightForm" class="insight-form">
       <label class="sr-only" for="insightInput" data-i18n="继续追问这个结果">继续追问这个结果</label>
       <textarea id="insightInput" rows="2" placeholder="基于这份证据继续追问…" data-i18n-placeholder="基于这份证据继续追问…"></textarea>
@@ -441,11 +444,6 @@
           <div><button type="submit" class="quiet" data-i18n="保存背景">保存背景</button> <small id="researchStatus" role="status"></small></div>
         </form>
       </details>
-      <details id="transitionData" hidden>
-        <summary data-i18n="激发态数据">激发态数据</summary>
-        <label><span class="sr-only" data-i18n="步骤">步骤</span><select id="transitionStep"></select></label>
-        <table class="insight-table"><thead><tr><th data-i18n="激发态">激发态</th><th>eV</th><th>nm</th><th>f</th></tr></thead><tbody></tbody></table>
-      </details>
     </div>
   </aside>
 </dialog>
@@ -456,7 +454,7 @@
     <h2 id="llmTitle" data-i18n="大模型设置">大模型设置</h2>
   </header>
   <fieldset>
-    <p class="project-note" data-i18n="点击批次栏的「解读」时，本机只发送该批次摘要（步骤状态、能量、问题与诊断），不发送原始日志，也不会改动队列。">点击批次栏的「解读」时，本机只发送该批次摘要（步骤状态、能量、问题与诊断），不发送原始日志，也不会改动队列。</p>
+    <p class="project-note" data-i18n="模型可按需检索当前任务或批次的结果。摘要、研究背景、对话和选中的文件片段会发送到配置的模型接口。检索只读，不会修改队列。">模型可按需检索当前任务或批次的结果。摘要、研究背景、对话和选中的文件片段会发送到配置的模型接口。检索只读，不会修改队列。</p>
     <label class="project-field"><span data-i18n="接口地址">接口地址</span><input id="llmEndpoint" type="url" autocomplete="off" spellcheck="false" maxlength="300"></label>
     <label class="project-field"><span data-i18n="模型">模型</span><input id="llmModel" autocomplete="off" spellcheck="false" maxlength="120"></label>
     <label class="project-field"><span data-i18n="API Key">API Key</span><input id="llmKey" type="password" autocomplete="off" spellcheck="false" maxlength="512"></label>
@@ -475,6 +473,7 @@
 <script src="research.js"></script>
 <script src="actions.js"></script>
 <script src="batch.js"></script>
+<script src="answers.js"></script>
 <script src="insight.js"></script>
 <script src="studio.js"></script>
 </body>

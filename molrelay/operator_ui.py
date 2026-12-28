@@ -11,13 +11,14 @@ import tempfile
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, TypeAdapter, ValidationError
 
-from . import explain, local_results
+from . import evidence_files, explain, local_results, log_tools
 from .client import Client, Rejected, download_result
 from .contracts import WINDOWS_SLOTS, Id, Recovery, RecoveryAll, Strict, Submission, digest
 from .deck import Quantum, deck
@@ -787,6 +788,10 @@ def _effective_batch_view(view: dict) -> dict:
         effective.append(copy)
     if not changed:
         return view
+    return _summarize_steps(view, effective)
+
+
+def _summarize_steps(view: dict, effective: list[dict]) -> dict:
     counts: dict[str, int] = {}
     for step in effective:
         state = str(step.get("state") or "unknown")
@@ -823,6 +828,20 @@ def _effective_batch_view(view: dict) -> dict:
     if updates:
         result["updated"] = max([base, *updates])
     return result
+
+
+def _panel_digest(kind: str, target: str) -> dict:
+    try:
+        view, summaries = evidence_files.snapshot(kind, target)
+    except (OSError, ValueError, KeyError) as exc:
+        raise PlanError(
+            "无法通过只读连接取得结果，请检查 Mac mini 的 SSH 连接或本地下载。"
+        ) from exc
+    if not summaries:
+        raise PlanError("尚无成功回传的结果。")
+    digest = explain.build_digest(_summarize_steps(view, view["steps"]), summaries)
+    digest["target"] = {"kind": kind, "id": target}
+    return digest
 
 
 def _batch_digest(api: Client, batch_id: str) -> dict:
@@ -878,7 +897,9 @@ def _explain_digest(digest: dict, progress: Callable[..., None] | None = None) -
         return {"error": "尚未配置大模型 API Key。", "code": "llm_config_required"}
     settings = explain.load_llm_settings()
     if progress is None:
-        record = explain.analyze_digest(digest, settings, api_key)
+        record = explain.analyze_digest(
+            digest, settings, api_key, retrieval=partial(log_tools.augment, progress=progress)
+        )
     else:
         pending: dict = {"field": "", "parts": [], "last": time.monotonic()}
 
@@ -899,7 +920,13 @@ def _explain_digest(digest: dict, progress: Callable[..., None] | None = None) -
                 flush()
 
         try:
-            record = explain.analyze_digest(digest, settings, api_key, on_delta=send_delta)
+            record = explain.analyze_digest(
+                digest,
+                settings,
+                api_key,
+                on_delta=send_delta,
+                retrieval=partial(log_tools.augment, progress=progress),
+            )
         finally:
             flush()
     saved = _save_explanation(digest, record)
@@ -997,6 +1024,11 @@ def result_followup(request: dict, progress: Callable[..., None] | None = None) 
     if target["id"] != batch["id"]:
         raise PlanError("讨论与结果不匹配。")
     state = local_results.load_discussion(target) or {}
+    # Only the locally persisted result can grant access to delivered job IDs.
+    retrieval = None
+    if state.get("target") == target:
+        digest = state["digest"]
+        retrieval = partial(log_tools.augment, progress=progress)
     incoming = request.get("history")
     if isinstance(incoming, list) and len(incoming) > 24:
         # Compatibility with an older panel that sent its entire transcript.
@@ -1043,15 +1075,17 @@ def result_followup(request: dict, progress: Callable[..., None] | None = None) 
                 api_key,
                 on_delta=on_delta,
                 refreshed=refreshed,
+                retrieval=retrieval,
             )
         finally:
             flush()
     else:
         record = explain.analyze_discussion(
-            evidence, model_history, settings, api_key, refreshed=refreshed
+            evidence, model_history, settings, api_key, refreshed=refreshed, retrieval=retrieval
         )
     saved = _save_explanation(evidence, record)
-    local_results.save_followup(digest, history, record, str(saved))
+    if state:
+        local_results.save_followup(digest, history, record, str(saved))
     if progress is not None:
         progress({"phase": "done", "saved": str(saved)})
     return {"analysis": record, "saved": str(saved)}
@@ -1449,6 +1483,19 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return result_followup(request, progress)
         if action == "resultOpen":
             return result_open(request, progress)
+        if (
+            action in {"batchExplain", "jobExplain", "resultRefresh"}
+            and "passphrase" not in request
+        ):
+            digest_data = _panel_digest(
+                "job" if action == "jobExplain" else "batch", request["id"]
+            )
+            if progress:
+                progress({"phase": "digest", "digest": digest_data})
+            if action == "resultRefresh":
+                local_results.replace_digest(digest_data)
+                return {"digest": digest_data}
+            return _explain_digest(digest_data, progress)
         origin = (resources / "controller.txt").read_text(encoding="ascii").strip()
         if not re.fullmatch(r"https://[a-zA-Z0-9.-]+\.ts\.net:8443", origin):
             raise PlanError("未配置受信任的控制端地址。")

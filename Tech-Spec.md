@@ -485,3 +485,30 @@ has no filesystem or queue access. TD groups report ranges of the strongest
 positive oscillator strength transition wavelengths across normal results
 under matching conditions. These are neither broadened spectra nor assignments
 of the same electronic state across solvents.
+
+## Read-only retrieval
+
+Panel build 78 uses the existing authenticated mac-mini SSH identity and a
+bundled, fixed Python probe. The remote database connection uses SQLite
+`mode=ro`. Native panel actions `jobExplain`, `batchExplain` and `resultRefresh`
+accept an ID, never an executable, path or SQL. Queue writes and operator HTTP
+routes retain their authentication. The CLI remains digest-only.
+
+The initial digest or saved discussion binds eligible step keys to the delivered
+job IDs, including the effective recovery child. A separate chat-completion
+request can select read-only functions for each answer. The planner receives
+a roster, research notes and recent messages. The final stream receives the
+digest or selected fields and retrieved evidence. Endpoints without compatible
+tool calling can still answer from summaries. The UI reports retrieval failures.
+Limits per answer are four planning rounds, twelve calls, 64 distinct files,
+80 excerpts and a 24,000-character excerpt budget. Each complete file is limited
+to 128 MB. The time budget checks between retrieval operations are independent
+of the final response timeout. Cancellation terminates the active bridge.
+
+Allowed text includes job.log, job.gjf, summary.json, report.md, job.fchk and
+the delivered cube names. Files are checked against SHA-256 before cache reuse
+under `evidence-cache/<job-id>/` in the local settings directory. Each answer
+can include optional `retrieval` metadata and `sources` (file, step, job ID,
+checksum, first and last line, text and a per-answer reference). The UI resolves
+references against that answer only. A matching reference establishes provenance
+of the excerpt, not validity of a scientific inference.

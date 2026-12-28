@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>MolRelay answer renderer — synthetic fixtures</title>
+<link rel="stylesheet" href="../panel/panel.css">
+<link rel="stylesheet" href="../panel/vendor/katex/katex.min.css">
+<h2 id="result">Running</h2>
+<div class="insight-text" id="output" style="width:420px"></div>
+<script src="../panel/vendor/katex/katex.min.js"></script>
+<script src="../panel/answers.js"></script>
+<script>
+const t = value => value;
+function element(tag, text, cls) {
+  const node = document.createElement(tag);
+  node.textContent = text ?? "";
+  node.className = cls || "";
+  return node;
+}
+const target = document.querySelector("#output");
+function count(selector, expected) {
+  if (target.querySelectorAll(selector).length !== expected) throw Error(selector);
+}
+const table = "| x | y |\n|---|---:|\n| 1 | −2 |\n| 4 | 2e1 |";
+const answer = "**$x^2$** H<sub>2</sub>O\n\\[\n\\frac{1}{2}\n\\]\n"+table+"\n\n[[plot:line:2]]";
+for (let i = 1; i <= answer.length; i++) renderInsightMarkdown(target, answer.slice(0,i));
+count(".katex",2);
+count("tbody tr",2);
+count("svg circle",2);
+target.querySelector("button").click();
+count("figure rect",2);
+renderInsightMarkdown(target, table.replace("−2","missing")+"\n[[plot:bar:2]]");
+count("figure",0);
+renderInsightMarkdown(target,"<img src=x> $\\includegraphics{https://invalid.example}$\n$\\badcommand$");
+count("img",0);
+renderInsightMarkdown(target,"| $|x|$ | \\(|c|\\) |\n|---|---|\n| `a|b` | [G1] |");
+count("thead th",2);
+count("tbody td",2);
+const sources = document.createElement("div");
+renderAnswerSources(sources,target,{sources:[{ref:"G1",step:"a",file:"job.log",start:2,end:2,text:"<b>data</b>"}]});
+count("button.source-link",1);
+target.querySelector(".source-link").click();
+if (!sources.querySelector("details[open] details[open] pre") || sources.querySelector("b")) throw Error("source");
+renderInsightMarkdown(target,answer);
+document.querySelector("#result").textContent = "Passed";
+</script>

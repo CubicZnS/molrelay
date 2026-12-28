@@ -7,6 +7,7 @@ function scrollInsightTop() {
   const scroll = document.getElementById("insightScroll");
   if (scroll) scroll.scrollTop = 0;
   else insightDialog.scrollTop = 0;
+  chatRefreshBottom(chatScrollState.insight);
 }
 
 function setInsightSidebar(open) {
@@ -29,57 +30,6 @@ let insightEvidenceRefreshed = false;
 let llmSettingsReply = null;
 let llmPendingRetry = null;
 let llmHasKey = false;
-
-function appendInline(node, text) {
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`)/g;
-  let start = 0, match;
-  while ((match = pattern.exec(text))) {
-    if (match.index > start) node.append(document.createTextNode(text.slice(start, match.index)));
-    const token = match[0];
-    if (token.startsWith("**")) {
-      const strong = document.createElement("strong");
-      strong.textContent = token.slice(2, -2);
-      node.append(strong);
-    } else {
-      const code = document.createElement("code");
-      code.textContent = token.slice(1, -1);
-      node.append(code);
-    }
-    start = pattern.lastIndex;
-  }
-  if (start < text.length) node.append(document.createTextNode(text.slice(start)));
-}
-
-function renderInsightMarkdown(target, text) {
-  target.replaceChildren();
-  let list = null;
-  const flush = () => { if (list) { target.append(list); list = null; } };
-  for (const raw of String(text || "").split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) { flush(); continue; }
-    const heading = /^(#{2,4})\s+(.*)$/.exec(line);
-    if (heading) {
-      flush();
-      const node = document.createElement(heading[1].length <= 2 ? "h3" : "h4");
-      appendInline(node, heading[2]);
-      target.append(node);
-      continue;
-    }
-    const bullet = /^[-*]\s+(.*)$/.exec(line);
-    if (bullet) {
-      if (!list) list = document.createElement("ul");
-      const item = document.createElement("li");
-      appendInline(item, bullet[1]);
-      list.append(item);
-      continue;
-    }
-    flush();
-    const paragraph = document.createElement("p");
-    appendInline(paragraph, line);
-    target.append(paragraph);
-  }
-  flush();
-}
 
 function insightStepState(step) {
   return t((badges[step.state] || [step.state])[0]);
@@ -207,28 +157,22 @@ function insightTurnNode(turn) {
   wrap.append(user);
   const assistant = document.createElement("div");
   assistant.className = "insight-turn assistant";
-  if (turn.reasoning) {
-    const details = document.createElement("details");
-    details.className = "turn-reasoning";
-    details.open = Boolean(turn.streaming) || Boolean(turn.reasoningOpen);
-    details.append(element("summary", t("思考过程")));
-    details.append(element("pre", turn.reasoning));
-    details.ontoggle = () => { turn.reasoningOpen = details.open; };
-    assistant.append(details);
-  }
+  const elapsed = insightElapsedText(turn.meta?.elapsed_seconds);
+  if (elapsed) assistant.append(element("p", elapsed, "turn-meta model-elapsed"));
+  appendThinking(assistant, turn, "turn-reasoning");
   if (turn.text) {
     const text = document.createElement("div");
     text.className = "insight-text";
     renderInsightMarkdown(text, turn.text);
     assistant.append(text);
-  }
-  if (turn.streaming) {
-    assistant.append(element("p", turn.text || turn.reasoning ? t("模型正在生成…") : t("模型正在思考…"), "turn-meta"));
+    if (!turn.streaming) {
+      const sources = element("div",null,"answer-sources");
+      renderAnswerSources(sources,text,turn.meta);
+      assistant.append(sources);
+    }
   }
   if (turn.error) assistant.append(element("p", turn.error, "turn-error"));
   if (turn.cancelled) assistant.append(element("p", t("讨论已取消。"), "turn-meta"));
-  const elapsed = insightElapsedText(turn.meta?.elapsed_seconds);
-  if (elapsed) assistant.append(element("p", elapsed, "turn-meta"));
   wrap.append(assistant);
   return wrap;
 }
@@ -307,18 +251,6 @@ function updateArchive(reply) {
     n:reply.digest.batch.counts?.succeeded || 0,total:reply.digest.steps.length,
     ok:science.normal || 0,review:science.review || 0
   })));
-  const groups = reply.digest.strongest_by_condition || [];
-  if (!groups.length) return;
-  findings.append(element("h3",t("各构象最强跃迁的波长范围")));
-  const list = document.createElement("dl");
-  for (const g of groups) {
-    const label = g.solvent || t("气相");
-    const range = [...new Set(g.range_nm)].map(x => x.toFixed(2)).join(" – ");
-    const name = element("dt", label);
-    name.title = [g.method,g.basis,...g.steps].join(" · ");
-    list.append(name,element("dd",range+" nm"));
-  }
-  findings.append(list, element("small",t("按振子强度选取，非实验吸收峰。")));
 }
 
 function showResearch(reply) {
@@ -331,26 +263,6 @@ function showResearch(reply) {
   const context = element("button", t("研究背景"), "quiet");
   context.onclick = () => inspectResearch("#researchNotes");
   meta.append(context);
-  const td = reply.digest.steps.filter(s => s.excitations?.length);
-  $("#transitionData").hidden = !td.length;
-  if (td.length) {
-    const count = td.reduce((n,s) => n+s.excitations.length,0);
-    const button = element("button",t("{n} 条跃迁",{n:count}),"quiet");
-    button.onclick = () => inspectResearch("#transitionData");
-    meta.append(button);
-    const select = $("#transitionStep");
-    select.replaceChildren(...td.map(s => new Option(s.key+" · "+(s.solvent || t("气相")),s.key)));
-    select.onchange = () => {
-      const step = td[select.selectedIndex];
-      $("#transitionData tbody").replaceChildren(...step.excitations.map(x => {
-        const tr = document.createElement("tr");
-        if (x.state === step.strongest_transition?.state) tr.className = "strongest";
-        for (const v of ["S"+x.state,x.eV,x.nm,x.f]) tr.append(element("td",String(v)));
-        return tr;
-      }));
-    };
-    select.onchange();
-  }
   updateArchive(reply);
   if (insightTurns.length) {
     const latest = element("button",t("查看最近追问"),"quiet");
@@ -363,7 +275,7 @@ function showResearch(reply) {
   }
 }
 
-function renderInsight(reply) {
+function renderInsight(reply, options = {}) {
   insightReply = reply;
   const digest = reply.digest;
   const batch = digest.batch;
@@ -415,14 +327,12 @@ function renderInsight(reply) {
     return row;
   }));
   renderInsightMarkdown($("#insightText"), reply.analysis.text || "");
+  renderAnswerSources($("#insightSources"),$("#insightText"),reply.analysis);
   if (!insightHistory.length && reply.analysis && reply.analysis.text) {
     insightHistory = [{role: "assistant", content: reply.analysis.text}];
   }
   const reasoning = String(reply.analysis.reasoning_text || "").trim();
-  const reasoningWasOpen = !$("#insightReasoning").hidden && $("#insightReasoning").open;
-  $("#insightReasoning").hidden = !reasoning;
-  $("#insightReasoning").open = reasoningWasOpen;
-  $("#insightReasoningText").textContent = reasoning;
+  updateThinking($("#insightReasoning"), reasoning, false);
   $("#insightSaved").textContent = reply.saved ? t("已保存：{path}", {path: reply.saved}) : "";
   $("#insightEvidenceCode").textContent = JSON.stringify(digest, null, 2);
   $("#insightEvidence").open = false;
@@ -431,7 +341,8 @@ function renderInsight(reply) {
   renderInsightFollowups();
   syncInsightButtons();
   renderInsightBatchRoster();
-  scrollInsightTop();
+  if (options.keepBottom) chatSyncBottom(chatScrollState.insight);
+  else scrollInsightTop();
 }
 
 function restoreInsightState(state) {
@@ -447,7 +358,7 @@ function restoreInsightState(state) {
     : [{role: "assistant", content: initial.text || ""}];
   insightTurns = (Array.isArray(state.turns) ? state.turns : []).map(turn => ({
     question: turn.question || "", text: turn.text || "", reasoning: turn.reasoning || "",
-    streaming: false, error: null, cancelled: false, meta: {model: turn.model, elapsed_seconds: turn.elapsed_seconds, usage: turn.usage},
+    streaming: false, error: null, cancelled: false, meta: {model: turn.model, elapsed_seconds: turn.elapsed_seconds, usage: turn.usage, sources: turn.sources, retrieval: turn.retrieval},
   }));
   insightStream = null;
   insightFollowStream = null;
@@ -533,12 +444,7 @@ $("#insightForm").onsubmit = event => {
   event.preventDefault();
   sendInsightFollowup();
 };
-$("#insightInput").onkeydown = event => {
-  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-    event.preventDefault();
-    $("#insightForm").requestSubmit();
-  }
-};
+$("#insightInput").onkeydown = submitChatOnEnter;
 
 function beginInsightLive(target) {
   if (typeof target === "string") target = {kind: "batch", id: target};
@@ -546,8 +452,8 @@ function beginInsightLive(target) {
   insightBatchNotice = "";
   updateArchive(null);
   researchDirty = false;
-  $("#researchNotes").open = $("#transitionData").open = false;
-  $("#researchNotes").hidden = $("#transitionData").hidden = true;
+  $("#researchNotes").open = false;
+  $("#researchNotes").hidden = true;
   $("#researchStatus").textContent = "";
   setInsightSidebar(false);
   insightTarget = target;
@@ -557,7 +463,7 @@ function beginInsightLive(target) {
   insightFollowStream = null;
   insightRefreshQuestion = null;
   insightEvidenceRefreshed = false;
-  insightStream = {id: target.id, reasoning: "", text: "", digest: null, scrolled: false};
+  insightStream = {id: target.id, reasoning: "", text: "", digest: null};
   insightDialog.dataset.batch = target.id;
   insightDialog.dataset.kind = target.kind;
   setInsightTitle();
@@ -568,13 +474,11 @@ function beginInsightLive(target) {
   $("#insightInitial").hidden = true;
   $("#insightElapsed").textContent = "";
   $("#insightText").textContent = "";
+  $("#insightSources").replaceChildren();
   $("#insightSaved").textContent = "";
   $("#insightEvidenceCode").textContent = "";
   $("#insightEvidence").open = false;
-  const reasoning = $("#insightReasoning");
-  reasoning.hidden = true;
-  reasoning.open = false;
-  $("#insightReasoningText").textContent = "";
+  updateThinking($("#insightReasoning"), "", false);
   renderInsightFollowups();
   setFollowHint("");
   $("#insightInput").value = "";
@@ -582,6 +486,7 @@ function beginInsightLive(target) {
   syncInsightButtons();
   renderInsightBatchRoster();
   scrollInsightTop();
+  chatScrollState.insight.stick = true;
 }
 
 function startResultDiscussion(target, fresh = false) {
@@ -593,7 +498,7 @@ function startResultDiscussion(target, fresh = false) {
 
 function showNoResult(job) {
   updateArchive(null);
-  $("#researchNotes").hidden = $("#transitionData").hidden = true;
+  $("#researchNotes").hidden = true;
   researchDirty = false;
   insightBatchNotice = "";
   setInsightSidebar(false);
@@ -614,11 +519,11 @@ function showNoResult(job) {
   $("#insightInitial").hidden = true;
   $("#insightElapsed").textContent = "";
   $("#insightText").textContent = "";
+  $("#insightSources").replaceChildren();
   $("#insightSaved").textContent = "";
   $("#insightEvidenceCode").textContent = "";
   $("#insightEvidence").open = false;
-  $("#insightReasoning").hidden = true;
-  $("#insightReasoningText").textContent = "";
+  updateThinking($("#insightReasoning"), "", false);
   renderInsightFollowups();
   setFollowHint("");
   $("#insightInput").value = "";
@@ -683,12 +588,13 @@ function sendInsightFollowup() {
   }
   const history = [{role: "user", content: value}];
   const turn = {question: value, text: "", reasoning: "", streaming: true,
-    reasoningOpen: true, error: null, meta: null};
+    reasoningOpen: false, error: null, meta: null};
   insightTurns.push(turn);
   insightFollowStream = {turn, history};
   $("#insightInput").value = "";
   setFollowHint(t("模型正在思考…"));
   renderInsightFollowups();
+  chatStickBottom(chatScrollState.insight);
   syncInsightButtons();
   const payload = {digest: insightReply.digest, history};
   if (insightEvidenceRefreshed) payload.refreshed = true;
@@ -697,12 +603,27 @@ function sendInsightFollowup() {
 
 window.insightProgress = function (payload) {
   if (!payload) return;
+  if (payload.phase === "retrieval") {
+    if (insightFollowStream) setFollowHint(retrievalLabel(payload));
+    else if (insightStream) $("#insightLive").textContent = retrievalLabel(payload);
+    return;
+  }
   if (operation === "resultFollowup" && insightFollowStream) {
     const turn = insightFollowStream.turn;
-    if (payload.phase === "reasoning") turn.reasoning += payload.text || "";
-    else if (payload.phase === "text") turn.text += payload.text || "";
-    else if (payload.phase === "done") setFollowHint(t("正在保存解读…"));
+    if (payload.phase === "reasoning") {
+      turn.reasoning += payload.text || "";
+      const block = $("#insightFollowups").lastElementChild?.querySelector(".turn-reasoning");
+      if (block) updateThinking(block, turn.reasoning, !turn.text);
+      else renderInsightFollowups();
+      chatSyncBottom(chatScrollState.insight);
+      return;
+    }
+    if (payload.phase === "text") {
+      if (!turn.text) setFollowHint(t("模型正在生成…"));
+      turn.text += payload.text || "";
+    } else if (payload.phase === "done") setFollowHint(t("正在保存解读…"));
     renderInsightFollowups();
+    chatSyncBottom(chatScrollState.insight);
     return;
   }
   if (!["batchExplain", "jobExplain", "resultOpen"].includes(operation) || !insightStream) return;
@@ -710,27 +631,25 @@ window.insightProgress = function (payload) {
   $("#insightInitial").hidden = false;
   if (payload.phase === "digest" && payload.digest) {
     stream.digest = payload.digest;
-    renderInsight({digest: payload.digest, analysis: {text: "", reasoning_text: "", model: ""}, saved: ""});
+    renderInsight({digest: payload.digest, analysis: {text: "", reasoning_text: "", model: ""}, saved: ""}, {keepBottom: true});
+    chatStickBottom(chatScrollState.insight);
     $("#insightLive").textContent = t("证据已就绪，正在等待模型响应…");
     return;
   }
   if (payload.phase === "reasoning") {
     stream.reasoning += payload.text || "";
     const block = $("#insightReasoning");
-    block.hidden = false;
-    block.open = true;
-    $("#insightReasoningText").textContent = stream.reasoning;
+    updateThinking(block, stream.reasoning, !stream.text);
     $("#insightLive").textContent = t("模型正在思考…");
-    if (!stream.scrolled) {
-      stream.scrolled = true;
-      block.scrollIntoView({block: "nearest"});
-    }
+    chatSyncBottom(chatScrollState.insight);
     return;
   }
   if (payload.phase === "text") {
+    if (!stream.text && payload.text) updateThinking($("#insightReasoning"), stream.reasoning, false);
     stream.text += payload.text || "";
     if (stream.text) renderInsightMarkdown($("#insightText"), stream.text);
     $("#insightLive").textContent = t("模型正在生成解读…");
+    chatSyncBottom(chatScrollState.insight);
     return;
   }
   if (payload.phase === "done") {
@@ -791,6 +710,7 @@ window.insightOperatorResult = function (action, reply) {
   }
   if (action === "batchExplain" || action === "jobExplain" || action === "resultOpen") {
     window.insightPending = null;
+    if (insightStream) updateThinking($("#insightReasoning"), insightStream.reasoning, false);
     setTimeout(render, 0);
     if (reply.cancelled) {
       insightStream = null;
@@ -829,7 +749,8 @@ window.insightOperatorResult = function (action, reply) {
       return true;
     }
     insightStream = null;
-    renderInsight(reply);
+    renderInsight(reply, {keepBottom: true});
+    chatSyncBottom(chatScrollState.insight);
     return true;
   }
   if (action === "resultFollowup") {
@@ -862,6 +783,7 @@ window.insightOperatorResult = function (action, reply) {
     }
     renderInsightFollowups();
     syncInsightButtons();
+    chatSyncBottom(chatScrollState.insight);
     return true;
   }
   if (action === "batchCancel") {

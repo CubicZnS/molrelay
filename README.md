@@ -1,12 +1,30 @@
 # MolRelay
 
-## Result discussions (panel build 73)
+## Result discussions (panel build 78)
 
-Expand a TD step to inspect state numbers, energies, wavelengths and oscillator
-strengths. Save a goal, hypothesis, manual review and open questions for the
+Save a goal, hypothesis, manual review and open questions for the
 current job or batch. Follow-ups use those notes and matching result fields
 with the configured model. Refreshing evidence archives earlier answers locally.
 Manual notes never change the scientific status or the queue.
+
+In the desktop panel, the configured model can request excerpts of delivered
+results for the current job or batch. Initial reading and follow-ups use the
+same read-only tools. The panel uses the existing authenticated mac-mini SSH
+connection for remote evidence. No Operator prompt is needed for those reads.
+The endpoint receives the question, research context, selected result fields
+and retrieved excerpts. Each source link opens numbered text saved locally.
+Binary checkpoints are represented by formatted checkpoint files when available.
+See [read-only retrieval](Tech-Spec.md#read-only-retrieval) for limits.
+
+Press Enter to send and Shift+Enter to insert a newline in both chats.
+During reasoning the collapsed preview follows the last four lines.
+The model is prompted to choose equations, tables and charts when useful.
+New and saved answers render KaTeX formulas and Markdown tables locally.
+For tables of 2–60 rows, choose a numeric column to plot against the first
+column. Bar charts use categories. Line charts require increasing numeric
+x values. The model can request an inline chart after a table with
+`[[plot:bar:2]]` or `[[plot:line:2]]` (one-based y column).
+Charts use the displayed values without fetching remote images. While either chat streams, the newest line stays in view. Scrolling away shows a round down-arrow button above the composer to return to the bottom. The workspace top action bar is gone: 一键恢复 is back in the run-ledger toolbar, and 新建研究批次 / 新建计算任务 sit below 新研究规划 in the sidebar.
 
 ## Windows dual Worker support (opt-in)
 
@@ -85,7 +103,7 @@ Prepare reviewed Gaussian inputs, analyze existing logs and hand off files throu
 
 **v0.6 adds the first M4 workflow: conformer relative free energy and Boltzmann weights (`conformer-v1`).** After `batch fetch`, run `batch conformers <fetched-dir> --out <new-dir>` to get a JSON summary, coverage/ranking CSVs and a report. It requires complete optfreq candidates at one level, validates G/zero imaginary modes/same conditions, groups duplicate minima by proper-rotation RMSD and energy, and computes ΔG and weights with explicitly declared degeneracy (`g=1` by default). Incomplete or not-comparable sets produce no population. Validated on a real two-conformer ethanol OptFreq batch (both normal, complete); synthetic tests cover the failure branches. See [M4-Conformers.md](docs/M4-Conformers.md).
 
-**v0.7 adds optional grounded LLM batch reading (`batch-explain-v1`).** A batch's ledger bar has a 「解读」 button: after the Operator passphrase, the local panel reads the delivered `summary.json` files, builds a deterministic evidence digest (coverage, step issues, conformer-v1, an explicitly conditional eligible-subset view, and heuristic same-structure/mirror diagnostics) and asks an OpenAI-compatible chat-completions endpoint to explain it in Chinese. The model never changes numbers, queue state or result files. The answer is shown with its evidence and saved under `~/Library/Application Support/MolRelay/analyses/`. A 「模型设置」 dialog stores the endpoint/model locally and the API key in the macOS login Keychain; the default is DeepSeek `deepseek-flash`. Build 27 additionally shows the provider's `reasoning_content` in a collapsed 「思考过程」 block and its elapsed time; the same text is saved in the analysis record (providers without reasoning hide the block). Build 29 opens the reading dialog immediately on click and streams the model's reasoning and answer incrementally (SSE via the local bridge), then replaces them with the final rendered record. Build 30 adds a 「取消解读」 button during streaming: it terminates the local bridge process (SIGTERM, then SIGKILL fallback), invalidates queued progress, closes the dialog and saves no partial analysis. Build 31 sends 「下载结果」 through an SSH jump via the Windows node (direct 7 ms path) with automatic direct fallback, and reports via=windows-relay. CLI: `python -m molrelay batch explain <fetched-dir> --out <new-dir>` (add `--digest-only` to build the evidence without a model call). No controller or worker contract change. See [LLM-Analysis.md](docs/LLM-Analysis.md).
+**v0.7 adds optional grounded LLM batch reading (`batch-explain-v1`).** A batch's ledger bar has a 「解读」 button: the local panel reads the delivered `summary.json` files, builds a deterministic evidence digest (coverage, step issues, conformer-v1, an explicitly conditional eligible-subset view, and heuristic same-structure/mirror diagnostics) and asks an OpenAI-compatible chat-completions endpoint to explain it in Chinese. The model never changes numbers, queue state or result files. The answer is shown with its evidence and saved under `~/Library/Application Support/MolRelay/analyses/`. A 「模型设置」 dialog stores the endpoint/model locally and the API key in the macOS login Keychain; the default is DeepSeek `deepseek-flash`. Build 27 additionally shows the provider's `reasoning_content` in a collapsed 「思考过程」 block and its elapsed time; the same text is saved in the analysis record (providers without reasoning hide the block). Build 29 opens the reading dialog immediately on click and streams the model's reasoning and answer incrementally (SSE via the local bridge), then replaces them with the final rendered record. Build 30 adds a 「取消解读」 button during streaming: it terminates the local bridge process (SIGTERM, then SIGKILL fallback), invalidates queued progress, closes the dialog and saves no partial analysis. Build 31 sends 「下载结果」 through an SSH jump via the Windows node (direct 7 ms path) with automatic direct fallback, and reports via=windows-relay. CLI: `python -m molrelay batch explain <fetched-dir> --out <new-dir>` (add `--digest-only` to build the evidence without a model call). No controller or worker contract change. See [LLM-Analysis.md](docs/LLM-Analysis.md).
 
 **ChemDraw-first scientific planner — first local slice (plan-v1/v2, panel 2.0 build 58).** The app opens directly into a DSH-inspired session workbench: a compact MolRelay masthead and the three-host state band sit above a left sidebar with the 「新研究规划」 button above the task records. The planner has a small title row and an optional dark theme; clicking a record opens an evidence-bound AI discussion of that result with follow-up questions, while task parameters/details/downloads live in a collapsed fold. Selecting another task no longer means closing a dialog. 「新研究规划」 saves the previous session, clears any selected task, starts a fresh saved session and opens the 导入结构 dialog. A 深色/浅色 toggle in the masthead switches the optional dark theme. The old run-ledger overview stays behind the sidebar's 「运行台」 button. After confirming a ChemDraw structure (MOL/CDXML or SMILES), natural language is sent to the configured LLM. It streams reasoning and a strict `plan-v1` JSON proposal using the same full task-parameter surface as manual batch creation; local code validates it through `BatchDraft` / `batch_preview`, shows the exact batch and deck preview, and only an explicit tick plus the native Operator passphrase reaches the existing `batchSubmit`. The model cannot supply structures, coordinates, paths, commands or routes. Records are saved under `~/Library/Application Support/MolRelay/plans/`. Discussion history and local-result references live under `~/Library/Application Support/MolRelay/discussions/` and `local-results.json`; after a download, later discussions reuse the downloaded folder without another controller fetch or Operator prompt. The planner can also emit `plan-v2` variants that vary every task parameter (solvent, basis, method, task, resources) independently. See [LLM-Planning.md](docs/LLM-Planning.md). This is not the full §9 milestone: Windows end-to-end qualification is pending.
 

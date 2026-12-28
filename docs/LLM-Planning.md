@@ -23,8 +23,9 @@
 - 点「新研究规划」或「新对话」会清掉旧任务选中态（所有任务都不高亮）再开新对话；
   讨论右上角关闭也回到规划对话。
 - 批次「解读」也从对话框移到右栏（`studioInsight`）；关闭后回到进入解读之前的视图。
-- 旧的运行台总览仍可通过左栏「运行台」回到：保留手工新建计算、新建研究批次、一键恢复和
-  原计算记录页；从总览点击任务仍直接进入结果讨论。
+- 旧的运行台总览仍可通过左栏「运行台」回到：保留「一键恢复」和原计算记录页；手工新建计算、
+  新建研究批次在左栏「新研究规划」下方（build 77 起，不再放在主区顶栏）。从总览点击任务
+  仍直接进入结果讨论。
 - 工作台是 `panel/studio.js` 的真 DOM 视图；任务详情原有的 DOM 内容由脚本原样搬进折叠，
   所有已有的按钮和校验逻辑保留。
 
@@ -379,6 +380,23 @@ follow_basis；plan-v2 顶层只可有 version/label/summary/checks/variants/par
 - build49 无头 Chrome：加载后无 `.studio-head`、无 `#agentNewThread`/`#agentModelSettings`/`#agentChangeStructure`，
   `#structureDialog` 自动出现；取消→点「新研究规划」再弹；导 CCO→勾选→确认→提交 agentPlan 全通；无异常。
 
+## 对话贴底与按钮归位（build 77）
+
+- 工作区顶栏的三按钮行 `.studio-actions` 删除；`#recoverAll`（一键恢复）回到运行台
+  `.workspace .toolbar`，位于搜索框与「返回工作台」之间；`#newBatch` 和 `#new` 移到左栏
+  「新研究规划」下面的 `.studio-new-actions`，去掉原 `primary` 黑底，两者同为描边按钮。
+  相关 `.studio-actions` CSS 删除；窄屏首行 18rem→24rem，避免新增按钮挤掉任务列表。
+- 规划与结果讨论两处对话新增 `#agentToBottom` / `#insightToBottom` 圆形下箭头按钮
+  `.chat-to-bottom`（绝对定位在对应 composer 上方居中，`aria-label`/`title` 为「回到底端」/
+  “Back to bottom”）。`chatScrollState` 用 scroll 事件和 ResizeObserver 记录是否在底端；
+  `chatSyncBottom` 在 stick 时保持 scrollTop=scrollHeight（reasoning/正文的每次流式更新、
+  digest、完成和追问都调用）；用户上滚则 stick=false，显示按钮且不抢滚动；点击
+  `chatStickBottom` 回到底端并恢复跟随。成功解读的 `renderInsight` 用 `{keepBottom:true}`，
+  不再被 `scrollInsightTop()` 拉回顶部。
+- 无头 Chrome（本地 48 步快照与已存 discussion fixture，非机器验证）：恢复讨论后 scrollTop=0
+  且按钮显示；点击后到底并隐藏；digest→reasoning→text→完成、followup 发送→流式→完成均
+  贴底；流式中滚到顶按钮显示，继续生成不抢滚动，点击后恢复贴底。无异常。219 tests OK，
+  ruff/format、mypy、compileall、node --check 通过。
 ## 范围与未完成
 
 - 本切片只接了单分子 ChemDraw MOL/CDXML/SMILES 结构；SDF 多记录选择/records/embed 未在

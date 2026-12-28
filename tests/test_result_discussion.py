@@ -120,6 +120,15 @@ class ResultDiscussionTests(unittest.TestCase):
         with self.assertRaises(PlanError):
             operator_ui.job_explain(Busy(), self.job_id)
 
+    def test_initial_and_followup_share_rich_output_instructions(self):
+        digest = {"batch": {"id": "x"}, "steps": []}
+        followup = explain.build_discussion_messages(
+            digest, [{"role": "user", "content": "比较"}]
+        )
+        for messages in (explain.build_messages(digest), followup):
+            self.assertIn(explain.OUTPUT_GUIDE, messages[0]["content"])
+            self.assertNotIn("[[plot:", messages[1]["content"])
+
     def test_discussion_messages_put_evidence_before_history(self):
         digest = {"version": "batch-explain-v1", "batch": {"id": "x"}, "steps": []}
         history = [

@@ -315,6 +315,8 @@ def save_followup(
         "model": record.get("model"),
         "elapsed_seconds": record.get("elapsed_seconds"),
         "usage": record.get("usage"),
+        "sources": record.get("sources", []),
+        "retrieval": record.get("retrieval"),
         "saved": saved,
     }
     state["turns"] = [*state.get("turns", []), turn]

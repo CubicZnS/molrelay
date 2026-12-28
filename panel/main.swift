@@ -458,26 +458,12 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
             }
             body["passphrase"] = secret
-        case "batchExplain", "jobExplain":
+        case "batchExplain", "jobExplain", "resultRefresh":
             guard let id = request["id"] as? String, id.count == 32,
                   id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
                 return finish(["error": L("任务 ID 无效。", "Invalid task ID.")])
             }
             body["id"] = id
-            let job = action == "jobExplain"
-            guard let secret = authorize(job ? L("与 AI 讨论任务结果", "Discuss task result with AI") : L("大模型解读", "LLM batch reading"),
-                id: id + "\n" + (job
-                    ? L("读取任务摘要并发送给已配置的大模型接口；不会提交或改动队列。",
-                        "Read the task digest and send it to the configured LLM endpoint; the queue is not changed.")
-                    : L("读取批次摘要并发送给已配置的大模型接口；不会提交或改动队列。",
-                        "Read the batch digest and send it to the configured LLM endpoint; the queue is not changed."))) else {
-                return finish(cancel)
-            }
-            guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
-                  secret.first != " ", secret.last != " " else {
-                return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
-            }
-            body["passphrase"] = secret
         case "resultContext":
             guard let target = request["target"] as? [String: String],
                   let kind = target["kind"], ["job","batch"].contains(kind),
@@ -502,22 +488,6 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
             body["target"] = ["kind": kind, "id": id]
             body["force"] = (request["force"] as? Bool) ?? false
-        case "resultRefresh":
-            guard let id = request["id"] as? String, id.count == 32,
-                  id.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
-                return finish(["error": L("批次 ID 无效。", "Invalid batch ID.")])
-            }
-            body["id"] = id
-            guard let secret = authorize(L("刷新结果证据", "Refresh result evidence"),
-                id: id + "\n" + L("只读取最新批次状态与结果摘要，不调用大模型，也不改动队列。",
-                                "Read the latest batch state and result digest only; no LLM call and no queue changes.")) else {
-                return finish(cancel)
-            }
-            guard secret.utf8.count >= 24, secret.utf8.allSatisfy({ (32...126).contains($0) }),
-                  secret.first != " ", secret.last != " " else {
-                return finish(["error": L("请检查口令长度、字符和首尾空格。", "Check the passphrase length, characters and surrounding spaces.")])
-            }
-            body["passphrase"] = secret
         case "llmSettings":
             break
         case "llmConfig":

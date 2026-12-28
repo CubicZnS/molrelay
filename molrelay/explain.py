@@ -80,6 +80,21 @@ TD_GUIDE = (
     "比较溶剂时先检查态序和性质是否可比，不能只凭态编号断言同一跃迁。solvent=null 表示气相。"
 )
 
+OUTPUT_GUIDE = (
+    "\n根据问题和证据主动选择最易读的呈现方式，无需等待用户提出排版要求。尊重用户指定的格式。"
+    "简单问题直接简答。复杂问题先给结论，关键结论可加粗，分步说明用有序列表。"
+    "解释定量关系、计算原理或推导时，主动给出核心 LaTeX 公式并说明符号和单位。"
+    "行内用 $...$，独立公式用单独一行的 $$...$$。"
+    "对比多个对象或多项指标时，主动给出精简的 Markdown 管道表，避免在文字中逐个重复数字。"
+    "当至少三组可比数值能直观显示差异或趋势时，主动在表后附一张最有帮助的图。"
+    "第一列放类别或横坐标，单位写在表头，绘图数值列只写数字。"
+    "类别比较在表后另起一行写 [[plot:bar:2]]，连续变量趋势用 [[plot:line:2]]，"
+    "折线图首列必须是严格递增的数值。2 表示从 1 开始计数的纵轴列号，按实际列号替换。"
+    "每图 2 至 60 行。数据缺失或条件不可比时不要强行作图，不得编造、插值或用零填充。"
+    "不用代码围栏包裹表格、公式或绘图标记，不用外部图片或 HTML。"
+)
+
+
 DISCUSSION_SYSTEM_PROMPT = (
     "你是计算化学研究助手。直接回答最后的问题，默认用两三句中文，问候只需问候。"
     "需要详细比较时再展开。不要复述历史、字段名、内部规则或例行免责声明。"
@@ -653,7 +668,7 @@ def digest_from_folder(folder: Path) -> dict:
 def build_messages(digest: dict) -> list[dict[str, str]]:
     evidence = json.dumps(digest, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     return [
-        {"role": "system", "content": SYSTEM_PROMPT + "\n" + TD_GUIDE},
+        {"role": "system", "content": SYSTEM_PROMPT + "\n" + TD_GUIDE + OUTPUT_GUIDE},
         {"role": "user", "content": "<evidence>\n" + evidence + "\n</evidence>"},
     ]
 
@@ -670,7 +685,7 @@ def build_discussion_messages(
         selected["earlier_questions"] = earlier
     evidence = json.dumps(selected, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     messages = [
-        {"role": "system", "content": DISCUSSION_SYSTEM_PROMPT},
+        {"role": "system", "content": DISCUSSION_SYSTEM_PROMPT + OUTPUT_GUIDE},
         {"role": "user", "content": "<evidence>\n" + evidence + "\n</evidence>"},
         *window,
     ]
@@ -866,9 +881,11 @@ def analyze_digest(
     settings: dict[str, str],
     api_key: str,
     on_delta: Callable[[str, str], None] | None = None,
+    retrieval: Callable | None = None,
 ) -> dict:
     messages = build_messages(digest)
     started = time.perf_counter()
+    audit = retrieval(messages, digest, settings, api_key) if retrieval else {}
     try:
         if on_delta is None:
             reply = chat_completion(
@@ -895,6 +912,7 @@ def analyze_digest(
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "model": reply["model"],
         "endpoint": settings["endpoint"],
+        **audit,
         "prompt_sha256": hashlib.sha256(encoded).hexdigest(),
         "digest_sha256": hashlib.sha256(
             json.dumps(digest, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -914,10 +932,12 @@ def analyze_discussion(
     api_key: str,
     on_delta: Callable[[str, str], None] | None = None,
     refreshed: bool = False,
+    retrieval: Callable | None = None,
 ) -> dict:
     """Continue the grounded reading conversation without changing its evidence."""
     messages = build_discussion_messages(digest, history, refreshed=refreshed)
     started = time.perf_counter()
+    audit = retrieval(messages, digest, settings, api_key) if retrieval else {}
     if on_delta is None:
         reply = chat_completion(
             messages,
@@ -939,6 +959,7 @@ def analyze_discussion(
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "model": reply["model"],
         "endpoint": settings["endpoint"],
+        **audit,
         "prompt_sha256": hashlib.sha256(encoded).hexdigest(),
         "digest_sha256": hashlib.sha256(
             json.dumps(digest, ensure_ascii=False, sort_keys=True).encode("utf-8")
