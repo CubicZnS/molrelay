@@ -136,9 +136,15 @@ function answerGroupedPlot(headers, rows, cols, line) {
   const step = (right - left) / rows.length;
   if (line) {
     for (const s of series) {
-      const points = s.values.map((v,i) => Number.isFinite(v)
-        ? [left + (i + .5) * step, y(v)].join(",") : null).filter(Boolean).join(" ");
-      draw("polyline", {points, fill:"none", stroke:s.color, "stroke-width":2});
+      let segment = [];
+      for (let i=0;i<=s.values.length;i++) {
+        if (Number.isFinite(s.values[i])) {
+          segment.push([left+(i+.5)*step, y(s.values[i])].join(","));
+        } else {
+          if (segment.length>1) draw("polyline", {points:segment.join(" "), fill:"none", stroke:s.color, "stroke-width":2});
+          segment=[];
+        }
+      }
       s.values.forEach((v,i) => {
         if (!Number.isFinite(v)) return;
         const mark = draw("circle", {cx:left + (i + .5) * step, cy:y(v), r:4, fill:s.color});

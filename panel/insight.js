@@ -165,9 +165,8 @@ function insightTurnNode(turn) {
   if (turn.text) {
     const text = document.createElement("div");
     text.className = "insight-text";
-    renderInsightMarkdown(text, turn.text);
+    renderResearchAnswer(text, turn.text, turn.meta);
     assistant.append(text);
-    appendResearchDetails(assistant, turn.meta);
   }
   if (turn.error) assistant.append(element("p", turn.error, "turn-error"));
   if (turn.cancelled) assistant.append(element("p", t("讨论已取消。"), "turn-meta"));
@@ -390,8 +389,7 @@ function renderInsight(reply, options = {}) {
     );
     return row;
   }));
-  renderInsightMarkdown($("#insightText"), reply.analysis.text || "");
-  appendResearchDetails($("#insightText"), reply.analysis);
+  renderResearchAnswer($("#insightText"), reply.analysis.text || "", reply.analysis);
   renderInsightActivity($("#insightActivity"), insightActivityFor(reply.analysis || {}),
     reply.analysis?.retrieval?.notice || "");
   if (!insightHistory.length && reply.analysis && reply.analysis.text) {
@@ -424,7 +422,7 @@ function restoreInsightState(state) {
     : [{role: "assistant", content: initial.text || ""}];
   insightTurns = (Array.isArray(state.turns) ? state.turns : []).map(turn => ({
     question: turn.question || "", text: turn.text || "", reasoning: turn.reasoning || "",
-    streaming: false, error: null, cancelled: false, meta: {model: turn.model, elapsed_seconds: turn.elapsed_seconds, usage: turn.usage, sources: turn.sources, retrieval: turn.retrieval, research_results: turn.research_results},
+    streaming: false, error: null, cancelled: false, meta: {model: turn.model, elapsed_seconds: turn.elapsed_seconds, usage: turn.usage, sources: turn.sources, retrieval: turn.retrieval, research_results: turn.research_results, artifacts: turn.artifacts},
     activity: insightActivityFor({sources: turn.sources, retrieval: turn.retrieval}),
   }));
   insightStream = null;
@@ -651,6 +649,7 @@ function sendInsightFollowup(recompute = null) {
     $("#researchStatus").textContent = t("请先保存研究背景。");
     return;
   }
+  if (!recompute && editFromChat(value)) return;
   if (!insightEvidenceRefreshed && insightDigestStale() && insightTarget?.kind === "batch") {
     insightRefreshQuestion = {value, recompute};
     setFollowHint(t("队列已有新结果，正在读取最新证据…"));
@@ -668,6 +667,8 @@ function sendInsightFollowup(recompute = null) {
   chatStickBottom(chatScrollState.insight);
   syncInsightButtons();
   const payload = {digest: insightReply.digest, history, revision: insightReply.revision};
+  if ([...insightDialog.querySelectorAll(".artifact-card")].some(n=>n.dataset.artifact===selectedArtifact))
+    payload.artifact_id=selectedArtifact;
   if (typeof recompute === "string") payload.recompute = recompute;
   if (insightEvidenceRefreshed) payload.refreshed = true;
   send("resultFollowup", payload);
@@ -753,6 +754,7 @@ window.insightProgress = function (payload) {
 };
 
 window.insightOperatorResult = function (action, reply) {
+  if (action === "resultArtifact") { receiveArtifact(reply); return true; }
   if (action === "resultContext") {
     if (!reply.error) {
       Object.assign(insightReply, reply);

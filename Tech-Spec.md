@@ -565,3 +565,20 @@ reuse only versioned, integrity-checked extractions. Distinguish pending,
 found, absent, unavailable and truncated. Stop after two consecutive rounds
 with no new evidence, viable range or pagination progress. Keep advancing
 long searches and retain partial results and original cancellation semantics.
+
+## Panel 85 · artifact-v1
+
+Structured research results own an append-only list of display revisions.
+An edit is bound to a discussion target and revision, artifact ID and current
+artifact revision. A display patch changes only enumerated presentation
+properties. Data changes accept a typed AnalysisRequest and run the ordinary
+analysis and scientific checks on the stored digest. Old evidence must first
+be refreshed or recalculated. Undo creates another revision pointing to the
+previous display and result. Legacy Markdown remains readable.
+
+The panel returns an observed table count, visible SVG mark count, series,
+legend count, resolved colors and status for the exact revision. The local
+bridge checks these against the bound rows before saving. A failed chart
+keeps its table and last successful revision. Receipts confirm DOM output
+only. No model-provided markup, selectors, scripts, CSS or raw rows are
+accepted. All actions are local, with no controller or worker changes.

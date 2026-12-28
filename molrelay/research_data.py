@@ -82,8 +82,12 @@ class AnalysisRequest(Contract):
 
     @model_validator(mode="after")
     def validate_request(self):
-        if (self.operation in PAIRED) != bool(self.x_field) or self.field == self.x_field:
-            raise ValueError("Supply a distinct x_field only for paired operations")
+        if (
+            self.operation != "compare" and (self.operation in PAIRED) != bool(self.x_field)
+        ) or self.field == self.x_field:
+            raise ValueError(
+                "Use distinct axes for paired operations or a two-field comparison"
+            )
         if self.scope and len(set(self.scope)) != len(self.scope):
             raise ValueError("Repeated sample")
         if self.operation == "convert" and not self.unit:

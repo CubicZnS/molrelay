@@ -23,6 +23,7 @@ from . import (
     explain,
     local_results,
     log_tools,
+    research_artifacts,
     research_ops,
     research_report,
     research_state,
@@ -1096,6 +1097,10 @@ def result_followup(request: dict, progress: Callable[..., None] | None = None) 
     start = max(state.get("evidence_start", 0), state.get("context_start", 0))
     model_history = history[start:]
     evidence = dict(digest)
+    evidence.pop("display_context", None)
+    view = research_artifacts.display_context(state, request.get("artifact_id"))
+    if view:
+        evidence["display_context"] = view
     if state.get("research"):
         evidence["research"] = state["research"]
     if state.get("memory"):
@@ -1556,6 +1561,10 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return agent_structure(request)
         if action == "agentPlan":
             return agent_plan(request, progress)
+        if action == "resultArtifact":
+            return local_results.edit_artifact(
+                request["target"], request["revision"], request["command"]
+            )
         if action == "resultContext":
             updated = local_results.save_research(
                 request["target"],
@@ -1678,6 +1687,8 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             return {"error": "批次解读未完成。请检查网络和模型设置后重试。"}
         if action == "jobExplain":
             return {"error": "任务结果讨论未完成。请检查网络和模型设置后重试。"}
+        if action == "resultArtifact":
+            return {"error": "未保存修改。请检查所选范围、指标、分组和证据版本。"}
         if action == "resultContext":
             return {"error": "研究背景保存失败，请检查内容或重新打开讨论。"}
         if action == "resultFollowup":

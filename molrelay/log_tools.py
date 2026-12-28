@@ -553,6 +553,7 @@ def augment(
                     },
                     "roster": [[s.get(k) for k in columns] for s in digest["steps"]],
                     "research": digest.get("research", {}),
+                    "display_context": digest.get("display_context"),
                     "research_memory": digest.get("research_memory", {}),
                     "recent": history[-4:-1],
                     "question": question,

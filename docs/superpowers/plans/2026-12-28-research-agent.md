@@ -170,12 +170,12 @@ Build 84 实施记录见 [评测报告](../../Research-Agent-Evaluation.md)。�
 
 **交付** 用户可在同一份分析上连续改图、修改比较对象、回到上一版，并知道实际渲染结果。
 
-- [ ] 新建 `tests/test_research_artifacts.py`，扩展 `tests/test_panel.py`。覆盖多图指代、颜色冲突、空值、重复标签、连续变量不等距、旧 Markdown、渲染异常和迟到回执。
-- [ ] 新增 `molrelay/research_artifacts.py`，定义受限 spec 与 patch。字段包括 mark、x、y、group、color_by、series_order、units 与 label。引用稳定字段 ID，禁止传入 HTML、脚本或任意 CSS。
-- [ ] 只更改颜色、图例、排序或布局时复用 result_id。更改纳入范围、聚合、变换或分析指标时创建新 AnalysisRequest，重新走 M1–M2。多图且指代不明时展示候选缩略信息再澄清。
-- [ ] 在 `panel/answers.js` 复用 SVG 渲染，增加数值散点图、实际比例横轴、点标签和可访问数据表。默认连续变量关系用散点，连接和拟合需有明确含义。缺失值不补零或跨缺失连线。保留旧绘图标记解析。
-- [ ] 在 `panel/insight.js` 和现有桥接路径 `panel/bridge.py`、`molrelay/operator_ui.py` 增加按版本确认的回执。由实际 DOM 统计点数和图例，并读取主题解析后的颜色。渲染失败只显示数据表及原因。回执只证明绘制结果，不能证明可读性或科学正确性。
-- [ ] 同一数据完成“合并、分组、改色、排序、撤销”五次连续操作。验证数值、来源和样本集合不变。对浅色、深色、窄窗口、长标签和高密度图做真实面板检查，记录截图及异常。
+- [x] 新建 `tests/test_research_artifacts.py`，扩展 `tests/test_panel.py`。覆盖多图指代、颜色冲突、空值、重复标签、连续变量不等距、旧 Markdown、渲染异常和迟到回执。
+- [x] 新增 `molrelay/research_artifacts.py`，定义受限 spec 与 patch。字段包括 mark、x、y、group、color_by、series_order、units 与 label。引用稳定字段 ID，禁止传入 HTML、脚本或任意 CSS。
+- [x] 只更改颜色、图例、排序或布局时复用 result_id。更改纳入范围、聚合、变换或分析指标时创建新 AnalysisRequest，重新走 M1–M2。多图且指代不明时展示候选缩略信息再澄清。
+- [x] 在 `panel/answers.js` 复用 SVG 渲染，增加数值散点图、实际比例横轴、点标签和可访问数据表。默认连续变量关系用散点，连接和拟合需有明确含义。缺失值不补零或跨缺失连线。保留旧绘图标记解析。
+- [x] 在 `panel/insight.js` 和现有桥接路径 `panel/bridge.py`、`molrelay/operator_ui.py` 增加按版本确认的回执。由实际 DOM 统计点数和图例，并读取主题解析后的颜色。渲染失败只显示数据表及原因。回执只证明绘制结果，不能证明可读性或科学正确性。
+- [x] 同一数据完成“合并、分组、改色、排序、撤销”五次连续操作。验证数值、来源和样本集合不变。对浅色、深色、窄窗口、长标签和高密度图做真实面板检查，记录截图及异常。
 
 **验收** 纯显示操作零日志读取、零统计重算。撤销可恢复上一版。旧批次回执不能覆盖活动图。表格行数、有效点数、图例与界面一致。
 

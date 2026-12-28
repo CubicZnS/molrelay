@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from . import explain
+from . import explain, research_artifacts
 from . import research_state as rs
 from .discussion import ResearchContext
 
@@ -342,6 +342,7 @@ def save_initial(
 ) -> dict:
     target = _target_of(digest)
     previous = load_discussion(target) or {}
+    research_artifacts.attach(record, digest)
     state = {
         "version": STATE_VERSION,
         "target": target,
@@ -394,7 +395,9 @@ def save_followup(
         if isinstance(item, dict) and item.get("role") == "user":
             question = str(item.get("content") or "")
             break
+    research_artifacts.attach(record, digest)
     turn = {
+        "artifacts": record.get("artifacts", []),
         "question": question,
         "text": str(record.get("text") or ""),
         "reasoning": str(record.get("reasoning_text") or ""),
@@ -416,3 +419,20 @@ def save_followup(
     state["digest"] = digest
     state["updated"] = int(time.time())
     return _commit(state, state["revision"] if expected is None else expected, record)
+
+
+def edit_artifact(target: dict, expected: str, command: dict) -> dict:
+    state = load_discussion(target)
+    if not state or state["revision"] != expected or state.get("memory_warning"):
+        raise Changed("讨论已更新或不可写，请重新打开讨论。")
+    cmd = research_artifacts.Command.model_validate(command)
+    chart, record = research_artifacts.update(state, cmd)
+    if record:
+        state["context_start"] = len(state["history"])
+    _commit(state, expected, record=record)
+    return {
+        "target": target,
+        "revision": state["revision"],
+        "artifact": chart,
+        "memory": state["memory"],
+    }

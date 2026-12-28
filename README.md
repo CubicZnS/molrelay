@@ -1,6 +1,14 @@
 # MolRelay
 
-## Result discussions (panel build 84)
+## Result discussions (panel build 85)
+
+New local analyses have editable tables and charts. Use the inline controls or
+short commands such as “合并”, “分组”, “换成绿色”, “降序” and “撤销”. Select a
+chart when several are present. Display changes reuse the same result.
+Open 更改数据与分析 to change samples, metrics, grouping or units and run a
+new local analysis. The data table remains available when drawing fails.
+Legacy Markdown retains its original viewer. A render receipt describes the
+observed display only. The selected current view can accompany a model follow-up.
 
 Open 研究记录 in the discussion sidebar to inspect local findings, unresolved
 checks, hypotheses and revisions. Edit the goal, manual review, open questions

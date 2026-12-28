@@ -464,6 +464,17 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 return finish(["error": L("任务 ID 无效。", "Invalid task ID.")])
             }
             body["id"] = id
+        case "resultArtifact":
+            guard let target = request["target"] as? [String: String],
+                  let kind = target["kind"], ["job","batch"].contains(kind),
+                  let id = target["id"], id.count == 32, id.allSatisfy({ $0.isHexDigit }),
+                  let revision = request["revision"] as? String,
+                  let command = request["command"] as? [String: Any] else {
+                return finish(["error": L("图表版本无效。", "Invalid chart revision.")])
+            }
+            body["target"] = ["kind": kind, "id": id]
+            body["revision"] = revision
+            body["command"] = command
         case "resultContext":
             guard let target = request["target"] as? [String: String],
                   let kind = target["kind"], ["job","batch"].contains(kind),
@@ -482,6 +493,9 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
             body["digest"] = digest
             if let revision = request["revision"] as? String { body["revision"] = revision }
+            if let id = request["artifact_id"] as? String, id.count == 32, id.allSatisfy({ $0.isHexDigit }) {
+                body["artifact_id"] = id
+            }
             if let id = request["recompute"] as? String { body["recompute"] = id }
             body["history"] = history
         case "resultOpen":

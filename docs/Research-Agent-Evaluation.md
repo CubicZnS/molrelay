@@ -97,3 +97,26 @@ an isolated settings directory with synthetic data: open, save notes, refresh,
 recalculate and reopen. Browser checks used the bundled panel source with a
 simulated native bridge at 1100 px light and 880 px dark. No production job or
 external provider was used. The M6 provider evaluation remains outstanding.
+
+## Build 85 · M5
+
+Synthetic paired data passed the local revision chain (merge, group, palette,
+descending order, undo). The saved result, source references and membership
+remained unchanged with analysis and log reads guarded by failing mocks.
+A scope change produced a new checked result with five rows instead of six.
+Undo restored six and a separate bridge process reopened revision eight.
+A forced graph exception left six table rows and a failed receipt.
+Duplicate colors, stale receipts and cross-target identifiers are rejected.
+Legacy grouped lines break at empty cells. New lines require complete coverage
+and distinct numeric X values within each series.
+
+The packaged HTML ran in isolated Chromium with the native message transport
+simulated and the signed app's Python bridge handling requests. Captures
+`mr85-6.png` (1230 × 890, light) and `mr85-60.png` (840 × 890, dark) were
+reviewed locally. Both had two legend items and two distinct theme-resolved
+colors. The numeric X spacing ratio was 4 for the first three synthetic points.
+The narrow view now scales the scatter plot. Dense labels are shortened and
+suppressed on collisions. Exact IDs remain in tooltips and the source table.
+With two charts, selecting the first candidate left the second unchanged.
+These checks do not measure model quality, native WebKit interaction or
+physical Gaussian execution.
