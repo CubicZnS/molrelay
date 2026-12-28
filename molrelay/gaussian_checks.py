@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from .deck import ELEMENTS
-from .discussion import condition
+from .research_data import condition
 
 
 def lineage(step: dict, summaries: dict) -> str:

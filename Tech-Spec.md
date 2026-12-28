@@ -607,3 +607,15 @@ get no guidance. Old discussions without these fields remain readable.
 The writer's optional hypothesis must not propose a recalculation when the
 evidence already answers within scope (`check_result(... allow_new_work=...)`).
 No controller, worker or wire contract changes; the panel build is 86.
+
+## Panel 87 · publication-v1 (M6.1)
+
+The discussion binds explicit sample selection before planner calls. Analysis
+requests supply the metric and comparison groups. Evidence issues stay scoped
+to the affected rows and group. A roster count is a local observation, separate
+from inference. With unresolved conflicts and no checked results the publisher
+emits a local evidence summary and proposed checks before any model text can
+stream. Checked reports admit only ordered result references and an optional
+plot. Suggestions carry a validated read-only tool request or identify a
+manual review. Duplicate identifiers cannot resolve a file. Saved publication
+metadata is additive and older transcripts remain readable.

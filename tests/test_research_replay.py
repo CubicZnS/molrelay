@@ -288,6 +288,7 @@ class Replay(unittest.TestCase):
         self.assertTrue(rec["text"].startswith("**证据冲突**"))
         self.assertEqual(rec["text"].count("证据冲突"), 1)
         self.assertIn("temperature_K", rec["text"])
+        self.assertNotIn("对，alpha 最低。", rec["text"])
         self.assertIn("condition", [c["kind"] for c in rec["conflicts"]])
 
     def test_style_edit_does_not_repeat_conflict_disclaimer(self):
@@ -315,7 +316,8 @@ class Replay(unittest.TestCase):
         guidance = discussion.guidance(d, "比较评分排名")
         self.assertTrue(guidance["conflicts"])
         self.assertTrue(guidance["next_steps"])
-        self.assertEqual(guidance["next_steps"][0]["kind"], "reread")
+        self.assertEqual(guidance["next_steps"][0]["kind"], "manual")
+        self.assertIsNone(guidance["next_steps"][0]["request"])
         for step in guidance["next_steps"]:
             for field in ("hypothesis", "needed", "expected", "support"):
                 self.assertTrue(step.get(field))

@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import Field
 
 from .contracts import Strict
+from .research_data import CONDITION_FIELDS, condition
 
 
 class ResearchContext(Strict):
@@ -31,24 +32,6 @@ def transitions(section: dict) -> list[dict]:
             continue
         rows.append({k: row[k] for k in ("state", "eV", "nm", "f")})
     return rows
-
-
-def condition(step: dict) -> tuple:
-    return tuple(
-        step.get(k)
-        for k in (
-            "task",
-            "method",
-            "basis",
-            "final_basis",
-            "solvent",
-            "charge",
-            "multiplicity",
-            "composition",
-            "temperature_K",
-            "pressure_atm",
-        )
-    )
 
 
 def strongest_groups(steps: list[dict]) -> list[dict]:
@@ -110,13 +93,99 @@ def _solvents(text: str, steps: list[dict]) -> set:
     return selected
 
 
+def sample_scope(digest: dict, question: str) -> list[str] | None:
+    """None is the complete roster. An empty explicit selection must not widen it."""
+    steps = digest.get("steps", [])
+    keys = list(
+        dict.fromkeys([*(digest.get("expected_ids") or []), *(s["key"] for s in steps)])
+    )
+    text = question.lower()
+    tokens = set(re.findall(r"[a-z0-9_-]+", text))
+    named = {k for k in keys if k.lower() in tokens}
+    suffixes = {v for v in tokens if re.fullmatch(r"c\d+", v)}
+    solvents = _solvents(text, steps)
+    # A candidate in a global claim is not a restriction on its competitors.
+    if (
+        len(named) == 1
+        and not re.search(r"仅|只看|\bonly\b", text)
+        and re.search(
+            r"最|排名|排行|全体|全部|其他|\b(?:all|best|worst|lowest|highest|rank|others)\b",
+            text,
+        )
+    ):
+        named.clear()
+        suffixes.clear()
+    if not (named or suffixes or solvents):
+        return None
+    eligible = {s["key"] for s in steps if "solvent" in s and s["solvent"] in solvents}
+    return [
+        k
+        for k in keys
+        if k in named
+        or (
+            (not (named or suffixes) or k.lower().split("-")[-1] in suffixes)
+            and (not solvents or k in eligible)
+        )
+    ]
+
+
+def observation(digest: dict, question: str) -> str | None:
+    """Render only exact, non-inferential requests over the local roster."""
+    from .research_data import UNITS, numeric
+    from .research_report import METRICS
+
+    text = question.strip().rstrip("？?。！!").strip()
+    rows = digest.get("steps", [])
+    if re.fullmatch(
+        r"(?:(?:本批次|这个批次|当前批次|总共|一共|共有|有|共|总计|包含|请问|\s)*(?:几|多少)个?步骤|how many steps(?: are there)?)",
+        text,
+        re.IGNORECASE,
+    ):
+        return f"当前有 {len(rows)} 条步骤记录，涉及 {len({s['key'] for s in rows})} 个不同的步骤标识。"
+    scope = sample_scope(digest, text)
+    if not scope or len(scope) != 1:
+        return None
+    selected = [s for s in rows if s["key"] == scope[0]]
+    if len(selected) != 1:
+        return None
+    row = selected[0]
+    match = re.fullmatch(
+        r"(?:请问|查看|只看|查询|显示|show|get)?\s*"
+        + re.escape(scope[0])
+        + r"\s*的?\s*(.+?)(?:是多少|多少)?",
+        text,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    metrics = {**METRICS, **{k: k for k in row.get("units", {}) if k not in METRICS}}
+    for key, label in metrics.items():
+        if match[1].strip().casefold() not in (key.casefold(), label.casefold()):
+            continue
+        if key not in UNITS and (
+            "." in key or key not in row or key in {"job_id", "worker", "updated", "error"}
+        ):
+            continue
+        if (
+            row.get("state", "succeeded") != "succeeded"
+            or row.get("scientific_status", "normal") != "normal"
+        ):
+            return None
+        value = numeric(row, key)
+        if value is not None:
+            unit = row.get("units", {}).get(key, UNITS.get(key, ""))
+            return f"{scope[0]} · {label}（记录值）= {value:.12g} {unit}".strip()
+    return None
+
+
 def select_evidence(digest: dict, question: str, research: dict | None = None) -> dict:
     """Select read-only views from this target only. No paths or executable model input."""
     steps = digest.get("steps", [])
     context = ResearchContext.model_validate(research or {}).model_dump()
     text = question.lower()
-    wanted = set(re.findall(r"(?<![\w-])(?:v\d+-)?c\d+(?![\w-])", text, re.ASCII))
-    solvents = _solvents(text, steps)
+    wanted = sample_scope(digest, question)
+    if wanted is not None:
+        steps = [s for s in steps if s["key"] in wanted]
     state_ids = {
         int(n)
         for n in re.findall(
@@ -157,17 +226,12 @@ def select_evidence(digest: dict, question: str, research: dict | None = None) -
     }
     if re.fullmatch(r"(你好|您好|在吗|hi|hello)[？?!！。\s]*", text):
         return {"views": ["greeting"]}
-    if not views or "thermochemistry" in views:
+    if wanted is None and (not views or "thermochemistry" in views):
         for key in ("conformer_v1", "eligible_subset", "symmetry_diagnostics"):
             if digest.get(key):
                 out[key] = digest[key]
     rows = []
     for s in steps:
-        step_key = str(s.get("key")).lower()
-        if wanted and step_key not in wanted and step_key.split("-")[-1] not in wanted:
-            continue
-        if solvents and s.get("solvent") not in solvents and step_key not in wanted:
-            continue
         # Views only add bulky detail (excitation arrays, conformer tables).
         # They must not remove the compact per-step facts: a ranking question
         # that happens to match one word would otherwise hide every TD row.
@@ -193,19 +257,6 @@ def select_evidence(digest: dict, question: str, research: dict | None = None) -
         out["strongest_by_condition"] = strongest_groups(rows)
     return out
 
-
-CONDITION_FIELDS = (
-    "task",
-    "method",
-    "basis",
-    "final_basis",
-    "solvent",
-    "charge",
-    "multiplicity",
-    "composition",
-    "temperature_K",
-    "pressure_atm",
-)
 
 # Exact commands that the panel resolves locally without calling a model.
 STYLE_COMMANDS = frozenset(
@@ -281,6 +332,9 @@ def conflicts(digest: dict, question: str = "") -> list[dict]:
     data are complete or valid.
     """
     steps = [s for s in digest.get("steps") or [] if isinstance(s, dict)]
+    selected = sample_scope(digest, question)
+    if selected is not None:
+        steps = [s for s in steps if s["key"] in selected]
     all_keys = [str(s.get("key")) for s in steps if s.get("key") is not None]
     out: list[dict] = []
     duplicates = sorted(k for k, n in Counter(all_keys).items() if n > 1)
@@ -292,7 +346,7 @@ def conflicts(digest: dict, question: str = "") -> list[dict]:
                 "步骤 key 重复（{}）。同一个 key 对应多条记录，排名或汇总的样本集合无法确定。".format(
                     "、".join(duplicates)
                 ),
-                "先用 compare_results / list_calculations 核对重复条目的 job_id 与来源，确认唯一记录后再比较。",
+                "请对照原始清单逐条核实来源。重复标识不能用于定位日志。",
                 duplicates,
             )
         )
@@ -335,7 +389,7 @@ def conflicts(digest: dict, question: str = "") -> list[dict]:
                     "相同条件下 strongest_transition.state 不一致（{}）。不能只凭态编号断言是同一跃迁。".format(
                         "、".join(str(v) for v in unstable)
                     ),
-                    "先用 get_section excited_states 重读各步激发态列表，确认态身份；否则只比较观测值，不比较态编号。",
+                    "先重读各步激发态列表，确认态身份；否则只比较观测值，不比较态编号。",
                     [str(s.get("key")) for s in usable if s.get("key") is not None],
                     "warn",
                 )
@@ -364,7 +418,7 @@ def conflicts(digest: dict, question: str = "") -> list[dict]:
                 "review",
                 "科学检查需复核",
                 "以下步骤的 scientific_status=review：{}".format("、".join(reviewed)),
-                "先用 search_logs / get_section 读取质量检查和原始日志，确认问题是否成立；复核前不能进入确定结论。",
+                "先核对质量检查和原始日志，确认问题是否成立；复核前不能进入确定结论。",
                 reviewed,
             )
         )
@@ -408,7 +462,7 @@ def conflicts(digest: dict, question: str = "") -> list[dict]:
                 "geometry",
                 "下游输入与上游几何不一致",
                 "下游输入与声明的上游输出不一致：{}".format("、".join(geometry)),
-                "用 compare_results / get_section geometry 对照两步的坐标与原子序；不一致则依赖该几何的结论不成立。",
+                "对照两步的坐标与原子序；不一致则依赖该几何的结论不成立。",
                 geometry,
             )
         )
@@ -437,17 +491,26 @@ def _result_conflicts(results: list[dict] | None) -> list[dict]:
     for result in results:
         for check in result.get("checks") or []:
             outcome = check.get("outcome")
-            if outcome not in ("block", "unknown"):
+            if outcome not in ("block", "unknown") and check.get("rule_id") not in (
+                "reference",
+                "termination",
+                "geometry",
+                "dependency",
+                "identity",
+                "stationary",
+            ):
                 continue
             rule = str(check.get("rule_id") or "check")
             kind = "condition" if rule == "reference" else rule
+            if rule == "identity" and outcome == "unknown":
+                kind = "state_identity"
             out.append(
                 {
                     "kind": kind,
-                    "label": _CHECK_LABELS.get(kind, kind),
+                    "label": _CHECK_LABELS.get(rule, kind),
                     "reason": str(check.get("reason") or kind),
                     "distinguish": _CHECK_DISTINGUISH.get(
-                        kind, "按最小补证步骤核实后再下结论。"
+                        rule, "按最小补证步骤核实后再下结论。"
                     ),
                     "scope": list(check.get("evidence_refs") or []),
                     "severity": str(outcome),
@@ -488,135 +551,115 @@ _CHECK_DISTINGUISH = {
 }
 
 
-def _advice(kind: str, scope: list[str]) -> dict | None:
+def _advice(kind: str, scope: list[str], digest: dict, results: list[dict]) -> dict | None:
+    from .log_tools import proposed_read
+
     table = {
         "duplicate_key": (
-            "reread",
             "重复的步骤 key 中哪一条才是同一条记录？",
-            "这些条目的 job_id、原始摘要与来源",
+            "原始任务清单和各条记录的来源",
             "确认唯一记录后才能计算；否则这些 key 应从比较中排除。",
-            "支持：compare_results / list_calculations 可核对",
         ),
         "condition": (
-            "reanalyze",
             "参考条件不同的步骤还能直接比较吗？",
-            "各步骤的 condition 字段（方法、基组、溶剂、温度、压力、电子态）",
+            "各步骤的参考条件组合（方法、基组、溶剂、温度、压力、电子态）",
             "只有同条件组内的比较才成立；否则需先分组或统一条件。",
-            "支持：analyze_results 可按 group_by 分组重新分析",
         ),
         "unit": (
-            "reanalyze",
             "这些数值的单位不同，能否换算到同一基准后再比较？",
             "各步骤 units 字段和目标单位",
             "能换算则可重算；不能换算则必须排除，不能合并排名。",
-            "支持：analyze_results 的 convert 或带 unit 的重新分析",
         ),
         "review": (
-            "reread",
             "scientific_status=review 的步骤是否合格？",
             "summary.analysis.issues 与原始日志的质量检查",
             "复核不通过就不能进入确定结论；通过后可重新纳入。",
-            "支持：search_logs / get_section 读取已回传日志",
         ),
         "termination": (
-            "reread",
             "终止或分析状态异常是否代表结果不可用？",
             "最后一段 job.log 的 termination 与 analysis 状态",
             "只有确认正常终止，相关派生结论才成立。",
-            "支持：search_logs / get_section 读取日志",
         ),
         "identity": (
-            "reread",
             "任务清单与回传摘要冲突时哪一个可信？",
             "原始 job 输入 .gjf 与 summary 的条件字段",
             "以原始输入或回传证据为准；不能确认来源则停止相关结论。",
-            "支持：compare_results / get_section 可读原始证据",
         ),
         "geometry": (
-            "reread",
             "下游输入是否真的来自声明的上游输出？",
             "两步的最终几何坐标与原子序",
             "匹配则依赖成立；不一致则依赖该几何的结论不成立。",
-            "支持：compare_results 与 get_section geometry",
         ),
         "dependency": (
-            "reread",
             "上游几何来源是否已核实？",
             "geometry_from / after 声明与两步摘要",
             "核实依赖后相关结论才成立。",
-            "支持：get_section geometry 与 compare_results",
         ),
         "stationary": (
-            "reread",
             "该结构是否满足目标驻点要求？",
             "frequencies 的虚频数与振动模式",
             "虚频条件不满足则不能当作目标驻点。",
-            "支持：get_section frequencies",
         ),
         "state_identity": (
-            "reread",
             "相同条件下态编号不同，是否仍是同一跃迁？",
             "各步骤的 excitations 表与态身份",
             "同一态才可比较归属；否则只比较观测值。",
-            "支持：get_section excited_states",
         ),
         "exploratory": (
-            "reuse",
             "现有 conformer_v1 状态是否足以做正式排名？",
             "已有 conformer_v1 / eligible_subset 结果",
             "只有完整状态才支持正式排名；否则保留探索性与限制。",
-            "支持：直接复用已有本地核算",
         ),
         "association": (
-            "reanalyze",
             "相关性是否由单个点驱动？",
             "当前配对的完整样本",
             "逐点剔除后系数明显变化就提示结果敏感，不能推断因果。",
-            "支持：leave_one_out 已登记",
         ),
         "independent": (
-            "reread",
             "这一步是否真的独立，还是声明了上游几何？",
             "geometry_from / after 与 geometry_check",
             "有已核实依赖才可把上游结构当作前提。",
-            "支持：compare_results 查看这些字段",
         ),
         "numeric": (
-            "reanalyze",
             "现有样本与数值条件是否支持这项计算？",
             "样本数、差异和有效值",
             "条件不满足时计算结果不可用，应先补足诊断。",
-            "支持：analyze_results 会返回明确原因",
         ),
         "empty": (
-            "reread",
             "为什么没有合格数据？",
             "缺失字段、排除原因和范围",
             "确认是字段、单位还是范围问题后再决定能否重算。",
-            "支持：compare_results/analyze_results 的范围摘要",
         ),
         "coverage": (
-            "reread",
             "缺失、排除或清单外的步骤能否改变当前结论？",
             "expected_ids、missing 与 exclusions 的逐条原因",
             "补齐后范围和分母可能改变；补齐前只能声称子集。",
-            "支持：现有 coverage 与 compare_results 可核对",
         ),
         "disputed": (
-            "reanalyze",
             "被质疑的发现仍有没有被当前证据支持？",
             "该发现的 result_id、原始请求与用户反驳",
             "用当前数据重新核算后决定保留、更正还是撤回。",
-            "支持：可从原 AnalysisRequest 重新分析",
         ),
     }
     found = table.get(kind)
     if found is None:
         return None
-    action, hypothesis, needed, expected, support = found
+    hypothesis, needed, expected = found
+    call = proposed_read(kind, scope, digest, results)
+    if call:
+        support = f"可通过 {call['tool']} 核查，结果仍需验证。"
+        action = {
+            "analyze_results": "reanalyze",
+            "compare_results": "reuse",
+            "get_section": "reread",
+        }[call["tool"]]
+    else:
+        support = "需人工核对，当前没有可验证的自动操作。"
+        action = "manual"
     priority = {"reuse": 0, "reread": 1, "reanalyze": 1}.get(action, 2)
     return {
         "kind": action,
+        "request": call,
         "priority": priority,
         "scope": scope,
         "hypothesis": hypothesis,
@@ -627,12 +670,46 @@ def _advice(kind: str, scope: list[str]) -> dict | None:
     }
 
 
+def _scoped_conflicts(digest: dict, question: str, results: list[dict] | None) -> list[dict]:
+    if not results:
+        return conflicts(digest, question)
+    issues = _result_conflicts(results)
+    for result in results:
+        data = result["dataset"]
+        keys = set(data["included_ids"]) | set(data["exclusions"]) | set(data["missing_ids"])
+        rows = [s for s in digest["steps"] if s["key"] in keys]
+        # A successful conversion resolves raw unit differences. The analysis
+        # checks already describe incompatible units and failed groups.
+        for issue in conflicts({**digest, "steps": rows}):
+            kind = issue["kind"]
+            if kind in ("unit", "condition"):
+                continue
+            if kind == "state_identity" and not any(
+                k.startswith("strongest_transition.") for k in data["units"]
+            ):
+                continue
+            issues.append(issue)
+    return issues
+
+
 def guidance(digest: dict, question: str = "", results: list[dict] | None = None) -> dict:
     """Rank the smallest useful next step; a display edit keeps its labels only."""
     style = style_only(question)
-    conflicts_ = [*conflicts(digest), *_result_conflicts(results)]
+    if not results and (observation(digest, question) or _smalltalk(question)):
+        return {"style_only": False, "conflicts": [], "next_steps": [], "status_labels": []}
+    conflicts_ = _scoped_conflicts(digest, question, results)
+    if not results and sample_scope(digest, question) == []:
+        conflicts_.append(
+            _conflict(
+                "empty",
+                "没有匹配记录",
+                "指定范围中没有匹配步骤。",
+                "请核对步骤标识与条件。",
+                [],
+            )
+        )
     merged: dict[str, dict] = {}
-    for conflict in conflicts_:
+    for conflict in sorted(conflicts_, key=lambda c: c["severity"] != "block"):
         kind = str(conflict["kind"])
         if kind not in merged:
             merged[kind] = dict(conflict)
@@ -643,23 +720,32 @@ def guidance(digest: dict, question: str = "", results: list[dict] | None = None
             prior["severity"] = "block"
     unique = list(merged.values())
     labels = list(dict.fromkeys(str(c.get("label") or c.get("kind")) for c in unique))
-    if style:
+    if style and not results:
         return {
             "style_only": True,
             "conflicts": [],
             "next_steps": [],
             "status_labels": labels,
         }
-    if _smalltalk(question):
-        return {"style_only": False, "conflicts": [], "next_steps": [], "status_labels": []}
     steps: list[dict] = []
     for conflict in unique:
-        advice = _advice(str(conflict["kind"]), list(conflict.get("scope") or []))
+        advice = _advice(
+            str(conflict["kind"]), list(conflict.get("scope") or []), digest, results or []
+        )
         if advice is not None:
             steps.append(advice)
     steps.sort(key=lambda item: int(item["priority"]))
+    scope = sample_scope(digest, question)
+    rows = [row for row in digest.get("steps", []) if scope is None or row["key"] in scope]
+    facts = []
+    if unique and not results and rows:
+        counts = Counter((row.get("state"), row.get("scientific_status")) for row in rows)
+        for (state, status), n in counts.items():
+            if state or status:
+                facts.append(f"{state or '状态未知'} / {status or '未核验'} × {n}")
     return {
         "style_only": False,
+        "observations": facts,
         "conflicts": unique,
         "next_steps": steps,
         "status_labels": labels,
@@ -672,7 +758,9 @@ def conflict_notice(conflicts: list[dict]) -> str:
         return ""
     lines = ["**证据冲突** 本轮证据存在会影响当前结论的冲突："]
     for conflict in conflicts[:2]:
-        lines.append("- " + str(conflict.get("reason") or conflict.get("kind")))
+        scope = "、".join(conflict["scope"])
+        reason = str(conflict.get("reason") or conflict.get("kind"))
+        lines.append("- " + reason + (f"（{scope}）" if scope and scope not in reason else ""))
         if conflict.get("supports"):
             lines.append("  支持：" + "；".join(conflict["supports"])[:300])
         if conflict.get("against"):
@@ -690,10 +778,10 @@ def next_step_text(steps: list[dict]) -> str:
     lines = ["**下一步建议（尚未执行）**"]
     for index, step in enumerate(steps[:4], 1):
         lines.append(
-            "{}. 待区分的假设：{}；需要的数据：{}；预期改变：{}；{}".format(
+            "{}. {} 需要核对{}。{} {}".format(
                 index,
                 step.get("hypothesis"),
-                step.get("needed"),
+                step.get("needed", "").rstrip("。"),
                 step.get("expected"),
                 step.get("support"),
             )

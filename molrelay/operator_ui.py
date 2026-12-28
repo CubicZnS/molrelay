@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from pydantic import Field, TypeAdapter, ValidationError
 
 from . import (
+    discussion,
     evidence_files,
     explain,
     local_results,
@@ -1123,6 +1124,12 @@ def result_followup(request: dict, progress: Callable[..., None] | None = None) 
             "model": "local",
             "research_results": [result.model_dump()],
         }
+        updated = local_results.save_followup(digest, history, record, expected=expected)
+        return {"analysis": record, **_memory_view(updated)}
+    if state and discussion.observation(evidence, history[-1]["content"]):
+        record = explain.analyze_discussion(
+            evidence, model_history, {"model": "local", "endpoint": "local"}, ""
+        )
         updated = local_results.save_followup(digest, history, record, expected=expected)
         return {"analysis": record, **_memory_view(updated)}
     refreshed = bool(start and len(model_history) == 1)

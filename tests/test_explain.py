@@ -245,7 +245,7 @@ class ExplainTests(unittest.TestCase):
         self.assertTrue(payload["stream"])
         self.assertEqual(reply["model"], "streamed-model")
 
-    def test_analyze_digest_passes_delta_callback_to_stream(self):
+    def test_restricted_digest_streams_only_the_local_report(self):
         digest = explain.digest_from_folder(self.partial())
         deltas = []
         with patch.object(
@@ -265,10 +265,11 @@ class ExplainTests(unittest.TestCase):
                 "k",
                 on_delta=lambda field, text: deltas.append((field, text)),
             )
-        self.assertTrue(stream.call_args.kwargs["on_delta"])
+        stream.assert_not_called()
+        self.assertEqual(deltas, [("text", record["text"])])
         self.assertTrue(record["text"].startswith("**证据冲突**"))
-        self.assertIn("最终", record["text"])
-        self.assertEqual(record["reasoning_text"], "先想")
+        self.assertNotIn("最终", record["text"])
+        self.assertFalse(record["reasoning_text"])
 
     def test_analysis_record_binds_prompt_and_digest(self):
         digest = explain.digest_from_folder(self.partial())
@@ -288,8 +289,8 @@ class ExplainTests(unittest.TestCase):
                 digest, {"endpoint": "https://api.example.com", "model": "m"}, "k"
             )
         self.assertTrue(record["text"].startswith("**证据冲突**"))
-        self.assertIn("结果 OK", record["text"])
-        self.assertEqual(record["reasoning_text"], "先看证据。")
+        self.assertNotIn("结果 OK", record["text"])
+        self.assertFalse(record["reasoning_text"])
         self.assertIsInstance(record["elapsed_seconds"], float)
         self.assertEqual(
             record["prompt_sha256"],
@@ -298,8 +299,10 @@ class ExplainTests(unittest.TestCase):
             ).hexdigest(),
         )
         self.assertEqual(len(record["digest_sha256"]), 64)
-        self.assertIn("结果 OK", explain.analysis_markdown(digest, record))
-        self.assertIn("先看证据。", explain.analysis_markdown(digest, record))
+        exported = explain.analysis_markdown(digest, record)
+        self.assertIn(record["text"], exported)
+        self.assertNotIn("结果 OK", exported)
+        self.assertNotIn("先看证据。", exported)
 
     def test_cli_digest_only_does_not_need_a_key(self):
         root = self.partial()

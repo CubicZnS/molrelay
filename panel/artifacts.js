@@ -318,6 +318,7 @@ function analysisEditor(view,result) {
   const groups={"":"不分组"};
   for (const key of ["task","method","basis","solvent","temperature_K","pressure_atm","group","batch","condition"])
     if (steps.some(s=>Object.hasOwn(s,key))) groups[key]=key;
+  if (view.chart.condition_grouping || request.group_by==="condition") groups.condition="参考条件组合";
   const grouping=artifactSelect("分组字段",groups,request.group_by || "");
   const unit=artifactSelect("输出单位",Object.fromEntries(["","Eh","kJ/mol","kcal/mol","nm","Å","V","mV","s","ms"].map(u=>[u,u||"原单位"])),request.unit||"");
   const direction=artifactSelect("排名方向",{desc:"降序",asc:"升序"},request.descending?"desc":"asc");

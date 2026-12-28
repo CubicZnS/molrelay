@@ -34,6 +34,7 @@ const EN = {
   "横轴指标": "X metric",
   "纵轴指标": "Y metric",
   "无横轴指标": "No X metric",
+  "参考条件组合": "Reference conditions",
   "分组字段": "Group by",
   "排名方向": "Rank order",
   "不分组": "Ungrouped",

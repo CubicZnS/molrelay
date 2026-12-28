@@ -11,6 +11,51 @@ from pydantic import Field, model_validator
 
 from .contracts import Strict
 
+CONDITION_FIELDS = (
+    "task",
+    "method",
+    "basis",
+    "final_basis",
+    "solvent",
+    "charge",
+    "multiplicity",
+    "composition",
+    "temperature_K",
+    "pressure_atm",
+)
+
+
+def condition(step: dict) -> tuple:
+    return tuple(step.get(k) for k in CONDITION_FIELDS)
+
+
+def condition_label(step: dict, coordinates: list[str]) -> str:
+    """Display only distinguishing coordinates. Quote strings to keep boundaries unambiguous."""
+    names = {
+        "temperature_K": "温度",
+        "pressure_atm": "压力",
+        "method": "方法",
+        "basis": "基组",
+        "solvent": "溶剂",
+        "task": "任务",
+        "charge": "电荷",
+        "multiplicity": "多重度",
+        "composition": "组成",
+        "condition": "条件",
+        "final_basis": "最终基组",
+    }
+    labels = []
+    for field in coordinates:
+        value = step.get(field)
+        shown = json.dumps(value, ensure_ascii=False) if field in step else "未记录"
+        if isinstance(value, (float, int)):
+            shown += {"temperature_K": " K", "pressure_atm": " atm"}.get(field, "")
+        elif field == "solvent" and field in step and value is None:
+            shown = "气相"
+        labels.append(f"{names[field]} {shown}")
+    return " · ".join(labels)
+
+
 Key = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 Metric = Annotated[
     str, Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)?$", max_length=80)
@@ -215,6 +260,16 @@ def select_dataset(snapshot: EvidenceSnapshot, request: AnalysisRequest) -> Data
     missing: dict[str, list[str]] = {}
     excluded: dict[str, str] = {}
     selected = []
+    coordinates = []
+    if request.group_by == "condition":
+        # Shared dimensions cannot distinguish groups. Keep only varying
+        # dimensions in labels, including explicit sample condition IDs.
+        candidates = [records[k] for k in keys if k in records]
+        coordinates = [
+            field
+            for field in (*CONDITION_FIELDS, "condition")
+            if len({(field in row, row.get(field)) for row in candidates}) > 1
+        ]
     for k in sorted(keys):
         s = records.get(k)
         if (
@@ -236,7 +291,7 @@ def select_dataset(snapshot: EvidenceSnapshot, request: AnalysisRequest) -> Data
             missing[k] = ["task"]
         elif s.get("scientific_status", "normal" if "state" not in s else None) != "normal":
             excluded[k] = "质量未通过或待复核"
-        elif request.group_by and request.group_by not in s:
+        elif request.group_by and request.group_by not in s and request.group_by != "condition":
             missing[k] = [request.group_by]
         else:
             raw = {f: numeric(s, f) for f in fields}
@@ -257,7 +312,14 @@ def select_dataset(snapshot: EvidenceSnapshot, request: AnalysisRequest) -> Data
             except ValueError:
                 excluded[k] = "单位不兼容或换算溢出"
                 continue
-            group = str(s[request.group_by]) if request.group_by else "合计"
+            group = "合计"
+            if request.group_by == "condition":
+                if not any(k in s for k in CONDITION_FIELDS) and "condition" not in s:
+                    missing[k] = ["condition"]
+                    continue
+                group = condition_label(s, coordinates) if coordinates else "同一条件"
+            elif request.group_by:
+                group = str(s[request.group_by])
             if request.group_by == "solvent" and s["solvent"] is None:
                 group = "气相"
             rows.append(

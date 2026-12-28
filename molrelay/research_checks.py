@@ -59,31 +59,14 @@ def check_request(dataset: Dataset, request: AnalysisRequest) -> list[CheckResul
     return checks
 
 
-def check_result(results: list[dict], text: str, *, allow_new_work: bool = True) -> dict:
-    """The writer may choose a view and offer a hypothesis, never supply a data cell."""
-    import json
-    import re
+class ReportView(Contract):
+    result_ids: list[str]
+    plot: Literal["bar", "line"] | None = None
 
-    claim = json.loads(text)
-    if not isinstance(claim, dict) or set(claim) - {"result_ids", "hypothesis", "plot"}:
-        raise ValueError("Invalid claim")
-    if claim.get("result_ids") != [r["id"] for r in results]:
+
+def check_result(results: list[dict], text: str) -> dict:
+    """Only display choices cross the writer boundary. No arbitrary scientific prose."""
+    claim = ReportView.model_validate_json(text)
+    if claim.result_ids != [r["id"] for r in results]:
         raise ValueError("Unresolved result reference")
-    if claim.get("plot") not in (None, "bar", "line"):
-        raise ValueError("Invalid plot")
-    note = claim.get("hypothesis", "")
-    if (
-        not isinstance(note, str)
-        or len(note) > 500
-        or re.search(r"[\d\[\]<>|\n]|全量|总体|证明|确认|必然|第一|全局|^#", note)
-    ):
-        raise ValueError("Unverified figure or claim")
-    if note and any(r["checks"] or not r["values"] for r in results):
-        raise ValueError("Unresolved prerequisites")
-    if (
-        note
-        and not allow_new_work
-        and re.search(r"重新计算|重新提交|重新跑|重算|再计算|再跑|重做", note)
-    ):
-        raise ValueError("Unneeded recalculation on sufficient evidence")
-    return claim
+    return claim.model_dump(exclude_none=True)

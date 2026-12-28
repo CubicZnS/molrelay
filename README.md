@@ -1,6 +1,14 @@
 # MolRelay
 
-## Result discussions (panel build 86)
+## Result discussions (panel build 87)
+
+Research discussions record a publication mode for each new model-path
+answer. Exact roster counts and supported single-sample readings run locally.
+For a checked analysis the writer can request a chart but cannot add arbitrary
+conclusions or calculations. If a conflict remains without a checked result,
+the panel shows local evidence status, affected samples and proposed checks.
+Free-form discussion still requires human review. Select 参考条件组合 in
+the analysis editor to split rows by their reference conditions.
 
 New local analyses have editable tables and charts. Use the inline controls or
 short commands such as “合并”, “分组”, “换成绿色”, “降序” and “撤销”. Select a

@@ -181,3 +181,31 @@ The first M6 push exposed two Windows-only test decode errors (cp1252
 run [52305648556](https://github.com/CubicZnS/molrelay/actions/runs/52305648556)
 then completed success on both `windows-latest` and `macos-latest`: 277 tests,
 Ruff, format check, mypy, compileall and each platform's demo steps.
+
+## Build 87 · M6.1
+
+The synthetic publication suite tests both streaming and non-streaming paths,
+including a planner that labels a batch question as conceptual. Unresolved
+conflicts without checked results produce local text and no writer deltas.
+The export test checks the stored report and excludes the rejected body and
+reasoning. Arbitrary writer fields fail schema validation regardless of
+language. Separate cases exercise duplicate identifiers, explicit scope,
+unit normalization, successful execution of proposed reference grouping and
+offline observations persisted through the operator.
+
+The synthetic three-sample thermal comparison rejected a combined ranking.
+The proposed analysis request ran unchanged through the read-only tool,
+yielding two groups of sizes one and two. The duplicate-key case required
+manual review. In the packaged panel, the simulated native message transport
+passed synthetic requests to the bundled Python bridge. Checks covered a
+reference-group edit, undo, reopening, failed rendering, local field lookup
+and a dark, dense two-chart case.
+
+The Build 86 model counts above do not evaluate this revision. No new live
+provider evaluation, independent semantic scoring, native WebKit interaction
+test or physical Gaussian run is claimed for this change.
+
+Local verification passed 284 tests. An additional 24 offline checks covered
+the six conflict fixtures in both languages, each with and without streaming.
+All 24 took the restricted path without a writer call. This measures the
+publication boundary on known conflicts only.

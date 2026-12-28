@@ -8,7 +8,7 @@ from uuid import uuid4
 from pydantic import Field, model_validator
 
 from .contracts import Strict
-from .research_data import AnalysisRequest
+from .research_data import CONDITION_FIELDS, AnalysisRequest
 from .research_ops import AnalysisResult, analyze
 from .research_report import render
 from .research_state import source_version
@@ -112,6 +112,9 @@ def attach(record: dict, digest: dict) -> None:
         charts.append(
             {
                 "version": "artifact-v1",
+                "condition_grouping": any(
+                    any(k in row for k in CONDITION_FIELDS) for row in digest.get("steps", [])
+                ),
                 "id": uuid4().hex,
                 "original": result.id,
                 "sources": {result.id: source_version(digest, result.request)},

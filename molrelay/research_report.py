@@ -71,6 +71,7 @@ def render(r: AnalysisResult, plot: str | None = None) -> str:
         label = {
             "solvent": "溶剂",
             "task": "任务",
+            "condition": "参考条件组合",
             "basis": "基组",
             "method": "方法",
             "temperature_K": "温度",

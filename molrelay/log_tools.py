@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import Field
 
-from . import evidence_files, local_results, research_ops
+from . import discussion, evidence_files, local_results, research_ops
 from .contracts import Strict
 from .research_data import UNITS, AnalysisRequest, fingerprint
 from .research_state import Proposal
@@ -81,7 +82,7 @@ TOOLS: dict[str, tuple[type[Strict], str]] = {
     ),
     "analyze_results": (
         AnalysisRequest,
-        "Compute on ALL target records by default. field = Y, x_field = X on the same step for correlations, regression and difference Y-X. Use task or group_by, scope only for explicit subsets. Rank descending unless lower is better. No raw values.",
+        "Compute on ALL target records by default. field = Y, x_field = X on the same step for correlations, regression and difference Y-X. Use task or group_by (condition groups by the full reference tuple), scope only for explicit subsets. Rank descending unless lower is better. No raw values.",
     ),
     "list_calculations": (Empty, "List all step keys, methods, solvents and statuses."),
     "get_research_context": (Empty, "Return saved research notes, not calculation evidence."),
@@ -171,12 +172,16 @@ def describe_call(name: str, arguments: str) -> str:
 
 
 class Session:
-    def __init__(self, digest: dict, progress: Callable | None):
+    def __init__(self, digest: dict, progress: Callable | None, scope: list[str] | None = None):
         self.digest = digest
+        self.scope = scope
+        counts = Counter(s["key"] for s in digest["steps"])
         self.steps = {
             s["key"]: s
             for s in digest["steps"]
-            if s.get("state") == "succeeded"
+            if counts[s["key"]] == 1
+            and (scope is None or s["key"] in scope)
+            and s.get("state") == "succeeded"
             and re.fullmatch("[a-f0-9]{32}", s.get("job_id") or "")
         }
         self.progress = progress
@@ -403,6 +408,22 @@ class Session:
                 for f in (query.field, query.x_field)
             ):
                 raise ValueError("Unknown field")
+            if (
+                self.scope is None
+                and query.scope
+                and set(query.scope)
+                != set(
+                    self.digest.get("expected_ids")
+                    or [row["key"] for row in self.digest["steps"]]
+                )
+            ):
+                raise ValueError("A sample subset requires an explicit selection")
+            if self.scope is not None:
+                if query.scope and set(query.scope) != set(self.scope):
+                    raise ValueError("Analysis differs from selected samples")
+                query = AnalysisRequest.model_validate(
+                    {**query.model_dump(), "scope": self.scope}
+                )
             analysis = research_ops.analyze(self.digest, query)
             self.analyses[analysis.id] = analysis.model_dump()
             return {
@@ -414,7 +435,13 @@ class Session:
                 "excluded": analysis.dataset.exclusions,
             }
         if name == "list_calculations":
-            return {"steps": roster(self.digest)}
+            return {
+                "steps": [
+                    s
+                    for s in roster(self.digest)
+                    if self.scope is None or s["key"] in self.scope
+                ]
+            }
         if name == "get_research_context":
             return {"notes": self.digest.get("research", {})}
         if not isinstance(query, (Read, Steps)):
@@ -524,14 +551,15 @@ def augment(
 ) -> dict:
     from . import explain
 
-    session = Session(digest, progress)
-    if not session.steps:
-        return {}
     history = messages[2:] if len(messages) > 2 else []
     question = (
         history[-1]["content"] if history else "首次解读。仅当质量问题需要原文判断时补充检索。"
     )
     if re.fullmatch(r"(你好|您好|在吗|hi|hello)[？?!！。\s]*", question, re.IGNORECASE):
+        return {}
+    scope = discussion.sample_scope(digest, question) if history else None
+    session = Session(digest, progress, scope)
+    if not session.steps and not any(s.get("state") == "succeeded" for s in digest["steps"]):
         return {}
     # Use a compact roster on repeated planning requests.
     columns = ("key", "task", "solvent", "method", "basis", "state", "scientific_status")
@@ -551,7 +579,11 @@ def augment(
                             if field not in UNITS and type(value) in (float, int)
                         },
                     },
-                    "roster": [[s.get(k) for k in columns] for s in digest["steps"]],
+                    "roster": [
+                        [s.get(k) for k in columns]
+                        for s in digest["steps"]
+                        if scope is None or s["key"] in scope
+                    ],
                     "research": digest.get("research", {}),
                     "display_context": digest.get("display_context"),
                     "research_memory": digest.get("research_memory", {}),
@@ -752,3 +784,61 @@ def augment(
             "events": session.events,
         },
     }
+
+
+def proposed_read(kind: str, keys: list[str], digest: dict, results: list[dict]) -> dict | None:
+    """Bind an advisory call to the same schema and addressable records as execution."""
+    from .research_data import build_snapshot, select_dataset
+
+    if not keys or kind == "duplicate_key":
+        return None
+    session = Session(digest, None)
+    if any(key not in session.steps for key in keys):
+        return None
+    sections = {
+        "stationary": "frequencies",
+        "state_identity": "excited_states",
+        "geometry": "geometry",
+        "dependency": "geometry",
+    }
+    fields = {
+        "unit": ["units"],
+        "condition": list(discussion.CONDITION_FIELDS),
+        "review": ["issues", "scientific_status"],
+        "independent": ["geometry_from", "after", "geometry_check"],
+        "identity": ["input_conflicts"],
+        "termination": ["termination", "analysis_status"],
+    }
+    tool = "compare_results"
+    args: dict = {"steps": keys}
+    try:
+        if kind == "condition" and len(results) == 1:
+            query = AnalysisRequest.model_validate(
+                {**results[0]["request"], "group_by": "condition"}
+            )
+            if results[0]["request"]["group_by"] is not None:
+                return None
+            data = select_dataset(build_snapshot(digest), query)
+            if len({r.group for r in data.rows}) < 2:
+                return None
+            if query.scope and set(query.scope) != set(keys):
+                return None
+            tool = "analyze_results"
+            args = query.model_dump()
+        elif kind in sections:
+            tool = "get_section"
+            args["section"] = sections[kind]
+        elif kind in fields:
+            present = [f for f in fields[kind] if any(f in session.steps[k] for k in keys)]
+            if not present:
+                return None
+            args["fields"] = present
+        else:
+            return None
+        schema = TOOLS[tool][0]
+        return {
+            "tool": tool,
+            "arguments": schema.model_validate(args).model_dump(exclude_none=True),
+        }
+    except ValueError:
+        return None

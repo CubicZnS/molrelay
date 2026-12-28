@@ -409,6 +409,7 @@ def save_followup(
         "research_results": record.get("research_results", []),
         "writer_usage": record.get("writer_usage"),
         "local_fallback": record.get("local_fallback"),
+        "publication": record.get("publication"),
         "conflicts": record.get("conflicts", []),
         "next_steps": record.get("next_steps", []),
         "saved": saved,
