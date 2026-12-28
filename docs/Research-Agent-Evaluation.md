@@ -174,3 +174,10 @@ and saved palette green; reopening kept it and still showed one conflict
 notice. There were no page exceptions. Screenshot `/private/tmp/m6-panel.png`
 (1230 × 890) was reviewed. This does not substitute for native WebKit or
 physical Gaussian validation.
+
+The first M6 push exposed two Windows-only test decode errors (cp1252
+`read_text()` without an encoding). Commit `ef80c16` added UTF-8 encodings in
+`tests/test_research_replay.py` and `tests/test_panel.py`. Validate MolRelay
+run [52305648556](https://github.com/CubicZnS/molrelay/actions/runs/52305648556)
+then completed success on both `windows-latest` and `macos-latest`: 277 tests,
+Ruff, format check, mypy, compileall and each platform's demo steps.
