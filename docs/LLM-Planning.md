@@ -397,7 +397,64 @@ follow_basis；plan-v2 顶层只可有 version/label/summary/checks/variants/par
   且按钮显示；点击后到底并隐藏；digest→reasoning→text→完成、followup 发送→流式→完成均
   贴底；流式中滚到顶按钮显示，继续生成不抢滚动，点击后恢复贴底。无异常。219 tests OK，
   ruff/format、mypy、compileall、node --check 通过。
+## 检索活动流与上下文修正（build 79）
+
+- 初始解读与每条追问的答案中新增「检索过程」时间线：每轮检索规划（思考）、工具调用
+  （查看步骤清单／搜索日志／读取日志等，附 steps、文件、query、行号）和读取文件（step ·
+  file）按发生顺序逐行流式出现；完成时显示调用数与文件数。`retrieval.events` 随 record
+  保存，打开旧讨论时可从 `retrieval.trace` / sources 回退重建。
+- 最终回答的 system prompt 现在明确 `<retrieval>` 是本轮模型自己主动调用只读工具取得的
+  结果（能按需读取当前任务或批次的成功回传文件，不能访问任意路径），修正“模型否认自己可以
+  读取文件”的答复。build 79 曾在 4 轮 planner 用尽时设置 notice；build 81 已取消这些固定上限（见下）。
+- 无头 Chrome 合成流式测试：旧记录回退、events 恢复、初始 digest→retrieval→reasoning→text→完成、
+  追问检索行数、最终保存的 events 均通过且无 JS 异常。227 tests、ruff check/format、mypy、
+  compileall、node --check 均通过；build 79 已安装到 ~/Applications/MolRelay.app。
+
+## 「检索过程」并入「思考过程」（build 80）
+
+- 去掉单独的「检索过程」标题块，把时间线列表放进原 `#insightReasoning`（summary 仍为
+  「思考过程」）。块内依次是 round/tool/file 行、`N 次调用 · M 个文件` 计数行，以及用同样行
+  格式呈现的 `◇ 思考 · <reasoning>`；reasoning 流式时块保持展开，无检索的旧行为仍可折叠预览。
+- 删除答案下方的「证据来源 · n 个片段 · n 次检索」整块（初始和追问都不再调用
+  `renderAnswerSources`，`#insightSources` 移除）；正文里的 `[G1]` 保留为普通文本。
+  `retrieval.notice` 移到合并后的思考过程块底部，显示工具截断提示。
+- 验证：227 tests、ruff check/format、mypy、compileall、node --check 通过；无头 Chrome（1240×850）
+  验证恢复旧 state 后的合并块、初始流式 retrieval→reasoning→text、追问流式、证据来源不存在、
+  无 JS 异常；截图 `/private/tmp/molrelay79-merged.png`（合成 fixture）。build 80 已安装。
+
+## 检索额度交给模型（build 81）
+
+- 用户指出：是否继续检索、是否重复查询应由模型判断，固定的 4 轮 / 12 次调用 / 24,000 字符 / 150 秒
+  预算会把真实的查询需求提前截断（15:32 那轮就因字符预算用尽，v2-c003 的 geometry 摘录被截断）。
+  build 81 删除了 `ROUNDS` / `CALLS` / `BUDGET` 及 `Session.deadline` / `remaining`，也删除了
+  64 文件与 80 摘录计数上限；planner 现在一直调用直到自己返回无 tool_calls 的 DONE，最终回答才继续。
+- 保留 128 MB 单文件大小上限、HTTP 请求超时、单次 excerpt 的窗口文本上限；`notice` 只在工具错误或
+  摘录确实被截断时出现，不再有“检索轮数上限”的正常停机。PLAN 提示明确说没有固定轮数/字符 quota，
+  由模型决定何时足够。
+- 验证：更新 tests/test_log_tools.py（6 轮才停也接受，notice 为空；旧的 `remaining=0` 断言改为
+  继续读取）；full suite、ruff、mypy、compileall、node --check 通过。
+
+## 根因修复：证据选择与绘图契约（build 82）
+
+- 用户指出不能只对“排名”这个问法加关键词。根因一在 `discussion.select_evidence`：
+  `views == ["thermochemistry"]` 会把所有 TD 行过滤掉，`views == ["transitions"]` 又把
+  optfreq 行过滤掉；词触发很脆，一个“排名”就让排名所需的波长数据消失。现改为 views
+  只决定增加哪些重字段（excitations / conformer 等），任何 views 都保留全部 step 的紧凑行
+  （含 strongest_transition/state）并总是附 strongest_by_condition。显式 step key 过滤保留。
+- 根因二是绘图标记契约不一致：`OUTPUT_GUIDE` 只说明单个纵轴列，渲染器只匹配单列，但模型
+  会自然写 `[[plot:bar:2,3,4,5,6]]` 说明分组对比，结果它变成字面段落且模型仍称已渲染。
+  build 82 支持逗号分隔多列的分组柱状图/多系列折线（缺失用 NaN 跳过不补零、带图例），
+  prompt 补了该语法。已有旧回答的该标记也能重新渲染。
+- 根因三：模型把上一轮的“数据未取到”当成事实。每轮 evidence 加 `selection_note`，system
+  prompt 明确每轮从当前 digest 重新选择、不得沿用旧缺失说法；并规定态编号必须取
+  strongest_transition.state（修复“多为 S5/排名2起 S5”与实际 S4/S1 不符）。
+- 验证：`test_transition_lookup_and_free_energy_references` 增“排名”仍返回 3 个 TD 行及
+  strongest_by_condition；prompt 断言 selection_note/不得沿用；无头 Chrome 真实 state 确认
+  `[[plot:bar:2,3,4,5,6]]` 渲染为 5 系列（18 个非缺失柱、5 图例）无异常，227 tests、
+  ruff、mypy、compileall、node --check 全过。
+
 ## 范围与未完成
+
 
 - 本切片只接了单分子 ChemDraw MOL/CDXML/SMILES 结构；SDF 多记录选择/records/embed 未在
   规划 UI 暴露。多步自由依赖（`after`/`geometry_from` 任意图）未开放给模型；目前是

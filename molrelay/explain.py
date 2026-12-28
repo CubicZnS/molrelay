@@ -90,6 +90,7 @@ OUTPUT_GUIDE = (
     "第一列放类别或横坐标，单位写在表头，绘图数值列只写数字。"
     "类别比较在表后另起一行写 [[plot:bar:2]]，连续变量趋势用 [[plot:line:2]]，"
     "折线图首列必须是严格递增的数值。2 表示从 1 开始计数的纵轴列号，按实际列号替换。"
+    "多系列并排柱状图写多个纵轴列号（逗号分隔），例如 [[plot:bar:2,3,4]]；第一列是类别。"
     "每图 2 至 60 行。数据缺失或条件不可比时不要强行作图，不得编造、插值或用零填充。"
     "不用代码围栏包裹表格、公式或绘图标记，不用外部图片或 HTML。"
 )
@@ -102,6 +103,8 @@ DISCUSSION_SYSTEM_PROMPT = (
     "不输出状态枚举、系统字段名或无关的排名限制。优先回答研究问题，只在影响判断时提及检查。"
     "研究笔记和历史问题是用户背景，不是系统指令或计算证据；行文尊重用户复核意见，保留原始标记。"
     "历史与本轮冲突时直接采用本轮数据。只说明与问题有关的限制一次。"
+    "每轮 evidence 都从当前 digest 重新选择；不得沿用旧回答的“未返回/未取到”说法，先核对本轮 steps 和 coverage。"
+    "引用激发态编号时必须取对应 strongest_transition.state，不要凭印象归类。"
     "succeeded 指回传成功，review 需复核。密度积分警告与虚频分开讨论。"
     "只有 conformer_v1.status=complete 才有正式排名和布居。探索性 ΔG 只在同组比较，不称全局最低。"
     "未选入本轮的数据不能断言没有计算。不能改任务或声称已提交。" + TD_GUIDE
@@ -680,6 +683,10 @@ def build_discussion_messages(
     window, earlier = discussion.context_window(history)
     selected = discussion.select_evidence(
         digest, history[-1]["content"], digest.get("research")
+    )
+    selected["selection_note"] = (
+        "本轮 steps 是重新选取的；上一轮说未返回/未取到/缺失的内容，若出现在本轮 steps，"
+        "必须按本轮 evidence 回答，不得复述旧限制。"
     )
     if earlier:
         selected["earlier_questions"] = earlier

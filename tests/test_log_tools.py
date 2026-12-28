@@ -81,10 +81,8 @@ class RetrievalTests(unittest.TestCase):
             )
             self.session.execute("get_section", '{"steps":["calc"],"section":"excited_states"}')
             self.assertEqual(self.session.sources[-1]["start"], 2)
-            self.session.remaining = 0
-            self.assertTrue(
-                self.session.execute("read_log", '{"step":"calc","start":2}')["truncated"]
-            )
+            again = self.session.execute("read_log", '{"step":"calc","start":2}')["results"][0]
+            self.assertEqual(again["excerpts"][0]["start"], 2)
 
     def test_multiple_rounds_and_fallback(self):
         events = []
@@ -104,6 +102,14 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual(len(audit["sources"]), 2)
         self.assertIn("G2", messages[1]["content"])
         self.assertTrue(events[-1]["done"])
+        kinds = [event["kind"] for event in audit["retrieval"]["events"]]
+        self.assertEqual(kinds.count("tool"), 2)
+        self.assertEqual(kinds.count("file"), 1)
+        self.assertEqual(kinds[-1], "done")
+        detail = next(e["detail"] for e in audit["retrieval"]["events"] if e["kind"] == "tool")
+        self.assertIn("test", detail)
+        self.assertIn("主动调用只读工具", messages[0]["content"])
+        self.assertIn("不要否认本轮已完成的检索", messages[0]["content"])
         with patch.object(
             explain, "_post_json", side_effect=explain.ExplainError("unsupported")
         ):
@@ -155,16 +161,18 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual(state["turns"][0]["sources"], record["sources"])
         self.assertEqual(state["digest"], saved)
 
-    def test_hard_stop_on_repeated_calls(self):
+    def test_model_decides_when_to_stop_after_many_rounds(self):
         messages = [{"content": "system"}, {"content": "digest"}, {"content": "test"}]
-        with patch.object(
-            explain, "_post_json", return_value=completion("get_research_context", {})
-        ) as request:
-            tools.augment(
+        replies = [completion("get_research_context", {}) for _ in range(5)] + [completion()]
+        with patch.object(explain, "_post_json", side_effect=replies) as request:
+            audit = tools.augment(
                 messages,
                 DIGEST,
                 {"model": "demo", "endpoint": "https://example.invalid"},
                 "",
                 None,
             )
-        self.assertEqual(request.call_count, tools.ROUNDS)
+        self.assertEqual(request.call_count, 6)
+        self.assertEqual(len(audit["retrieval"]["trace"]), 5)
+        self.assertEqual(audit["retrieval"]["notice"], "")
+        self.assertNotIn("轮数上限", messages[1]["content"])

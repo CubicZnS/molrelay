@@ -167,16 +167,9 @@ def select_evidence(digest: dict, question: str, research: dict | None = None) -
             continue
         if solvents and s.get("solvent") not in solvents and step_key not in wanted:
             continue
-        if step_key not in wanted and views == ["transitions"] and s.get("task") != "td":
-            continue
-        if step_key not in wanted and views == ["thermochemistry"] and s.get("task") == "td":
-            continue
-        if (
-            step_key not in wanted
-            and views == ["quality"]
-            and s.get("scientific_status") == "normal"
-        ):
-            continue
+        # Views only add bulky detail (excitation arrays, conformer tables).
+        # They must not remove the compact per-step facts: a ranking question
+        # that happens to match one word would otherwise hide every TD row.
         row = {
             k: v
             for k, v in s.items()
@@ -194,6 +187,6 @@ def select_evidence(digest: dict, question: str, research: dict | None = None) -
             row["electronic"] = s["electronic"]
         rows.append(row)
     out["steps"] = rows
-    if not wanted and not state_ids and (not views or "transitions" in views):
+    if not wanted and not state_ids:
         out["strongest_by_condition"] = strongest_groups(rows)
     return out

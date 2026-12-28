@@ -1,6 +1,6 @@
 # MolRelay
 
-## Result discussions (panel build 78)
+## Result discussions (panel build 82)
 
 Save a goal, hypothesis, manual review and open questions for the
 current job or batch. Follow-ups use those notes and matching result fields
@@ -12,9 +12,16 @@ results for the current job or batch. Initial reading and follow-ups use the
 same read-only tools. The panel uses the existing authenticated mac-mini SSH
 connection for remote evidence. No Operator prompt is needed for those reads.
 The endpoint receives the question, research context, selected result fields
-and retrieved excerpts. Each source link opens numbered text saved locally.
+and retrieved excerpts. Excerpt text and line ranges remain in the saved record.
 Binary checkpoints are represented by formatted checkpoint files when available.
 See [read-only retrieval](Tech-Spec.md#read-only-retrieval) for limits.
+
+While a reading runs, its retrieval rounds, tool lookups, file reads and the
+model's reasoning share one expanded 「思考过程」 block. The separate 证据来源 list
+is no longer displayed. The same events stay with the saved answer and can be
+reopened later. The planner itself decides when retrieval is enough: there is no
+fixed round, call or excerpt-character budget. Compact per-step facts stay in
+every evidence view; grouped bar chart markers accept comma-separated columns.
 
 Press Enter to send and Shift+Enter to insert a newline in both chats.
 During reasoning the collapsed preview follows the last four lines.

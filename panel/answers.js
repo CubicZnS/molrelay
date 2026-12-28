@@ -100,6 +100,78 @@ function answerPlot(headers, rows, col, line) {
   return svg;
 }
 
+const ANSWER_SERIES_COLORS = ["var(--accent)", "#2d7a8a", "#b7651c", "#6b5aa8", "#3f7f50", "#a84a64"];
+
+function answerGroupedPlot(headers, rows, cols, line) {
+  const series = cols.map((col, index) => ({
+    label: headers[col],
+    values: rows.map(row => answerNumber(row[col])),
+    color: ANSWER_SERIES_COLORS[index % ANSWER_SERIES_COLORS.length],
+  }));
+  const values = series.flatMap(series => series.values).filter(Number.isFinite);
+  const low = line ? Math.min(...values) : Math.min(0, ...values);
+  const high = line ? Math.max(...values) : Math.max(0, ...values);
+  const width = Math.max(620, rows.length * 150 + 100);
+  const height = 290;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.style.minWidth = width + "px";
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", series.map(s => s.label).join(" / "));
+  function draw(tag, attrs, label) {
+    const child = document.createElementNS(svg.namespaceURI, tag);
+    for (const [k,v] of Object.entries(attrs)) child.setAttribute(k,v);
+    if (label != null) child.textContent = label;
+    svg.append(child);
+    return child;
+  }
+  const compact = n => String(n).length <= 9 ? String(n) : n.toExponential(3);
+  const left = 96, right = width - 22, top = 44, bottom = 236;
+  const y = n => high === low ? (top + bottom) / 2 : bottom - (n - low) / (high - low) * (bottom - top);
+  for (let i = 0; i <= (high === low ? 0 : 4); i++) {
+    const n = low + (high - low) * i / 4;
+    draw("line", {x1:78, x2:right, y1:y(n), y2:y(n), stroke:"var(--line-soft)"});
+    draw("text", {x:70, y:y(n) + 4, "text-anchor":"end"}, compact(Number(n.toPrecision(6))));
+  }
+  const step = (right - left) / rows.length;
+  if (line) {
+    for (const s of series) {
+      const points = s.values.map((v,i) => Number.isFinite(v)
+        ? [left + (i + .5) * step, y(v)].join(",") : null).filter(Boolean).join(" ");
+      draw("polyline", {points, fill:"none", stroke:s.color, "stroke-width":2});
+      s.values.forEach((v,i) => {
+        if (!Number.isFinite(v)) return;
+        const mark = draw("circle", {cx:left + (i + .5) * step, cy:y(v), r:4, fill:s.color});
+        const title = document.createElementNS(svg.namespaceURI, "title");
+        title.textContent = s.label + " · " + v;
+        mark.append(title);
+      });
+    }
+  } else {
+    const groupWidth = step * .82;
+    const barWidth = Math.max(6, Math.min(28, groupWidth / series.length - 2));
+    const span = barWidth * series.length + 2 * (series.length - 1);
+    rows.forEach((row,i) => {
+      const start = left + (i + .5) * step - span / 2;
+      series.forEach((s,si) => {
+        const n = s.values[i];
+        if (!Number.isFinite(n)) return;
+        const bar = draw("rect", {x:start + si * (barWidth + 2), y:Math.min(y(0), y(n)),
+          width:barWidth, height:Math.abs(y(0) - y(n)), rx:1, fill:s.color});
+        const title = document.createElementNS(svg.namespaceURI, "title");
+        title.textContent = String(row[0]).replace(/\*\*|`/g, "") + " · " + s.label + " · " + n;
+        bar.append(title);
+      });
+    });
+  }
+  rows.forEach((row,i) => {
+    const label = String(row[0]).replace(/\*\*|`/g, "");
+    draw("text", {x:left + (i + .5) * step, y:257},
+      label.length > 14 ? label.slice(0,13) + "…" : label);
+  });
+  return svg;
+}
+
 function answerTable(headers, separator, rows, plot) {
   const block = element("div", null, "answer-data");
   const scroll = element("div", null, "answer-scroll");
@@ -157,6 +229,27 @@ function answerTable(headers, separator, rows, plot) {
     controls.append(b);
   }
   block.append(controls,graph);
+  const plotCols = plot ? String(plot[2]).split(",").map(Number) : [];
+  const drawCols = plotCols.filter(n => Number.isInteger(n) && n >= 2 && n <= headers.length
+    && columns[n-1].some(Number.isFinite));
+  if (drawCols.length > 1) {
+    controls.style.display = "none";
+    const caption = element("figcaption");
+    appendInline(caption, drawCols.map(n => headers[n-1]).join("  /  ") + "  /  " + headers[0]);
+    const frame = element("div", null, "answer-scroll");
+    frame.append(answerGroupedPlot(headers, rows, drawCols.map(n => n-1), plot[1] === "line"));
+    const legend = element("div", null, "answer-legend");
+    drawCols.forEach((n,i) => {
+      const item = element("span", null, "answer-legend-item");
+      const swatch = element("i", null, "answer-swatch");
+      swatch.style.background = ANSWER_SERIES_COLORS[i % ANSWER_SERIES_COLORS.length];
+      item.append(swatch, document.createTextNode(headers[n-1].replace(/\*\*|`/g, "")));
+      legend.append(item);
+    });
+    frame.append(legend);
+    graph.replaceChildren(caption, frame);
+    return block;
+  }
   if (plot && numeric[Number(plot[2])-1] && Number(plot[2]) >= 2) {
     select.value = String(Number(plot[2])-1);
     show(line ? plot[1] : "bar");
@@ -213,7 +306,7 @@ function renderInsightMarkdown(target, text) {
           i++;
         }
         while (lines[i+1] === "") i++;
-        const plot = /^\[\[plot:(bar|line):(\d+)\]\]$/.exec(lines[i+1] || "");
+        const plot = /^\[\[plot:(bar|line):(\d+(?:\s*,\s*\d+)*)\]\]$/.exec(lines[i+1] || "");
         if (plot) i++;
         root.append(answerTable(headers,separator,rows,plot));
         continue;
@@ -236,17 +329,21 @@ function submitChatOnEnter(event) {
 }
 
 function updateThinking(block, text, live) {
-  block.hidden = !text;
+  const activity = block.querySelector(".answer-activity");
+  const hasActivity = Boolean(activity && !activity.hidden);
+  block.hidden = !text && !hasActivity;
   const pre = block.querySelector("pre");
   pre.textContent = text;
+  const row = block.querySelector(".insight-thinking-row");
+  if (row) row.hidden = !text;
   let preview = block.querySelector(".thinking-preview");
   if (!live || !text) {
     preview?.remove();
-    block.open = false;
+    block.open = hasActivity;
     return;
   }
   if (!preview) {
-    block.open = false;
+    if (!hasActivity) block.open = false;
     preview = element("span", null, "thinking-preview");
     preview.setAttribute("aria-hidden", "true");
     preview.append(element("span"));
@@ -256,13 +353,31 @@ function updateThinking(block, text, live) {
   preview.firstChild.textContent = text.trimEnd().slice(-2400);
 }
 
-function appendThinking(parent, message, className) {
-  if (!message.reasoning) return;
+function appendThinking(parent, message, className, activity) {
+  const list = Array.isArray(activity) ? activity : null;
+  const actions = list ? list.filter(event => event && ["tool", "file"].includes(event.kind)) : [];
+  const notice = message.meta?.retrieval?.notice || "";
+  if (!message.reasoning && !actions.length && !notice) return;
   const block = element("details", null, className);
-  block.append(element("summary", t("思考过程")), element("pre"));
+  block.append(element("summary", t("思考过程")));
+  if (list) {
+    const host = element("div", null, "answer-activity");
+    renderInsightActivity(host, list, notice);
+    block.append(host);
+    const row = element("div", null, "insight-activity-row insight-thinking-row");
+    const mark = element("span", "◇", "insight-activity-icon");
+    mark.setAttribute("aria-hidden", "true");
+    row.append(mark, element("span", t("思考"), "insight-activity-kind"),
+      element("span", "·", "insight-activity-sep"),
+      element("pre", null, "insight-activity-detail insight-reasoning-text"));
+    block.append(row);
+  } else {
+    block.append(element("pre"));
+  }
   updateThinking(block, message.reasoning, message.streaming && !message.text);
   if (!message.streaming) {
-    block.open = Boolean(message.reasoningOpen);
+    block.open = message.reasoningOpen == null
+      ? Boolean(actions.length || notice) : Boolean(message.reasoningOpen);
     block.ontoggle = () => { message.reasoningOpen = block.open; };
   }
   parent.append(block);
@@ -315,6 +430,103 @@ function renderAnswerSources(host, text, analysis) {
       return button;
     }));
   }
+}
+
+const RETRIEVAL_TOOL_LABELS = {
+  list_calculations: "查看步骤清单",
+  get_research_context: "查看研究背景",
+  compare_results: "对比步骤结果",
+  search_logs: "搜索日志",
+  read_log: "读取日志",
+  get_section: "读取日志章节",
+};
+
+// Progress payloads and saved retrieval.events share the same kind/detail shape.
+function insightActivityFromPayload(payload) {
+  if (!payload) return null;
+  if (payload.kind) return payload;
+  if (payload.done) return {kind: "done", calls: payload.calls, files: payload.files};
+  if (payload.file) return {kind: "file", step: payload.step, file: payload.file, files: payload.files};
+  if (payload.tool) return {kind: "tool", round: payload.round, tool: payload.tool, calls: payload.calls};
+  if (payload.round) return {kind: "round", round: payload.round, calls: payload.calls};
+  return null;
+}
+
+function insightActivityFor(analysis) {
+  const events = analysis?.retrieval?.events;
+  if (Array.isArray(events) && events.length) return events;
+  const trace = analysis?.retrieval?.trace;
+  if (!Array.isArray(trace) || !trace.length) return [];
+  // Older records stored only the call trace. Reconstruct a compact timeline.
+  const rebuilt = [];
+  let round = 0;
+  for (const call of trace) {
+    if (call.round && call.round > round) {
+      round = call.round;
+      rebuilt.push({kind: "round", round});
+    }
+    rebuilt.push({kind: "tool", tool: call.tool, round: call.round});
+  }
+  const seen = new Set();
+  for (const source of analysis.sources || []) {
+    const key = source.step + "\n" + source.file;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rebuilt.push({kind: "file", step: source.step, file: source.file});
+  }
+  rebuilt.push({kind: "done", calls: trace.length, files: analysis.retrieval.files});
+  return rebuilt;
+}
+
+function insightActivityRow(event) {
+  const row = element("div", null, "insight-activity-row");
+  row.dataset.kind = event.kind;
+  let glyph = "·";
+  let kind = "";
+  let detail = "";
+  if (event.kind === "round") {
+    glyph = "◇";
+    kind = t("思考");
+    detail = t("第 {n} 轮检索规划", {n: event.round});
+  } else if (event.kind === "tool") {
+    glyph = "⌕";
+    kind = t(RETRIEVAL_TOOL_LABELS[event.tool] || "检索");
+    detail = event.detail || "";
+    row.dataset.tool = event.tool || "";
+  } else if (event.kind === "file") {
+    glyph = "▤";
+    kind = t("读取文件");
+    detail = [event.step, event.file].filter(Boolean).join(" · ");
+  }
+  const mark = element("span", glyph, "insight-activity-icon");
+  mark.setAttribute("aria-hidden", "true");
+  row.append(mark, element("span", kind, "insight-activity-kind"));
+  if (detail) {
+    row.append(element("span", "·", "insight-activity-sep"), element("span", detail, "insight-activity-detail"));
+  }
+  return row;
+}
+
+function renderInsightActivity(host, events, notice = "") {
+  host.replaceChildren();
+  const all = Array.isArray(events) ? events : [];
+  const list = all
+    .filter(event => event && ["round", "tool", "file"].includes(event.kind));
+  const acted = list.some(event => event.kind === "tool" || event.kind === "file");
+  host.hidden = !acted && !notice;
+  if (host.hidden) return;
+  if (acted) {
+    const done = [...all].reverse().find(event => event && event.kind === "done") || {};
+    const calls = done.calls ?? list.filter(event => event.kind === "tool").length;
+    const files = done.files ?? new Set(list.filter(event => event.kind === "file")
+      .map(event => event.step + "\n" + event.file)).size;
+    const box = element("div", null, "insight-activity-list");
+    for (const event of list) box.append(insightActivityRow(event));
+    box.append(element("p", t("{calls} 次调用 · {files} 个文件", {calls, files}),
+      "insight-activity-count"));
+    host.append(box);
+  }
+  if (notice) host.append(element("p", t(notice), "turn-error"));
 }
 
 function retrievalLabel(payload) {

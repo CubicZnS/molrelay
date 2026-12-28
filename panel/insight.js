@@ -159,17 +159,14 @@ function insightTurnNode(turn) {
   assistant.className = "insight-turn assistant";
   const elapsed = insightElapsedText(turn.meta?.elapsed_seconds);
   if (elapsed) assistant.append(element("p", elapsed, "turn-meta model-elapsed"));
-  appendThinking(assistant, turn, "turn-reasoning");
+  const activity = Array.isArray(turn.activity) && turn.activity.length
+    ? turn.activity : insightActivityFor(turn.meta || {});
+  appendThinking(assistant, turn, "turn-reasoning", activity);
   if (turn.text) {
     const text = document.createElement("div");
     text.className = "insight-text";
     renderInsightMarkdown(text, turn.text);
     assistant.append(text);
-    if (!turn.streaming) {
-      const sources = element("div",null,"answer-sources");
-      renderAnswerSources(sources,text,turn.meta);
-      assistant.append(sources);
-    }
   }
   if (turn.error) assistant.append(element("p", turn.error, "turn-error"));
   if (turn.cancelled) assistant.append(element("p", t("讨论已取消。"), "turn-meta"));
@@ -327,7 +324,8 @@ function renderInsight(reply, options = {}) {
     return row;
   }));
   renderInsightMarkdown($("#insightText"), reply.analysis.text || "");
-  renderAnswerSources($("#insightSources"),$("#insightText"),reply.analysis);
+  renderInsightActivity($("#insightActivity"), insightActivityFor(reply.analysis || {}),
+    reply.analysis?.retrieval?.notice || "");
   if (!insightHistory.length && reply.analysis && reply.analysis.text) {
     insightHistory = [{role: "assistant", content: reply.analysis.text}];
   }
@@ -359,6 +357,7 @@ function restoreInsightState(state) {
   insightTurns = (Array.isArray(state.turns) ? state.turns : []).map(turn => ({
     question: turn.question || "", text: turn.text || "", reasoning: turn.reasoning || "",
     streaming: false, error: null, cancelled: false, meta: {model: turn.model, elapsed_seconds: turn.elapsed_seconds, usage: turn.usage, sources: turn.sources, retrieval: turn.retrieval},
+    activity: insightActivityFor({sources: turn.sources, retrieval: turn.retrieval}),
   }));
   insightStream = null;
   insightFollowStream = null;
@@ -463,7 +462,7 @@ function beginInsightLive(target) {
   insightFollowStream = null;
   insightRefreshQuestion = null;
   insightEvidenceRefreshed = false;
-  insightStream = {id: target.id, reasoning: "", text: "", digest: null};
+  insightStream = {id: target.id, reasoning: "", text: "", digest: null, activity: []};
   insightDialog.dataset.batch = target.id;
   insightDialog.dataset.kind = target.kind;
   setInsightTitle();
@@ -474,7 +473,7 @@ function beginInsightLive(target) {
   $("#insightInitial").hidden = true;
   $("#insightElapsed").textContent = "";
   $("#insightText").textContent = "";
-  $("#insightSources").replaceChildren();
+  renderInsightActivity($("#insightActivity"), []);
   $("#insightSaved").textContent = "";
   $("#insightEvidenceCode").textContent = "";
   $("#insightEvidence").open = false;
@@ -519,7 +518,7 @@ function showNoResult(job) {
   $("#insightInitial").hidden = true;
   $("#insightElapsed").textContent = "";
   $("#insightText").textContent = "";
-  $("#insightSources").replaceChildren();
+  renderInsightActivity($("#insightActivity"), []);
   $("#insightSaved").textContent = "";
   $("#insightEvidenceCode").textContent = "";
   $("#insightEvidence").open = false;
@@ -588,7 +587,7 @@ function sendInsightFollowup() {
   }
   const history = [{role: "user", content: value}];
   const turn = {question: value, text: "", reasoning: "", streaming: true,
-    reasoningOpen: false, error: null, meta: null};
+    reasoningOpen: null, error: null, meta: null, activity: []};
   insightTurns.push(turn);
   insightFollowStream = {turn, history};
   $("#insightInput").value = "";
@@ -604,8 +603,23 @@ function sendInsightFollowup() {
 window.insightProgress = function (payload) {
   if (!payload) return;
   if (payload.phase === "retrieval") {
-    if (insightFollowStream) setFollowHint(retrievalLabel(payload));
-    else if (insightStream) $("#insightLive").textContent = retrievalLabel(payload);
+    const event = insightActivityFromPayload(payload);
+    if (insightFollowStream) {
+      const turn = insightFollowStream.turn;
+      turn.activity = turn.activity || [];
+      if (event) turn.activity.push(event);
+      setFollowHint(retrievalLabel(payload));
+      if (event) renderInsightFollowups();
+    } else if (insightStream) {
+      insightStream.activity = insightStream.activity || [];
+      if (event) insightStream.activity.push(event);
+      $("#insightLive").textContent = retrievalLabel(payload);
+      if (event) {
+        renderInsightActivity($("#insightActivity"), insightStream.activity);
+        updateThinking($("#insightReasoning"), insightStream.reasoning, !insightStream.text);
+      }
+    }
+    chatSyncBottom(chatScrollState.insight);
     return;
   }
   if (operation === "resultFollowup" && insightFollowStream) {
@@ -776,6 +790,7 @@ window.insightOperatorResult = function (action, reply) {
       turn.text = String(analysis.text || "");
       turn.reasoning = String(analysis.reasoning_text || "");
       turn.meta = analysis;
+      turn.activity = insightActivityFor(analysis);
       turn.error = null;
       insightHistory = [...stream.history, {role: "assistant", content: turn.text}];
       insightEvidenceRefreshed = false;

@@ -488,7 +488,7 @@ of the same electronic state across solvents.
 
 ## Read-only retrieval
 
-Panel build 78 uses the existing authenticated mac-mini SSH identity and a
+Panel build 82 uses the existing authenticated mac-mini SSH identity and a
 bundled, fixed Python probe. The remote database connection uses SQLite
 `mode=ro`. Native panel actions `jobExplain`, `batchExplain` and `resultRefresh`
 accept an ID, never an executable, path or SQL. Queue writes and operator HTTP
@@ -500,10 +500,11 @@ request can select read-only functions for each answer. The planner receives
 a roster, research notes and recent messages. The final stream receives the
 digest or selected fields and retrieved evidence. Endpoints without compatible
 tool calling can still answer from summaries. The UI reports retrieval failures.
-Limits per answer are four planning rounds, twelve calls, 64 distinct files,
-80 excerpts and a 24,000-character excerpt budget. Each complete file is limited
-to 128 MB. The time budget checks between retrieval operations are independent
-of the final response timeout. Cancellation terminates the active bridge.
+The planner decides when the evidence is sufficient. It continues calling
+read-only tools until it returns no tool calls; there is no fixed round, call,
+file-count, excerpt-count or character budget per answer. Each complete file is
+limited to 128 MB. Each HTTP request still has a timeout. Cancellation
+terminates the active bridge.
 
 Allowed text includes job.log, job.gjf, summary.json, report.md, job.fchk and
 the delivered cube names. Files are checked against SHA-256 before cache reuse
@@ -512,3 +513,17 @@ can include optional `retrieval` metadata and `sources` (file, step, job ID,
 checksum, first and last line, text and a per-answer reference). The UI resolves
 references against that answer only. A matching reference establishes provenance
 of the excerpt, not validity of a scientific inference.
+
+`retrieval.events` records the ordered round / tool / file actions and a short
+literal call detail for the live activity timeline. The panel rebuilds the
+timeline from these saved events (older records fall back to `trace`).
+`notice` is reserved for real tool errors or excerpts still truncated (for
+example an over-long line). Build 80 renders the activity list and the reasoning
+text together inside the existing 思考过程 block (same title); the separate
+证据来源 block is removed, while snippets and provenance stay in the saved
+record. Build 81 removes the per-answer round/call/character caps so the planner
+itself decides when retrieval is complete. Build 82 makes evidence views
+additive: they only add bulky detail, never drop the compact per-step rows or
+`strongest_by_condition`; a `selection_note` restates that re-selected evidence
+wins over older “missing data” answers. Chart markers accept one or comma-
+separated numeric columns for grouped plots.

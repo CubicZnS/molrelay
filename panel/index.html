@@ -402,10 +402,15 @@
       <p id="insightElapsed" class="turn-meta model-elapsed"></p>
       <details id="insightReasoning" class="turn-reasoning" hidden>
         <summary data-i18n="思考过程">思考过程</summary>
-        <pre id="insightReasoningText"></pre>
+        <div id="insightActivity" class="answer-activity" hidden></div>
+        <div id="insightReasoningRow" class="insight-activity-row insight-thinking-row" hidden>
+          <span class="insight-activity-icon" aria-hidden="true">◇</span>
+          <span class="insight-activity-kind" data-i18n="思考">思考</span>
+          <span class="insight-activity-sep">·</span>
+          <pre id="insightReasoningText" class="insight-activity-detail insight-reasoning-text"></pre>
+        </div>
       </details>
       <div id="insightText" class="insight-text"></div>
-      <div id="insightSources" class="answer-sources"></div>
     </article>
     <p id="insightSaved" class="insight-saved"></p>
     <details id="insightEvidence"><summary data-i18n="查看证据摘要 (JSON)">查看证据摘要 (JSON)</summary><pre id="insightEvidenceCode"></pre></details>

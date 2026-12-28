@@ -459,3 +459,70 @@ during failures. A language switch must not advance the timestamp.
 - 规则/结果讨论两处对话：`#agentToBottom` / `#insightToBottom` 是 composer 上方的圆形下箭头（`.chat-to-bottom`，aria/title「回到底端」/“Back to bottom”）。`chatScrollState` + `chatAtBottom` / `chatRefreshBottom` / `chatSyncBottom` / `chatStickBottom` 用 scroll 事件与 ResizeObserver 维护贴底：初始解读的 digest/reasoning/text、追问流式和完成都保持 scrollTop=scrollHeight；用户上滚则 stick=false，不抢滚动并显示按钮，点击回到底端并恢复跟随。`renderInsight` 新 `{keepBottom:true}` 选项，成功/完成路径不再被 `scrollInsightTop()` 拉回顶部。
 - 验证：219 tests OK、ruff check/format、mypy、compileall、node --check 全过；无头 Chrome 用 48 步快照与已存 discussion：位置/按钮显示、流式贴底、上滚显示、点击回底、英文 aria 均通过，无异常。
 - Build77 安装：`/private/tmp/molrelay77.djJISj/MolRelay.app` → `~/Applications/MolRelay.app`，备份 `/private/tmp/MolRelay-build76-backup-1798437306.app`，旧 pid 23076 → 新 pid 25072，Info 77；装后 UI cmp 一致并用安装版无头 Chrome 复验。
+
+## 2026-12-28 · build 79：检索活动流与检索上下文修正
+
+- build 78 的只读检索新增活动事件：`log_tools.Session.activity` 把 round / tool / file / done
+  同时作为 `phase=retrieval` 进度发送给面板并存入 `retrieval.events`（tool 带 `describe_call` 的简短
+  detail）；build 79 在初始答案 `#insightActivity` 和每条追问的 assistant 气泡里流式画出「思考 ·
+  第 n 轮检索规划」「搜索日志 · …」「读取文件 · …」时间线，summary 显示调用数和文件数；旧记录
+  无 events 时从 trace/sources 回退重建。
+- `GUIDE` 明确 `<retrieval>` 是模型本轮主动调用只读工具取得的结果，并说明仅能读当前任务/批次的成功回传文件；
+  修复模型在“你能否自由读取文件”时否认自己可检索。4 轮 planner 轮数自然用尽也设 notice
+  「达到本轮检索轮数上限，结果可能不完整。」（for…else），不再只在时间/字符/12 次调用上限时提示。
+- 验证：unittest、ruff check/format、mypy、compileall、node --check；无头 Chrome 1240×850：旧 state 回退、
+  修改 events 恢复、初始 retrieval→reasoning→text→operatorResult、追问 events 与行数断言、无异常，截图
+  `/private/tmp/molrelay78-activity.png`（合成，不是实机）。
+- Build79 安装：`/private/tmp/molrelay79.6QPyO1/MolRelay.app` → `~/Applications/MolRelay.app`，备份
+  `/private/tmp/MolRelay-build78-backup-1798441773.app`，旧 pid 28053 → 新 pid 32136，Info 79；
+  安装版与构建/源文件 cmp 一致，codesign verify 通过。
+
+## 2026-12-28 · build 80：检索过程并入思考过程，删除证据来源块
+
+- 用户要求「检索过程」并入「思考过程」，格式向检索过程对齐，标题仍为「思考过程」，并删掉下面的
+  「证据来源」。`#insightActivity` 移进 `#insightReasoning`；不再创建 details.insight-activity 和
+  「检索过程 · n 次调用」summary，改为「思考过程」内直接呈现同一组 row 列表 + 计数行 + 用 row 呈现
+  的 reasoning（`◇ 思考 · <pre>`）；`updateThinking` 在 block 有活动时保持可见与展开（hash 判
+  hasActivity），跟随 reasoning 的流式预览仍保留给无活动块。
+- `renderAnswerSources` 不再被 insight 调用：`#insightSources` 和追问 `.answer-sources` 全删，
+  正文 [G1] 留在文本中。audit notice 改由 `renderInsightActivity(host, events, notice)` 放在
+  该块末尾；轮数/预算的 notice 文案仍显示。`sendInsightFollowup` 的 turn `reasoningOpen` 初始
+  改 null，最终有 activity 时默认展开。i18n 加 `{calls} 次调用 · {files} 个文件`。
+- 验证：227 tests、ruff check/format、mypy、compileall、node --check 通过；无头 Chrome 1240×850
+  覆盖 restore 后的合并块（row 5+thinking 1）、初始流式（digest→round→tool→file→reasoning→text→
+  operatorResult）、追问流式、notices、无 `.answer-sources/.answer-evidence`、无 JS 异常；截图
+  `/private/tmp/molrelay79-merged.png`。
+- Build80 安装：先 `/private/tmp/molrelay80.mkHb40`（pid 33663），补 notice-only 默认展开后重建为
+  `/private/tmp/molrelay80b.DaItVa/MolRelay.app` → `~/Applications/MolRelay.app`，备份
+  `/private/tmp/MolRelay-build79-backup-1798442708.app`，最终 pid 33792，Info 80；
+  安装版与源文件 cmp 一致，codesign verify 通过。
+
+## 2026-12-28 · build 81：取消固定检索上限，由模型决定停止
+
+- 用户反对按 4 轮/12 次/24k 字符等固定额度停止：「重复检索应该是模型问题，不应设限制，否则可能查不够」。
+  `molrelay/log_tools.py` 删 `ROUNDS/CALLS/BUDGET`、`Session.remaining/deadline`、64 文件/80 摘录上限；
+  `while True` 只在模型没有 tool_calls（DONE）或协议错误时结束。`PLAN` 明说没有固定 quota，由模型决定何时足够。
+  保留 128 MB 单文件、单请求超时与单次 excerpt 窗口；截断/错误 notice 保留。
+- 验证：test_hard_stop_on_repeated_calls 改为 5 轮 tool call 后 DONE → 6 次请求、notice 空、trace 5；
+  test_search_and_offsets 不再依赖 remaining；227 tests、ruff check/format、mypy、compileall 全过。
+- Build81 安装：`/private/tmp/molrelay81.rJlU4m/MolRelay.app` → `~/Applications/MolRelay.app`，备份
+  `/private/tmp/MolRelay-build80-backup-1798443796.app`，旧 pid 33792 → 新 pid 35449，Info 81；
+  安装版 log_tools.py 与源码 cmp 一致，codesign verify 通过。
+
+## 2026-12-28 · build 82：按根因修证据选择与绘图契约
+
+- 用户指出不能只对「排名」这个任务打补丁。根因一：`discussion.select_evidence` 的 views 过滤
+  （`views==["thermochemistry"]` 删 TD、`views==["transitions"]` 删 optfreq）让一个关键词决定
+  整行数据是否存在；改为 views 只增重字段，所有 step 的紧凑行（含 strongest_transition/state）
+  始终保留，总是附 strongest_by_condition；显式 step key 过滤仍保留。
+- 根因二：渲染器只认单列 `[[plot:(bar|line):N]]`，模型自然写多列 `[[plot:bar:2,3,4,5,6]]` 后
+  变成字面段落还自称已渲染。build 82 支持逗号多列分组柱/多系列折线（缺失 NaN 跳柱不补零、图例、
+  颜色），OUTPUT_GUIDE 补语法；旧信息也能补画。
+- 根因三：旧轮「未取到」被沿用；每轮 evidence 加 selection_note，DISCUSSION_SYSTEM_PROMPT 说明
+  每轮重新选择、不得沿用旧缺失说法；态编号必须取 strongest_transition.state。
+- 验证：test_transition_lookup_and_free_energy_references 增「排名」仍得 3 个 TD 行+strongest_by_condition；
+  prompt 断言 selection_note；无头 Chrome 真实 state 的 [[plot:bar:2,3,4,5,6]] 渲染为 5 系列（18 柱、
+  5 图例）无异常；227 tests、ruff、mypy、compileall、node --check 全过。
+- Build82 安装：`/private/tmp/molrelay82.31aPMm/MolRelay.app` → `~/Applications/MolRelay.app`，备份
+  `/private/tmp/MolRelay-build81-backup-1798445737.app`，旧 pid 35449 → 新 pid 39067，Info 82；
+  安装版三文件与源码 cmp 一致，codesign verify 通过。

@@ -138,6 +138,8 @@ class ResultDiscussionTests(unittest.TestCase):
         messages = explain.build_discussion_messages(digest, history)
         self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant", "user"])
         self.assertIn("<evidence>", messages[1]["content"])
+        self.assertIn("selection_note", messages[1]["content"])
+        self.assertIn("不得沿用", messages[0]["content"])
         self.assertIn("只依据", messages[0]["content"])
         self.assertEqual(messages[-1]["content"], "为什么？")
 
@@ -412,6 +414,10 @@ class ResultDiscussionTests(unittest.TestCase):
         self.assertEqual(rows[0]["strongest_transition"]["state"], 2)
         self.assertEqual(len(select_evidence(data, "v1-c001 的跃迁")["steps"]), 1)
         self.assertEqual(len(data["steps"][1]["excitations"]), 2)
+        ranking = select_evidence(data, "帮我按排名排一下")
+        self.assertEqual(len(ranking["steps"]), 3)
+        self.assertTrue(all("strongest_transition" in row for row in ranking["steps"]))
+        self.assertEqual(len(ranking["strongest_by_condition"]), 2)
 
     def test_research_is_isolated_and_old_answers_stay_out_after_refresh(self):
         target = {"kind": "batch", "id": self.job_id}

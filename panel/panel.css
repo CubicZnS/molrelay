@@ -684,6 +684,9 @@ html[data-theme="dark"] .views canvas { background: radial-gradient(circle at 50
 .answer-controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
 .answer-controls :is(select,button) { font-size: .75rem; padding: 4px 8px; max-width: 100%; }
 .answer-controls button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
+.answer-legend { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 4px; font-size: .72rem; color: var(--ink-soft); }
+.answer-legend-item { display: inline-flex; align-items: center; gap: 4px; }
+.answer-swatch { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; }
 .answer-data figure:not(:empty) { margin: 12px 0; padding: 12px; border: 1px solid var(--line); background: var(--paper-high); }
 .answer-data figcaption { font-weight: 600; }
 .answer-data svg { display: block; width: 100%; max-width: 760px; margin: auto; }
@@ -708,6 +711,16 @@ html[data-theme="dark"] .views canvas { background: radial-gradient(circle at 50
 details[open] > summary > .thinking-preview { display: none; }
 .insight-turn .model-elapsed, .agent-msg .model-elapsed { margin: 0; font-size: .72rem; color: var(--muted); }
 .answer-sources:empty { display: none; }
+.answer-activity:empty, .answer-activity[hidden] { display: none; }
+.insight-activity-list { display: grid; gap: 5px; margin: 4px 0 2px; padding-left: 12px; border-left: 2px solid var(--line); font-size: .74rem; color: var(--ink-soft); }
+.insight-activity-row { display: flex; align-items: baseline; gap: 5px; min-width: 0; line-height: 1.5; }
+.insight-activity-icon { flex: none; width: 1.1em; text-align: center; color: var(--muted); font-size: .82em; }
+.insight-activity-kind { flex: none; color: var(--ink); font-weight: 600; }
+.insight-activity-sep { flex: none; color: var(--muted); }
+.insight-activity-detail { min-width: 0; overflow-wrap: anywhere; color: var(--ink-soft); }
+.insight-activity-count { margin: 2px 0 0; color: var(--muted); font: .62rem/1.4 var(--mono); }
+.insight-thinking-row { align-items: flex-start; }
+.insight-turn .turn-reasoning pre.insight-reasoning-text { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; border: 0; background: none; font: .68rem/1.55 var(--mono); white-space: pre-wrap; }
 .answer-evidence { margin: 7px 0; padding-top: 8px; border-top: 1px solid var(--line-soft); font-size: .76rem; color: var(--ink-soft); }
 .answer-evidence summary { cursor: pointer; padding: 3px 0; }
 .answer-evidence details { margin: 5px 0 0 10px; }

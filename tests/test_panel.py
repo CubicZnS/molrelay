@@ -262,6 +262,19 @@ class PanelTest(unittest.TestCase):
             "chatSyncBottom(chatScrollState.insight)",
             (root / "insight.js").read_text(encoding="utf-8"),
         )
+        self.assertIn('id="insightActivity"', html)
+        self.assertLess(html.index('id="insightReasoning"'), html.index('id="insightActivity"'))
+        self.assertIn('id="insightReasoningRow"', html)
+        self.assertNotIn('id="insightSources"', html)
+        self.assertNotIn("renderAnswerSources", insight)
+        self.assertIn(
+            "function renderInsightActivity", (root / "answers.js").read_text(encoding="utf-8")
+        )
+        answers_source = (root / "answers.js").read_text(encoding="utf-8")
+        self.assertIn("function answerGroupedPlot", answers_source)
+        self.assertIn(r"\d+(?:\s*,\s*\d+)*", answers_source)
+        self.assertIn("insightActivityFromPayload", insight)
+        self.assertIn(".insight-activity-row", css)
         self.assertIn('studioShow("plan");', studio)
         self.assertIn('id="structureDialog"', html)
         self.assertIn('id="structureDialogConfirm"', html)
