@@ -174,14 +174,16 @@ class PanelTest(unittest.TestCase):
         )
 
     def test_research_details_in_initial_and_saved_followups(self):
-        js = Path("panel/insight.js").read_text()
+        js = Path("panel/insight.js").read_text(encoding="utf-8")
         self.assertEqual(js.count("renderResearchAnswer("), 2)
-        artifacts = Path("panel/artifacts.js").read_text()
+        artifacts = Path("panel/artifacts.js").read_text(encoding="utf-8")
         self.assertIn("appendResearchDetails(", artifacts)
         self.assertIn("artifacts: turn.artifacts", js)
-        self.assertIn("artifacts.js", Path("scripts/build-panel.sh").read_text())
+        self.assertIn(
+            "artifacts.js", Path("scripts/build-panel.sh").read_text(encoding="utf-8")
+        )
         self.assertIn("research_results: turn.research_results", js)
-        self.assertIn("source_version", Path("panel/answers.js").read_text())
+        self.assertIn("source_version", Path("panel/answers.js").read_text(encoding="utf-8"))
 
     def test_panel_motion_stays_restrained(self):
         root = Path("panel")

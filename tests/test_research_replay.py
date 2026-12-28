@@ -8,7 +8,9 @@ from unittest.mock import patch
 
 from molrelay import discussion, explain, local_results, log_tools
 
-CASES = json.loads((Path(__file__).parent / "fixtures/research/scenarios.json").read_text())
+CASES = json.loads(
+    (Path(__file__).parent / "fixtures/research/scenarios.json").read_text(encoding="utf-8")
+)
 SETTINGS = {"endpoint": "https://example.invalid", "model": "synthetic"}
 
 
