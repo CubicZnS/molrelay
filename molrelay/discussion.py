@@ -12,6 +12,7 @@ from .contracts import Strict
 
 class ResearchContext(Strict):
     goal: str = Field(default="", max_length=600)
+    preference: str = Field(default="", max_length=400)
     hypothesis: str = Field(default="", max_length=600)
     review: str = Field(default="", max_length=1200)
     questions: str = Field(default="", max_length=600)
@@ -173,7 +174,8 @@ def select_evidence(digest: dict, question: str, research: dict | None = None) -
         row = {
             k: v
             for k, v in s.items()
-            if k not in ("job_id", "electronic", "excitations") and v is not None
+            if k not in ("job_id", "electronic", "excitations", "artifact_versions")
+            and v is not None
         }
         if "solvent" in s:
             row["solvent"] = s["solvent"]

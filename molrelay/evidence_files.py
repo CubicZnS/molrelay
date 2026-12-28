@@ -72,24 +72,33 @@ def verified(path: Path, expected: str) -> bool:
         return hashlib.file_digest(f, "sha256").hexdigest() == expected
 
 
-def read_file(job: str, name: str) -> tuple[Path, str]:
+def read_file(job: str, name: str, required: str | None = None) -> tuple[Path, str]:
     if name not in TEXT or not re.fullmatch("[0-9a-f]{32}", job):
         raise ValueError("Invalid artifact")
     folder = local_results._root() / "evidence-cache" / job
     path = folder / name
     receipt = folder / (name + ".json")
     expected = (local_results._read_json(receipt) or {}).get("sha256", "")
-    if expected and verified(path, expected):
+    if expected and (not required or expected == required) and verified(path, expected):
         return path, expected
     local = local_results.local_path(job)
     if local and name in NAMES:
         summary = local_results._read_summary(local) or {}
         expected = summary.get("artifacts", {}).get(name, {}).get("sha256")
-        if expected and verified(local / name, expected):
+        if (
+            expected
+            and (not required or expected == required)
+            and verified(local / name, expected)
+        ):
             return local / name, expected
     header, _, data = fetch(name, job).partition(b"\n")
     sha = hashlib.sha256(data).hexdigest()
-    if not data or len(data) > 128_000_000 or sha.encode() != header:
+    if (
+        not data
+        or len(data) > 128_000_000
+        or sha.encode() != header
+        or (required and sha != required)
+    ):
         raise ValueError("Artifact integrity failure")
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:

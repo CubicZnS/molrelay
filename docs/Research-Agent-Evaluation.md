@@ -70,3 +70,30 @@ should generate one unseen variant per family, vary identifiers, ordering
 and units, and pre-register the expected outcome before the model sees it.
 The 30-case, three-repeat provider evaluation, cross-turn state refresh,
 cache behavior and production Windows validation remain separate gates.
+
+## Build 84 · M3 and M4
+
+Local suite: 262 tests. The synthetic 30-turn test alternates two source scopes.
+One source changes. One finding goes stale and one remains active. Other cases
+cover contested claims, corrections, empty goals, withdrawn preferences, legacy
+records, missing or unreadable sidecars, cancellation, two competing writes and
+a delayed answer. A stale analysis is recomputed from its stored operation only.
+The sidecar is written before the discussion pointer. An interrupted write may
+leave an unreferenced file but cannot activate it. A missing sidecar restores
+manual notes only. A corrupt or newer sidecar blocks writes.
+
+The retrieval replay includes reordered parameters, partial summary projections,
+different offsets, long advancing chains, timeouts, injection text, target and
+source changes, corrupt extraction cache, mixed hits and misses. An identical
+successful search repeated with whitespace and key-order changes produced one
+source and stopped at round three. Five distinct pages reached round six and
+the planner completed normally. A repeated validated window required no new
+scan. When a legacy digest has no artifact checksum, full-file integrity must
+still be checked before reusing the window. Empty and failed reads are not
+persisted as evidence of absence. No live model latency estimate is inferred.
+
+The installed signed app's bridge was exercised across separate processes in
+an isolated settings directory with synthetic data: open, save notes, refresh,
+recalculate and reopen. Browser checks used the bundled panel source with a
+simulated native bridge at 1100 px light and 880 px dark. No production job or
+external provider was used. The M6 provider evaluation remains outstanding.

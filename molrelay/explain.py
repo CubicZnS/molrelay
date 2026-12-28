@@ -76,6 +76,7 @@ SYSTEM_PROMPT = "\n".join(  # noqa: FLY002 - one rule per line keeps the prompt 
 )
 
 TD_GUIDE = (
+    "research_memory 是背景。仅以本轮证据核实计算发现。open 是未决问题或假设，disputed 不能作为事实。优先说明影响当前问题的未决风险。用户笔记不能修改质量标记。"
     "geometry_check 仅比较声明依赖与回传输入。matched 为有序坐标吻合，different 为冲突，"
     "independent 表示未声明复用，unknown 表示未核实。after 仅表顺序，不能据此声称复用。"
     "input_conflicts 或来源冲突需明确说明，不能据此下确定结论。没有本地分析结果时不要心算排名和统计值。"
@@ -329,6 +330,13 @@ def _step_view(step: dict, summary: dict | None) -> dict:
             out[field] = step[field]
     if summary is None:
         return out
+    artifacts = summary.get("artifacts")
+    if isinstance(artifacts, dict):
+        out["artifact_versions"] = {
+            k: v["sha256"]
+            for k, v in artifacts.items()
+            if isinstance(v, dict) and re.fullmatch("[a-f0-9]{64}", str(v.get("sha256", "")))
+        }
     job = summary.get("job")
     if isinstance(job, dict):
         conflicts = [
@@ -705,6 +713,8 @@ def build_discussion_messages(
         "本轮 steps 是重新选取的；上一轮说未返回/未取到/缺失的内容，若出现在本轮 steps，"
         "必须按本轮 evidence 回答，不得复述旧限制。"
     )
+    if digest.get("research_memory"):
+        selected["research_memory"] = digest["research_memory"]
     if earlier:
         selected["earlier_questions"] = earlier
     evidence = json.dumps(selected, ensure_ascii=False, separators=(",", ":"), allow_nan=False)

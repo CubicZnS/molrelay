@@ -554,7 +554,14 @@ html[data-theme="dark"] #studioPlanView.is-welcome .agent-composer { box-shadow:
 #insightArchive { margin: 12px 0 16px; }
 #insightArchive > summary { color: var(--ink-soft); font-size: .84rem; cursor: pointer; }
 #currentFindings { border-block: 1px solid var(--line); padding: 16px 0; font-size: .9rem; }
-#researchNotes { border-bottom: 1px solid var(--line); padding: 10px 0; margin-bottom: 10px; }
+#researchEntries { display: grid; gap: 8px; margin: 9px 0; overflow-wrap: anywhere; font-size: .8rem; }
+#researchEntries article { padding: 8px 0; border-top: 1px solid var(--line-soft); }
+#researchEntries p { white-space: pre-wrap; margin: 6px 0; line-height: 1.5; }
+#researchEntries small { color: var(--ink-soft); }
+#researchEntries button { font-size: .76rem; margin: 2px 4px 2px 0; }
+#researchEntries textarea { width: 100%; font: inherit; min-height: 4rem; resize: vertical; }
+#researchMemory > summary { font-size: .87rem; font-weight: 600; cursor: pointer; }
+#researchMemory, #researchNotes { border-bottom: 1px solid var(--line); padding: 10px 0; margin-bottom: 10px; }
 #researchNotes summary { font-size: .87rem; font-weight: 600; cursor: pointer; }
 #researchForm { display: grid; gap: 10px; padding: 14px 0 4px; }
 #researchForm label { display: grid; gap: 5px; font-size: .78rem; }

@@ -501,7 +501,7 @@ a roster, research notes and recent messages. The final stream receives the
 digest or selected fields and retrieved evidence. Endpoints without compatible
 tool calling can still answer from summaries. The UI reports retrieval failures.
 The planner decides when the evidence is sufficient. It continues calling
-read-only tools until it returns no tool calls; there is no fixed round, call,
+read-only tools until it returns no tool calls or the panel 84 stall guard fires. There is no fixed round, call,
 file-count, excerpt-count or character budget per answer. Each complete file is
 limited to 128 MB. Each HTTP request still has a timeout. Cancellation
 terminates the active bridge.
@@ -548,3 +548,20 @@ establish a stationary point, comparable reference or shared state identity.
 The writer references result IDs. Local rendering owns numbers, citations,
 coverage, table and restrictions. On invalid output retry once then show only
 local results. No unchecked quantitative draft is streamed for this path.
+
+## Panel 84 · research memory and retrieval
+
+A discussion revision points to a target-bound research-state-v1 JSON file.
+Use the existing atomic JSON writer, serialize commits by target and compare
+the revision captured before analysis. Commit the discussion pointer last.
+Unsupported or corrupt state is read-only. Only user notes seed legacy state.
+Scientific results retain source dependencies. Stale and superseded findings
+cannot support future answers. Recalculation uses a stored request by ID only.
+Model proposals are questions or hypotheses, never operator actions or facts.
+All edits are local. No controller or worker API changes.
+
+Within a turn deduplicate normalized tool calls and snippets. Between turns
+reuse only versioned, integrity-checked extractions. Distinguish pending,
+found, absent, unavailable and truncated. Stop after two consecutive rounds
+with no new evidence, viable range or pagination progress. Keep advancing
+long searches and retain partial results and original cancellation semantics.

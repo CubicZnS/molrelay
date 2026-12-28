@@ -459,6 +459,7 @@ function renderAnswerSources(host, text, analysis) {
 }
 
 const RETRIEVAL_TOOL_LABELS = {
+  propose_note: "记录待验证问题",
   list_calculations: "查看步骤清单",
   get_research_context: "查看研究背景",
   compare_results: "对比步骤结果",
@@ -518,7 +519,9 @@ function insightActivityRow(event) {
   } else if (event.kind === "tool") {
     glyph = "⌕";
     kind = t(RETRIEVAL_TOOL_LABELS[event.tool] || "检索");
-    detail = event.detail || "";
+    const statuses = {pending:"尚未查",found:"查到",absent:"未找到",unavailable:"不可读取",truncated:"被截断"};
+    const steps = Object.entries(event.by_step || {}).map(([key, value]) => key + " " + t(statuses[value]));
+    detail = [event.detail, steps.join(" / ") || (statuses[event.status] && t(statuses[event.status]))].filter(Boolean).join(" · ");
     row.dataset.tool = event.tool || "";
   } else if (event.kind === "file") {
     glyph = "▤";

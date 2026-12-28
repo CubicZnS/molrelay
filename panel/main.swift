@@ -473,12 +473,16 @@ final class Panel: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
             body["target"] = ["kind": kind, "id": id]
             body["research"] = notes
+            if let edit = request["edit"] as? [String: String] { body["edit"] = edit }
+            if let revision = request["revision"] as? String { body["revision"] = revision }
         case "resultFollowup":
             guard let digest = request["digest"] as? [String: Any],
                   let history = request["history"] as? [[String: Any]] else {
                 return finish(["error": L("结果讨论参数无效。", "Invalid result discussion parameters.")])
             }
             body["digest"] = digest
+            if let revision = request["revision"] as? String { body["revision"] = revision }
+            if let id = request["recompute"] as? String { body["recompute"] = id }
             body["history"] = history
         case "resultOpen":
             guard let target = request["target"] as? [String: Any],

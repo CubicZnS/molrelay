@@ -220,7 +220,7 @@ researchForm.oninput = () => {
 researchForm.onsubmit = event => {
   event.preventDefault();
   if (operation || !insightTarget || !insightReply) return;
-  send("resultContext", {target: insightTarget, research: Object.fromEntries(new FormData(researchForm))});
+  send("resultContext", {target: insightTarget, revision: insightReply.revision, research: Object.fromEntries(new FormData(researchForm))});
 };
 
 function inspectResearch(id) {
@@ -251,7 +251,68 @@ function updateArchive(reply) {
   })));
 }
 
+function renderResearchMemory(reply) {
+  const box = $("#researchMemory");
+  const host = $("#researchEntries");
+  host.replaceChildren();
+  box.hidden = !reply.memory && !reply.memory_warning;
+  if (box.hidden) return;
+  if (reply.memory_warning) {
+    box.open = true;
+    host.append(element("p", t(reply.memory_warning), "turn-error"));
+    return;
+  }
+  const status = {supported:"已核算", open:"待验证", disputed:"有异议", stale:"依据已更新", superseded:"已修订"};
+  const labels = {finding:"计算发现", risk:"注意事项", question:"待解决的问题", hypothesis:"待验证的假设",
+    goal:"研究目标", review:"人工复核意见", preference:"偏好"};
+  const origins = {model:"模型", user:"用户", program:"本地核算"};
+  const items = [...reply.memory.items].reverse();
+  if (!items.length) host.append(element("small",t("还没有研究记录")));
+  for (const item of items) {
+    const entry = element("article");
+    const parts = [labels[item.kind],item.status === "supported" ? "" : origins[item.origin],item.note_field && item.status === "open" ? "" : status[item.status],item.reason];
+    entry.append(element("small",[...new Set(parts.filter(Boolean))].map(v => t(v)).join(" · ")),element("p",item.text));
+    function button(label, fn) {
+      const b = element("button",t(label),"quiet");
+      b.type = "button";
+      b.onclick = () => {
+        if (operation || insightReply !== reply) return;
+        if (researchDirty) return inspectResearch("#researchNotes");
+        fn(b);
+      };
+      entry.append(b);
+    }
+    function update(action, text = "") {
+      send("resultContext", {target: insightTarget, revision: reply.revision,
+        research: reply.research || {}, edit: {id:item.id,action,text}});
+    }
+    if (item.status === "stale" && item.request) {
+      button("重新核算", () => {
+        if ($("#insightInput").value.trim()) return setFollowHint(t("请先保留或发送当前草稿。"),true);
+        $("#insightInput").value = t("重新核算") + " · " + item.request.field;
+        sendInsightFollowup(item.id);
+      });
+    } else if (item.note_field && item.status !== "superseded") {
+      button("编辑背景", () => inspectResearch("#researchNotes"));
+    } else if (!["superseded","stale"].includes(item.status)) {
+      if (item.kind === "finding" && item.status !== "disputed") button("质疑", () => update("dispute"));
+      button("更正", b => {
+        b.disabled = true;
+        const field = element("textarea");
+        field.maxLength = 600;
+        field.placeholder = t("写下更正意见");
+        entry.append(field);
+        button("保存更正", () => { if (field.value.trim()) update("correct",field.value); });
+        field.focus();
+      });
+      button("关闭记录", () => update("close"));
+    }
+    host.append(entry);
+  }
+}
+
 function showResearch(reply) {
+  renderResearchMemory(reply);
   const notes = reply.research || {};
   $("#researchNotes").hidden = false;
   if (!researchDirty) {
@@ -261,6 +322,11 @@ function showResearch(reply) {
   const context = element("button", t("研究背景"), "quiet");
   context.onclick = () => inspectResearch("#researchNotes");
   meta.append(context);
+  if (reply.memory || reply.memory_warning) {
+    const entries = element("button", t("研究记录"), "quiet");
+    entries.onclick = () => inspectResearch("#researchMemory");
+    meta.append(entries);
+  }
   updateArchive(reply);
   if (insightTurns.length) {
     const latest = element("button",t("查看最近追问"),"quiet");
@@ -352,7 +418,7 @@ function restoreInsightState(state) {
     ? state.target : (digest.target && digest.target.id ? digest.target : {kind: "batch", id: digest.batch.id});
   insightTarget = {kind: target.kind === "job" ? "job" : "batch", id: target.id};
   const initial = state.initial && typeof state.initial === "object" ? state.initial : {text: ""};
-  insightReply = {digest, research: state.research, evidence_start: state.evidence_start, analysis: initial, saved: state.saved || "", local_paths: state.local_paths || []};
+  insightReply = {digest, revision: state.revision, memory:state.memory, memory_warning:state.memory_warning, research: state.research, evidence_start: state.evidence_start, analysis: initial, saved: state.saved || "", local_paths: state.local_paths || []};
   insightHistory = Array.isArray(state.history) && state.history.length
     ? state.history.map(row => ({role: row.role, content: row.content}))
     : [{role: "assistant", content: initial.text || ""}];
@@ -455,6 +521,8 @@ function beginInsightLive(target) {
   researchDirty = false;
   $("#researchNotes").open = false;
   $("#researchNotes").hidden = true;
+  $("#researchMemory").hidden = true;
+  $("#researchEntries").replaceChildren();
   $("#researchStatus").textContent = "";
   setInsightSidebar(false);
   insightTarget = target;
@@ -500,6 +568,8 @@ function startResultDiscussion(target, fresh = false) {
 function showNoResult(job) {
   updateArchive(null);
   $("#researchNotes").hidden = true;
+  $("#researchMemory").hidden = true;
+  $("#researchEntries").replaceChildren();
   researchDirty = false;
   insightBatchNotice = "";
   setInsightSidebar(false);
@@ -568,7 +638,7 @@ function requestCancelInsight() {
   window.webkit.messageHandlers.cancelExplain.postMessage(null);
 }
 
-function sendInsightFollowup() {
+function sendInsightFollowup(recompute = null) {
   if (operation) return;
   if (!insightReply || !insightHistory.length) {
     return setFollowHint(t("请先等待初始解读完成。"), true);
@@ -582,7 +652,7 @@ function sendInsightFollowup() {
     return;
   }
   if (!insightEvidenceRefreshed && insightDigestStale() && insightTarget?.kind === "batch") {
-    insightRefreshQuestion = value;
+    insightRefreshQuestion = {value, recompute};
     setFollowHint(t("队列已有新结果，正在读取最新证据…"));
     send("resultRefresh", {id: insightTarget.id});
     return;
@@ -597,7 +667,8 @@ function sendInsightFollowup() {
   renderInsightFollowups();
   chatStickBottom(chatScrollState.insight);
   syncInsightButtons();
-  const payload = {digest: insightReply.digest, history};
+  const payload = {digest: insightReply.digest, history, revision: insightReply.revision};
+  if (typeof recompute === "string") payload.recompute = recompute;
   if (insightEvidenceRefreshed) payload.refreshed = true;
   send("resultFollowup", payload);
 }
@@ -606,6 +677,14 @@ window.insightProgress = function (payload) {
   if (!payload) return;
   if (payload.phase === "retrieval") {
     const event = insightActivityFromPayload(payload);
+    if (event?.kind === "resolved") {
+      const stream = insightFollowStream?.turn || insightStream;
+      const previous = stream?.activity?.find(item => item.kind === "tool" && item.calls === event.calls);
+      if (previous) Object.assign(previous, {status:event.status, by_step:event.by_step});
+      if (insightFollowStream) renderInsightFollowups();
+      else if (insightStream) renderInsightActivity($("#insightActivity"), insightStream.activity);
+      return;
+    }
     if (insightFollowStream) {
       const turn = insightFollowStream.turn;
       turn.activity = turn.activity || [];
@@ -676,9 +755,11 @@ window.insightProgress = function (payload) {
 window.insightOperatorResult = function (action, reply) {
   if (action === "resultContext") {
     if (!reply.error) {
-      insightReply.research = reply.research;
-      researchDirty = Array.from(new FormData(researchForm)).some(([k,v]) => reply.research[k] !== v);
+      Object.assign(insightReply, reply);
+      renderResearchMemory(insightReply);
+      researchDirty = Array.from(new FormData(researchForm)).some(([k,v]) => (reply.research[k] || "") !== v);
     }
+    if (reply.error) inspectResearch("#researchNotes");
     $("#researchStatus").textContent = reply.error || t("已保存背景");
     return true;
   }
@@ -689,8 +770,8 @@ window.insightOperatorResult = function (action, reply) {
       return true;
     }
     if (reply.digest) {
-      insightReply.digest = reply.digest;
-      insightReply.evidence_start = 1 + 2 * insightTurns.length;
+      Object.assign(insightReply,reply);
+      insightReply.evidence_start = reply.evidence_start ?? 0;
       insightEvidenceRefreshed = true;
       renderInsight(insightReply);
       setFollowHint(t("证据已更新。"));
@@ -700,8 +781,8 @@ window.insightOperatorResult = function (action, reply) {
     if (question != null) {
       setTimeout(() => {
         if (operation) return;
-        $("#insightInput").value = question;
-        sendInsightFollowup();
+        $("#insightInput").value = question.value;
+        sendInsightFollowup(question.recompute);
       }, 0);
     }
     return true;
@@ -777,6 +858,7 @@ window.insightOperatorResult = function (action, reply) {
     const turn = stream.turn;
     turn.streaming = false;
     if (reply.cancelled) {
+      turn.text = "";
       turn.cancelled = true;
       setFollowHint(t("已停止生成。"));
     } else if (reply.code === "llm_config_required") {
@@ -784,6 +866,7 @@ window.insightOperatorResult = function (action, reply) {
       setFollowHint(turn.error, true);
       $("#insightInput").value = turn.question;
     } else if (reply.error) {
+      turn.text = "";
       turn.error = translateDiagnostic(reply.error);
       setFollowHint(turn.error, true);
       $("#insightInput").value = turn.question;
@@ -792,6 +875,11 @@ window.insightOperatorResult = function (action, reply) {
       turn.text = String(analysis.text || "");
       turn.reasoning = String(analysis.reasoning_text || "");
       turn.meta = analysis;
+      if (reply.memory) {
+        insightReply.memory = reply.memory;
+        insightReply.revision = reply.revision;
+        renderResearchMemory(insightReply);
+      }
       turn.activity = insightActivityFor(analysis);
       turn.error = null;
       insightHistory = [...stream.history, {role: "assistant", content: turn.text}];

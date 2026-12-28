@@ -1,6 +1,15 @@
 # MolRelay
 
-## Result discussions (panel build 83)
+## Result discussions (panel build 84)
+
+Open 研究记录 in the discussion sidebar to inspect local findings, unresolved
+checks, hypotheses and revisions. Edit the goal, manual review, open questions
+or preferences in 研究背景. Clearing a preference withdraws it. A correction
+is recorded as a user opinion. Recalculate an outdated analysis locally from
+its saved request without starting a new Gaussian job. Older discussions seed
+this view from user notes only. The panel never promotes past prose to facts.
+Current research context travels to the configured model with the question.
+Versioned state and verified excerpt caches stay under the settings directory.
 
 The read-only planner can request a local research-v1 analysis. Rankings,
 summaries, conversions, paired differences, correlations, regression and
@@ -29,8 +38,8 @@ See [read-only retrieval](Tech-Spec.md#read-only-retrieval) for limits.
 While a reading runs, its retrieval rounds, tool lookups, file reads and the
 model's reasoning share one expanded 「思考过程」 block. The separate 证据来源 list
 is no longer displayed. The same events stay with the saved answer and can be
-reopened later. The planner itself decides when retrieval is enough: there is no
-fixed round, call or excerpt-character budget. Compact per-step facts stay in
+reopened later. Retrieval stops on planner completion or two consecutive
+rounds without progress. New pages can continue without a fixed round cap. Compact per-step facts stay in
 every evidence view; grouped bar chart markers accept comma-separated columns.
 
 Press Enter to send and Shift+Enter to insert a newline in both chats.

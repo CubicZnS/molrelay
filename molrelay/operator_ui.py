@@ -18,7 +18,15 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, TypeAdapter, ValidationError
 
-from . import evidence_files, explain, local_results, log_tools
+from . import (
+    evidence_files,
+    explain,
+    local_results,
+    log_tools,
+    research_ops,
+    research_report,
+    research_state,
+)
 from .client import Client, Rejected, download_result
 from .contracts import WINDOWS_SLOTS, Id, Recovery, RecoveryAll, Strict, Submission, digest
 from .deck import Quantum, deck
@@ -873,10 +881,30 @@ def batch_explain(
     api: Client, batch_id: str, progress: Callable[..., None] | None = None
 ) -> dict:
     """Fetch per-step worker summaries, build the grounded digest and ask the LLM."""
+    expected = _revision({"kind": "batch", "id": batch_id})
     digest = _batch_digest(api, batch_id)
     if progress is not None:
         progress({"phase": "digest", "digest": digest})
-    return _explain_digest(digest, progress)
+    return _explain_digest(digest, progress, expected=expected)
+
+
+def _memory_view(state: dict | None) -> dict:
+    if not isinstance(state, dict):
+        return {}
+    return {
+        k: state[k]
+        for k in ("revision", "memory", "memory_warning", "evidence_start")
+        if k in state
+    }
+
+
+def _revision(target: dict) -> str:
+    return (local_results.load_discussion(target) or {}).get("revision", "")
+
+
+def _check_current(target: dict, expected: str) -> None:
+    if _revision(target) != expected:
+        raise local_results.Changed("讨论已更新，请重新打开讨论。")
 
 
 def result_refresh(
@@ -884,21 +912,42 @@ def result_refresh(
 ) -> dict:
     """Return the latest digest after queue changes, without calling the LLM."""
     batch_id = TypeAdapter(Id).validate_python(batch_id)
+    expected = _revision({"kind": "batch", "id": batch_id})
     digest = _batch_digest(api, batch_id)
-    local_results.replace_digest(digest)
+    updated = local_results.replace_digest(digest, expected=expected)
     if progress is not None:
         progress({"phase": "digest", "digest": digest})
-    return {"digest": digest}
+    return {"digest": digest, **_memory_view(updated)}
 
 
-def _explain_digest(digest: dict, progress: Callable[..., None] | None = None) -> dict:
+def _explain_digest(
+    digest: dict,
+    progress: Callable[..., None] | None = None,
+    paths: list[str] | None = None,
+    expected: str | None = None,
+) -> dict:
+    target = local_results._target_of(digest)
+    previous = local_results.load_discussion(target) or {}
+    if expected is None:
+        expected = previous.get("revision", "")
+    if previous.get("memory_warning"):
+        raise local_results.Changed(previous["memory_warning"])
+    evidence = digest
+    if previous:
+        m = research_state.Memory.model_validate(previous["memory"])
+        research_state.refresh(m, digest)
+        evidence = {
+            **digest,
+            "research": previous.get("research", {}),
+            "research_memory": research_state.context(m.model_dump()),
+        }
     api_key = explain.read_api_key()
     if not api_key:
         return {"error": "尚未配置大模型 API Key。", "code": "llm_config_required"}
     settings = explain.load_llm_settings()
     if progress is None:
         record = explain.analyze_digest(
-            digest, settings, api_key, retrieval=partial(log_tools.augment, progress=progress)
+            evidence, settings, api_key, retrieval=partial(log_tools.augment, progress=progress)
         )
     else:
         pending: dict = {"field": "", "parts": [], "last": time.monotonic()}
@@ -921,7 +970,7 @@ def _explain_digest(digest: dict, progress: Callable[..., None] | None = None) -
 
         try:
             record = explain.analyze_digest(
-                digest,
+                evidence,
                 settings,
                 api_key,
                 on_delta=send_delta,
@@ -929,8 +978,9 @@ def _explain_digest(digest: dict, progress: Callable[..., None] | None = None) -
             )
         finally:
             flush()
+    _check_current(target, expected)
     saved = _save_explanation(digest, record)
-    state = local_results.save_initial(digest, record, str(saved))
+    state = local_results.save_initial(digest, record, str(saved), paths, expected=expected)
     if progress is not None:
         progress({"phase": "done", "saved": str(saved)})
     return {
@@ -938,11 +988,13 @@ def _explain_digest(digest: dict, progress: Callable[..., None] | None = None) -
         "analysis": record,
         "saved": str(saved),
         "research": state["research"],
+        **_memory_view(state),
     }
 
 
 def job_explain(api: Client, job_id: str, progress: Callable[..., None] | None = None) -> dict:
     """Build a one-step evidence digest for a standalone result discussion."""
+    expected = _revision({"kind": "job", "id": job_id})
     info = api.request(f"/jobs/{job_id}")
     if not isinstance(info, dict) or not isinstance(info.get("job"), dict):
         raise PlanError("控制端没有返回该任务的信息。")
@@ -999,7 +1051,7 @@ def job_explain(api: Client, job_id: str, progress: Callable[..., None] | None =
     digest["target"] = {"kind": "job", "id": job_id}
     if progress is not None:
         progress({"phase": "digest", "digest": digest})
-    return _explain_digest(digest, progress)
+    return _explain_digest(digest, progress, expected=expected)
 
 
 def result_followup(request: dict, progress: Callable[..., None] | None = None) -> dict:
@@ -1024,6 +1076,11 @@ def result_followup(request: dict, progress: Callable[..., None] | None = None) 
     if target["id"] != batch["id"]:
         raise PlanError("讨论与结果不匹配。")
     state = local_results.load_discussion(target) or {}
+    expected = state.get("revision", "")
+    if request.get("revision", expected) != expected or state.get("memory_warning"):
+        raise local_results.Changed(
+            state.get("memory_warning") or "讨论已更新，请重新打开讨论。"
+        )
     # Only the locally persisted result can grant access to delivered job IDs.
     retrieval = None
     if state.get("target") == target:
@@ -1036,11 +1093,33 @@ def result_followup(request: dict, progress: Callable[..., None] | None = None) 
     history = validate_messages(incoming)
     if state.get("history"):
         history = [*state["history"], history[-1]]
-    start = state.get("evidence_start", 0)
+    start = max(state.get("evidence_start", 0), state.get("context_start", 0))
     model_history = history[start:]
     evidence = dict(digest)
     if state.get("research"):
         evidence["research"] = state["research"]
+    if state.get("memory"):
+        evidence["research_memory"] = research_state.context(state["memory"])
+    if request.get("recompute"):
+        item = next(
+            (
+                i
+                for i in state.get("memory", {}).get("items", [])
+                if i["id"] == request["recompute"] and i["status"] == "stale" and i["request"]
+            ),
+            None,
+        )
+        if not item:
+            raise PlanError("没有可重新核算的记录。")
+        query = research_ops.AnalysisRequest.model_validate(item["request"])
+        result = research_ops.analyze(digest, query)
+        record = {
+            "text": research_report.render(result),
+            "model": "local",
+            "research_results": [result.model_dump()],
+        }
+        updated = local_results.save_followup(digest, history, record, expected=expected)
+        return {"analysis": record, **_memory_view(updated)}
     refreshed = bool(start and len(model_history) == 1)
     api_key = explain.read_api_key()
     if not api_key:
@@ -1083,12 +1162,16 @@ def result_followup(request: dict, progress: Callable[..., None] | None = None) 
         record = explain.analyze_discussion(
             evidence, model_history, settings, api_key, refreshed=refreshed, retrieval=retrieval
         )
+    if state:
+        _check_current(target, expected)
     saved = _save_explanation(evidence, record)
     if state:
-        local_results.save_followup(digest, history, record, str(saved))
+        state = local_results.save_followup(
+            digest, history, record, str(saved), expected=expected
+        )
     if progress is not None:
         progress({"phase": "done", "saved": str(saved)})
-    return {"analysis": record, "saved": str(saved)}
+    return {"analysis": record, "saved": str(saved), **_memory_view(state)}
 
 
 def result_open(request: dict, progress: Callable[..., None] | None = None) -> dict:
@@ -1108,18 +1191,16 @@ def result_open(request: dict, progress: Callable[..., None] | None = None) -> d
         state = local_results.load_discussion(target)
         if state is not None:
             return {"state": state}
+    expected = _revision(target)
     found = local_results.local_digest(target)
     if found is None:
         return {"remote_required": True}
     digest, paths = found
     if progress is not None:
         progress({"phase": "digest", "digest": digest})
-    result = _explain_digest(digest, progress)
-    result["local_paths"] = [str(path) for path in paths]
-    if result.get("analysis") is not None:
-        local_results.save_initial(
-            digest, result["analysis"], result.get("saved"), [str(path) for path in paths]
-        )
+    local_paths = [str(path) for path in paths]
+    result = _explain_digest(digest, progress, local_paths, expected)
+    result["local_paths"] = local_paths
     return result
 
 
@@ -1476,8 +1557,15 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
         if action == "agentPlan":
             return agent_plan(request, progress)
         if action == "resultContext":
+            updated = local_results.save_research(
+                request["target"],
+                request["research"],
+                expected=request.get("revision"),
+                change=request.get("edit"),
+            )
             return {
-                "research": local_results.save_research(request["target"], request["research"])
+                "research": updated["research"],
+                **_memory_view(updated),
             }
         if action == "resultFollowup":
             return result_followup(request, progress)
@@ -1487,15 +1575,18 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
             action in {"batchExplain", "jobExplain", "resultRefresh"}
             and "passphrase" not in request
         ):
+            expected = _revision(
+                {"kind": "job" if action == "jobExplain" else "batch", "id": request["id"]}
+            )
             digest_data = _panel_digest(
                 "job" if action == "jobExplain" else "batch", request["id"]
             )
             if progress:
                 progress({"phase": "digest", "digest": digest_data})
             if action == "resultRefresh":
-                local_results.replace_digest(digest_data)
-                return {"digest": digest_data}
-            return _explain_digest(digest_data, progress)
+                refreshed_state = local_results.replace_digest(digest_data, expected=expected)
+                return {"digest": digest_data, **_memory_view(refreshed_state)}
+            return _explain_digest(digest_data, progress, expected=expected)
         origin = (resources / "controller.txt").read_text(encoding="ascii").strip()
         if not re.fullmatch(r"https://[a-zA-Z0-9.-]+\.ts\.net:8443", origin):
             raise PlanError("未配置受信任的控制端地址。")
@@ -1545,6 +1636,10 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
                 )
             return {**reply, "via": "windows-relay"} if relay else reply
         raise PlanError("不支持该操作。")
+    except log_tools.RetrievalCancelled:
+        return {"cancelled": True}
+    except local_results.Changed as exc:
+        return {"error": str(exc)}
     except PlanError as exc:
         return {"error": str(exc)}
     except explain.ExplainError as exc:
@@ -1553,7 +1648,16 @@ def handle(request: dict, resources: Path, progress: Callable[..., None] | None 
         if exc.status == 401:
             return {"error": "Operator 口令不正确，请重新输入。"}
         return {"error": f"控制端拒绝了请求（HTTP {exc.status}），请刷新并核对任务状态。"}
-    except (ValueError, KeyError, OSError, TypeError, sqlite3.Error):
+    except (ValueError, KeyError, OSError, TypeError, sqlite3.Error) as exc:
+        if isinstance(exc, (OSError, sqlite3.Error)) and action in {
+            "resultOpen",
+            "resultFollowup",
+            "resultContext",
+            "resultRefresh",
+            "batchExplain",
+            "jobExplain",
+        }:
+            return {"error": "读取或保存失败，本次更改未确认。请重新打开讨论核对。"}
         if action == "batchSubmit":
             return {"error": "未收到可靠回执。请核对队列，原样重试将沿用同一批次 ID。"}
         if action == "submit":

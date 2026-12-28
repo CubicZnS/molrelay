@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import tempfile
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from . import explain
+from . import research_state as rs
 from .discussion import ResearchContext
 
 INDEX_VERSION = 1
@@ -226,6 +230,60 @@ def _discussion_path(target: dict) -> Path:
     return _discussions_dir() / f"{kind}-{target_id}.json"
 
 
+class Changed(ValueError):
+    """An older request cannot publish into a newer discussion."""
+
+
+def memory_path(target: dict, revision: str) -> Path:
+    if not revision or any(c not in "0123456789abcdef" for c in revision):
+        raise ValueError("Invalid memory revision")
+    return _root() / "research-state" / _discussion_path(target).stem / (revision + ".json")
+
+
+def _commit(
+    state: dict, expected: str | None, record: dict | None = None, change: dict | None = None
+) -> dict:
+    target = state["target"]
+    path = _discussion_path(target)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Each bridge is a separate process. Use a per-target SQLite writer lock,
+    # including on Windows where flock is unavailable.
+    with closing(sqlite3.connect(path.with_suffix(".lock.sqlite"))) as lock:
+        lock.execute("BEGIN IMMEDIATE")
+        prior = load_discussion(target)
+        current = prior or {}
+        if current.get("revision", "") != expected:
+            raise Changed("讨论已更新，未保存过期请求。请重新打开讨论。")
+        if current.get("memory_warning") or (not prior and path.exists()):
+            raise Changed("研究记录无法读取，已保留原文件。")
+        m = rs.Memory.model_validate(current.get("memory", {"target": target}))
+        rs.refresh(m, state["digest"])
+        rs.sync_notes(m, state.get("research", {}))
+        if change:
+            rs.edit(m, rs.Edit.model_validate(change))
+        if record:
+            rs.apply_record(m, state["digest"], record)
+        revision = uuid4().hex
+        side = memory_path(target, revision)
+        state["revision"] = revision
+        state.pop("memory", None)
+        payload = m.model_dump()
+        _write_json(side, payload)
+        try:
+            _write_json(path, state)
+        except (OSError, ValueError):
+            side.unlink(missing_ok=True)
+            raise
+        state["memory"] = payload
+        # A reader racing cleanup retries against the new pointer.
+        if expected:
+            try:
+                memory_path(target, expected).unlink(missing_ok=True)
+            except OSError:
+                pass
+        return state
+
+
 def load_discussion(target: dict) -> dict | None:
     try:
         path = _discussion_path(target)
@@ -236,22 +294,51 @@ def load_discussion(target: dict) -> dict | None:
         return None
     if not isinstance(value.get("digest"), dict) or not isinstance(value.get("history"), list):
         return None
+    if value.get("target") != target:
+        return None
+    revision = value.setdefault("revision", "")
+    m = rs.Memory(target=target)
+    try:
+        side = memory_path(target, revision) if revision else None
+        if side and side.exists():
+            m = rs.Memory.model_validate_json(side.read_bytes())
+            if "version" not in m.model_fields_set or m.target != target:
+                raise ValueError("Wrong target")
+        else:
+            if side and (_read_json(path) or {}).get("revision") != revision:
+                return load_discussion(target)
+            rs.sync_notes(m, value.get("research", {}))
+    except (OSError, ValueError, TypeError):
+        value["memory_warning"] = "研究记录损坏或版本不兼容，当前只读。"
+        m = rs.Memory(target=target)
+    value["memory"] = m.model_dump()
     return value
 
 
-def save_research(target: dict, notes: dict) -> dict:
-    """Edit the notes of an existing discussion without touching its measurements."""
+def save_research(
+    target: dict, notes: dict, *, expected: str | None = None, change: dict | None = None
+) -> dict:
     state = load_discussion(target)
-    if state is None or state.get("target") != target:
+    if not state:
         raise ValueError("Discussion not found")
-    state["research"] = ResearchContext.model_validate(notes).model_dump()
+    validated = ResearchContext.model_validate(notes).model_dump()
+    if (
+        change
+        or validated != ResearchContext.model_validate(state.get("research", {})).model_dump()
+    ):
+        state["context_start"] = len(state["history"])
+    state["research"] = validated
     state["updated"] = int(time.time())
-    _write_json(_discussion_path(target), state)
-    return state["research"]
+    return _commit(state, state["revision"] if expected is None else expected, change=change)
 
 
 def save_initial(
-    digest: dict, record: dict, saved: str | None = None, local_paths: list[str] | None = None
+    digest: dict,
+    record: dict,
+    saved: str | None = None,
+    local_paths: list[str] | None = None,
+    *,
+    expected: str | None = None,
 ) -> dict:
     target = _target_of(digest)
     previous = load_discussion(target) or {}
@@ -269,14 +356,12 @@ def save_initial(
         "history": [{"role": "assistant", "content": str(record.get("text") or "")}],
         "turns": [],
     }
-    try:
-        _write_json(_discussion_path(target), state)
-    except (OSError, ValueError):
-        pass
-    return state
+    return _commit(
+        state, previous.get("revision", "") if expected is None else expected, record
+    )
 
 
-def replace_digest(digest: dict) -> dict | None:
+def replace_digest(digest: dict, *, expected: str | None = None) -> dict | None:
     """Replace the saved evidence with a newer snapshot from the controller."""
     target = _target_of(digest)
     state = load_discussion(target)
@@ -287,16 +372,17 @@ def replace_digest(digest: dict) -> dict | None:
         state["evidence_start"] = len(state["history"])
     state["digest"] = digest
     state["updated"] = int(time.time())
-    try:
-        _write_json(_discussion_path(target), state)
-    except (OSError, ValueError):
-        return None
-    return state
+    return _commit(state, state["revision"] if expected is None else expected)
 
 
 def save_followup(
-    digest: dict, history: list[dict], record: dict, saved: str | None = None
-) -> dict | None:
+    digest: dict,
+    history: list[dict],
+    record: dict,
+    saved: str | None = None,
+    *,
+    expected: str | None = None,
+) -> dict:
     """Append one successful follow-up to the stored conversation."""
     target = _target_of(digest)
     state = load_discussion(target) or save_initial(
@@ -329,8 +415,4 @@ def save_followup(
     ]
     state["digest"] = digest
     state["updated"] = int(time.time())
-    try:
-        _write_json(_discussion_path(target), state)
-    except (OSError, ValueError):
-        pass
-    return state
+    return _commit(state, state["revision"] if expected is None else expected, record)
