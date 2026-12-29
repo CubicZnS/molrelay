@@ -390,6 +390,36 @@ function appendThinking(parent, message, className, activity) {
 }
 
 // Keep the provenance of each table with its saved answer.
+function fieldReviewControl(result) {
+  const owner=insightReply;
+  const box=element("details");
+  box.append(element("summary",t("按指标复核")+" · "+result.request.operation));
+  const controls=element("div",null,"answer-controls");
+  const choices=element("select"),action=element("select");
+  choices.setAttribute("aria-label",t("样本与指标"));
+  action.setAttribute("aria-label",t("复核意见"));
+  result.dataset.decisions.forEach((use,i)=>choices.add(new Option(use.step+" · "+use.field,String(i))));
+  action.add(new Option(t("记录意见，保留原检查"),"acknowledge"));
+  action.add(new Option(t("从本用途排除"),"exclude"));
+  const reason=element("input");
+  reason.maxLength=600;
+  reason.placeholder=t("复核理由");
+  reason.setAttribute("aria-label",reason.placeholder);
+  const save=element("button",t("保存复核"),"quiet");
+  save.type="button";
+  save.onclick=()=>{
+    if (operation || owner!==insightReply) return;
+    if (researchDirty) return inspectResearch("#researchNotes");
+    const use=result.dataset.decisions[Number(choices.value)];
+    if (!reason.value.trim()) {reason.focus();return;}
+    send("resultContext",{target:insightTarget,revision:owner.revision,research:owner.research || {},
+      edit:{action:action.value,id:result.id,step:use.step,field:use.field,text:reason.value.trim()}});
+  };
+  controls.append(choices,action,reason,save);
+  box.append(controls,element("small",t("仅影响后续核算，历史结果保留。"),"turn-meta"));
+  return box;
+}
+
 function appendResearchDetails(host, analysis) {
   for (const result of analysis?.research_results || []) {
     const data = result.dataset;
@@ -408,6 +438,14 @@ function appendResearchDetails(host, analysis) {
         details.append(line);
       }
     }
+    for (const [key,reason] of Object.entries(data.exclusions || {}))
+      details.append(element("p",key+" · "+t("排除")+" · "+reason,"turn-meta"));
+    for (const use of data.decisions || []) {
+      if (use.status==="usable" && !use.review_id) continue;
+      details.append(element("p",[use.step,use.field,use.reason,...use.issues].join(" · "),"turn-meta"));
+    }
+    if (data.decisions?.length && result.question?.version==="question-v1")
+      details.append(fieldReviewControl(result));
     for (const [key, fields] of Object.entries(data.missing_fields)) {
       details.append(element("p", key + " · " + t("缺少字段") + " · " + fields.join(", "), "turn-meta"));
     }

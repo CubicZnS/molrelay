@@ -10,6 +10,8 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from .contracts import Strict
+from .research_quality import UseDecision, assess_use
+from .research_question import Design, QuestionPlan, bind_question
 
 CONDITION_FIELDS = (
     "task",
@@ -118,6 +120,7 @@ class AnalysisRequest(Contract):
         "leave_one_out",
     ]
     field: Metric
+    design: Design | None = None
     x_field: Metric | None = None
     scope: list[Key] | None = Field(default=None, min_length=1, max_length=100)
     task: Key | None = None
@@ -173,6 +176,7 @@ class Dataset(Contract):
     exclusions: dict[str, str]
     unexpected: list[str]
     missing_fields: dict[str, list[str]]
+    decisions: list[UseDecision] = Field(default_factory=list)
 
 
 def fingerprint(obj: object) -> str:
@@ -246,7 +250,14 @@ def convert(value: float, source: str, unit: str) -> float:
     return result
 
 
-def select_dataset(snapshot: EvidenceSnapshot, request: AnalysisRequest) -> Dataset:
+def select_dataset(
+    snapshot: EvidenceSnapshot, request: AnalysisRequest, plan: QuestionPlan | None = None
+) -> Dataset:
+    plan = plan or bind_question({}, request, snapshot=snapshot)
+    decisions = assess_use(snapshot, plan)
+    denied = {
+        item.step: item.reason for item in decisions if item.status in ("blocked", "unknown")
+    }
     records = snapshot.records
     universe = set(snapshot.expected_ids if snapshot.expected_ids is not None else records)
     keys = set(request.scope) if request.scope else universe
@@ -264,7 +275,7 @@ def select_dataset(snapshot: EvidenceSnapshot, request: AnalysisRequest) -> Data
     if request.group_by == "condition":
         # Shared dimensions cannot distinguish groups. Keep only varying
         # dimensions in labels, including explicit sample condition IDs.
-        candidates = [records[k] for k in keys if k in records]
+        candidates = [records[k] for k in plan.scope if k in records and k not in denied]
         coordinates = [
             field
             for field in (*CONDITION_FIELDS, "condition")
@@ -289,8 +300,8 @@ def select_dataset(snapshot: EvidenceSnapshot, request: AnalysisRequest) -> Data
             missing[k] = fields
         elif request.task and not s.get("task"):
             missing[k] = ["task"]
-        elif s.get("scientific_status", "normal" if "state" not in s else None) != "normal":
-            excluded[k] = "质量未通过或待复核"
+        elif k in denied:
+            excluded[k] = denied[k]
         elif request.group_by and request.group_by not in s and request.group_by != "condition":
             missing[k] = [request.group_by]
         else:
@@ -313,6 +324,11 @@ def select_dataset(snapshot: EvidenceSnapshot, request: AnalysisRequest) -> Data
                 excluded[k] = "单位不兼容或换算溢出"
                 continue
             group = "合计"
+            if request.design and request.design.strata:
+                group = " · ".join(
+                    f"{f}={json.dumps(s.get(f), ensure_ascii=False)}"
+                    for f in request.design.strata
+                )
             if request.group_by == "condition":
                 if not any(k in s for k in CONDITION_FIELDS) and "condition" not in s:
                     missing[k] = ["condition"]
@@ -344,6 +360,7 @@ def select_dataset(snapshot: EvidenceSnapshot, request: AnalysisRequest) -> Data
         included_ids=[r.key for r in rows],
         missing_ids=list(missing),
         missing_fields=missing,
+        decisions=decisions,
         exclusions=excluded,
         unexpected=sorted(set(records) - universe),
     )

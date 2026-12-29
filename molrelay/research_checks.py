@@ -26,6 +26,16 @@ def check_request(dataset: Dataset, request: AnalysisRequest) -> list[CheckResul
                 evidence_refs=d.included_ids,
             )
         )
+    limited = [v for v in d.decisions if v.status == "limited" and v.step in d.included_ids]
+    if limited:
+        checks.append(
+            CheckResult(
+                rule_id="limited",
+                outcome="warn",
+                reason="有限使用：" + "、".join(dict.fromkeys(v.reason for v in limited)),
+                evidence_refs=list(dict.fromkeys(v.step for v in limited)),
+            )
+        )
     unit_errors = [k for k, v in d.exclusions.items() if v == "单位不兼容或换算溢出"]
     if unit_errors:
         checks.append(

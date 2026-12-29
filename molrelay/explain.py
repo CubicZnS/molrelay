@@ -945,6 +945,10 @@ def _answer(
     results = audit.get("research_results", [])
     options = {"endpoint": settings["endpoint"], "model": settings["model"], "api_key": api_key}
     guidance = guidance or {}
+    gaps = [part for part in audit.get("questions", []) if part.get("status") == "unbound"]
+    gap_text = "\n".join(
+        f"{i['operation']} · {i['field']} 未能绑定。" + i.get("clarify", "") for i in gaps
+    )
     conflicts = guidance.get("conflicts", [])
     lead = discussion.conflict_notice(conflicts)
     tail = discussion.next_step_text(guidance.get("next_steps", []))
@@ -969,11 +973,15 @@ def _answer(
             and research_report.QUANTITATIVE.search(messages[-1]["content"])
         ):
             local = "本轮没有取得可核验的计算结果，暂不报告统计值或名次。请明确要比较的指标和样本范围。"
+        if gap_text:
+            local = (local or "") + "\n" + gap_text
         if local:
             publication["mode"] = (
                 "restricted" if conflicts or not guidance.get("observation") else "observation"
             )
-            text = "\n\n".join(part for part in (lead, local, tail) if part)
+            text = "\n\n".join(
+                part for part in (lead, audit.get("overview_text"), local, tail) if part
+            )
             if on_delta:
                 on_delta("text", text)
             return {"model": "local", "text": text}
@@ -1023,7 +1031,11 @@ def _answer(
         research_report.render(AnalysisResult.model_validate(r), claim.get("plot"))
         for r in results
     ]
-    text = "\n\n".join(part for part in (lead, "\n\n".join(blocks), tail) if part)
+    text = "\n\n".join(
+        part
+        for part in (lead, audit.get("overview_text"), "\n\n".join(blocks), gap_text, tail)
+        if part
+    )
     response = {**response, "text": text, "reasoning_text": ""}
     if on_delta:
         on_delta("text", response["text"])

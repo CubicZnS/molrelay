@@ -67,6 +67,14 @@ def render(r: AnalysisResult, plot: str | None = None) -> str:
         filters.append(q.task)
     if q.scope:
         filters.append("指定子集")
+    if q.design:
+        for name, fields in [
+            ("研究因素", q.design.factors),
+            ("控制", q.design.controls),
+            ("分层", q.design.strata),
+        ]:
+            if fields:
+                filters.append(name + " " + "、".join(fields))
     if q.group_by:
         label = {
             "solvent": "溶剂",
@@ -91,6 +99,10 @@ def render(r: AnalysisResult, plot: str | None = None) -> str:
             ]
         ),
     ]
+    if d.expected_ids is None:
+        lines.append(
+            f"已见 {len(d.included_ids) + len(d.missing_ids) + len(d.exclusions)} 条范围内记录，缺少可核验的完整清单。"
+        )
     if d.missing_ids:
         lines.append("缺失：" + "、".join(d.missing_ids))
     if d.exclusions:
@@ -101,7 +113,7 @@ def render(r: AnalysisResult, plot: str | None = None) -> str:
         lines.append((c.applies_to + " · " if q.group_by else "") + c.reason)
     by_key = {row.key: row for row in d.rows}
     for result in r.values:
-        if q.group_by:
+        if q.group_by or (q.design and q.design.strata):
             lines.append(f"### {result['group']} · n = {result['n']}")
         stats = []
         for name, label in NAMES.items():
@@ -153,4 +165,45 @@ def render(r: AnalysisResult, plot: str | None = None) -> str:
         ):
             body += f"\n[[plot:{series_plot}:{3 if q.x_field else 2}]]"
         lines.append(body)
+    return "\n\n".join(lines)
+
+
+def overview(digest: dict, results: list[dict]) -> str:
+    """Report observed design and coverage separately from expected membership."""
+    from collections import Counter
+
+    scopes = [r["question"]["scope"] for r in results if r.get("question")]
+    included = {key for scope in scopes for key in scope}
+    rows = [r for r in digest.get("steps", []) if not scopes or r["key"] in included]
+    lines = []
+    goal = (digest.get("research") or {}).get("goal") or (digest.get("batch") or {}).get(
+        "label"
+    )
+    if goal:
+        lines.append("研究背景（记录）· " + " ".join(str(goal).split())[:300])
+    counts = Counter(s.get("task") or "未分类" for s in rows)
+    lines.append(
+        f"当前分析范围已见 {len(rows)} 条记录，"
+        + "、".join(f"{k} {v} 条" for k, v in counts.items())
+        + "。"
+    )
+    for field, label in (("method", "方法"), ("basis", "基组")):
+        levels = sorted({str(s[field]) for s in rows if s.get(field)})
+        if levels:
+            lines.append(label + "（已记录）· " + "、".join(levels))
+    roles = set()
+    for result in results:
+        plan = result.get("question")
+        if plan:
+            for key in (
+                plan["design"]["factors"]
+                + plan["design"]["controls"]
+                + plan["design"]["strata"]
+            ):
+                if key not in roles:
+                    observed = {
+                        str(s[key]) for s in rows if s["key"] in plan["scope"] and key in s
+                    }
+                    lines.append(f"{key} · 当前范围记录了 {len(observed)} 个水平")
+                    roles.add(key)
     return "\n\n".join(lines)

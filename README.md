@@ -1,6 +1,15 @@
 # MolRelay
 
-## Result discussions (panel build 87)
+## Result discussions (panel build 89)
+
+A research request can specify varying factors, fixed controls, strata and
+sample identifiers. Mixed controls prevent pooling within a group. Separate
+questions can return checked results alongside unresolved requests.
+Open 核算依据 → 按指标复核 to record a reason for acknowledging or excluding
+one measurement for one operation. Recalculate after review. Changes to the
+underlying evidence invalidate the review. Original quality flags remain
+visible. Without a verified roster, observed counts do not imply completeness.
+See [the synthetic evaluation](docs/Research-Agent-Evaluation.md).
 
 Research discussions record a publication mode for each new model-path
 answer. Exact roster counts and supported single-sample readings run locally.

@@ -55,7 +55,10 @@ def prerequisites(steps: list[dict], fields: set[str]) -> list[tuple[str, str]]:
         problems.append(("dependency", "上游几何来源未核实，请对照两步摘要"))
     if any(
         s.get("termination") not in (None, "normal")
-        or s.get("analysis_status") not in (None, "normal")
+        or (
+            s.get("analysis_status") not in (None, "normal")
+            and not all(independent_log_field(s, f) for f in fields)
+        )
         for s in steps
     ):
         problems.append(("termination", "终止或分析状态异常，请核对最后一段日志"))
@@ -76,3 +79,23 @@ def prerequisites(steps: list[dict], fields: set[str]) -> list[tuple[str, str]]:
         ):
             problems.append(("stationary", "频率或终止状态未满足目标驻点要求，请复核振动模式"))
     return problems
+
+
+def independent_log_field(step: dict, field: str) -> bool:
+    """Recognize the exact electronic-only downgrade recorded by electronic.apply_to_result."""
+    from .research_data import CONDITION_FIELDS, UNITS
+
+    issues = step.get("issues") or []
+    electronic = (step.get("electronic") or {}).get("issues") or []
+    return bool(
+        step.get("scientific_status") == "review"
+        and step.get("termination") == "normal"
+        and step.get("analysis_status") in ("normal", "review")
+        and (field in UNITS or field in CONDITION_FIELDS or field == "key")
+        and field != "delta_g_kj_mol"
+        and 0 < len(issues) < 20
+        and len(electronic) < 20
+        and not step.get("quality_issues")
+        and not step.get("input_conflicts")
+        and set(issues) == {"电子结构 · " + str(i) for i in electronic}
+    )

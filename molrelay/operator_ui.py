@@ -937,6 +937,7 @@ def _explain_digest(
     evidence = digest
     if previous:
         m = research_state.Memory.model_validate(previous["memory"])
+        research_state.bind_reviews(m, digest)
         research_state.refresh(m, digest)
         evidence = {
             **digest,

@@ -257,10 +257,14 @@ def _commit(
         if current.get("memory_warning") or (not prior and path.exists()):
             raise Changed("研究记录无法读取，已保留原文件。")
         m = rs.Memory.model_validate(current.get("memory", {"target": target}))
-        rs.refresh(m, state["digest"])
-        rs.sync_notes(m, state.get("research", {}))
+        if change and change.get("action") in ("exclude", "acknowledge"):
+            rs.record_review(m, state, rs.FieldEdit.model_validate(change))
+            change = None
         if change:
             rs.edit(m, rs.Edit.model_validate(change))
+        rs.bind_reviews(m, state["digest"])
+        rs.refresh(m, state["digest"])
+        rs.sync_notes(m, state.get("research", {}))
         if record:
             rs.apply_record(m, state["digest"], record)
         revision = uuid4().hex
@@ -282,6 +286,64 @@ def _commit(
             except OSError:
                 pass
         return state
+
+
+def restore_manifest(digest: dict, target: dict) -> dict:
+    """Recover declared membership without inferring a denominator from observed rows."""
+    if (
+        target["kind"] != "batch"
+        or digest.get("expected_ids") is not None
+        or digest.get("batch", {}).get("id") != target["id"]
+    ):
+        return digest
+    entry = load_index()["batches"].get(target["id"])
+    if not isinstance(entry, dict):
+        return digest
+    view = entry.get("view")
+    if not isinstance(view, dict) or view.get("id") != target["id"]:
+        return digest
+    manifest = view.get("steps", [])
+    rows = digest.get("steps", [])
+    if (
+        not isinstance(manifest, list)
+        or not isinstance(rows, list)
+        or not manifest
+        or not rows
+        or any(
+            not isinstance(s, dict) or not isinstance(s.get("key"), str) or not s["key"]
+            for s in [*manifest, *rows]
+        )
+    ):
+        return digest
+    by_key = {s["key"]: s for s in manifest}
+    if len(by_key) != len(manifest) or len({s["key"] for s in rows}) != len(rows):
+        return digest
+    ids = view.get("expected_ids", list(by_key))
+    if (
+        not isinstance(ids, list)
+        or not all(isinstance(k, str) and k for k in ids)
+        or len(ids) != len(set(ids))
+        or not set(by_key) <= set(ids)
+    ):
+        return digest
+    adapted = []
+    for row in rows:
+        entry = by_key.get(row["key"], {})
+        if not row.get("job_id") or row["job_id"] != entry.get("job_id"):
+            return digest
+        restored = dict(row)
+        for field in ("geometry_from", "after"):
+            if field in entry:
+                if field in row and row[field] != entry[field]:
+                    return digest
+                restored[field] = entry[field]
+        adapted.append(restored)
+    return {
+        **digest,
+        "steps": adapted,
+        "expected_ids": ids,
+        "manifest_origin": "local-index",
+    }
 
 
 def load_discussion(target: dict) -> dict | None:
@@ -311,6 +373,12 @@ def load_discussion(target: dict) -> dict | None:
     except (OSError, ValueError, TypeError):
         value["memory_warning"] = "研究记录损坏或版本不兼容，当前只读。"
         m = rs.Memory(target=target)
+    adapted = restore_manifest(value["digest"], target)
+    if adapted is not value["digest"]:
+        value["digest"] = adapted
+        rs.bind_reviews(m, adapted)
+        rs.refresh(m, adapted)
+        value["context_start"] = len(value["history"])
     value["memory"] = m.model_dump()
     return value
 
@@ -409,6 +477,7 @@ def save_followup(
         "research_results": record.get("research_results", []),
         "writer_usage": record.get("writer_usage"),
         "local_fallback": record.get("local_fallback"),
+        "questions": record.get("questions", []),
         "publication": record.get("publication"),
         "conflicts": record.get("conflicts", []),
         "next_steps": record.get("next_steps", []),

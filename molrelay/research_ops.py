@@ -15,11 +15,13 @@ from .research_data import (
     fingerprint,
     select_dataset,
 )
+from .research_question import QuestionPlan, bind_question, check_group
 
 
 class AnalysisResult(Contract):
     id: str
     operation_version: int = 1
+    question: QuestionPlan | None = None
     dataset: Dataset
     request: AnalysisRequest
     values: list[dict]
@@ -81,7 +83,8 @@ def compute(rows: list[Row], d: Dataset, q: AnalysisRequest) -> dict:
 
 def analyze(digest: dict, request: AnalysisRequest) -> AnalysisResult:
     snap = build_snapshot(digest)
-    d = select_dataset(snap, request)
+    plan = bind_question(digest, request, snapshot=snap)
+    d = select_dataset(snap, request, plan)
     checks = check_request(d, request)
     values = []
     groups: dict[str, list[Row]] = {}
@@ -93,6 +96,19 @@ def analyze(digest: dict, request: AnalysisRequest) -> AnalysisResult:
         keys = [r.key for r in rows]
         steps = [snap.records[k] for k in keys]
         issues = prerequisites(steps, set(d.units))
+        design_problems = check_group(plan, steps)
+        for rule, reason in design_problems:
+            checks.append(
+                CheckResult(
+                    rule_id=rule,
+                    outcome="block",
+                    reason=reason,
+                    evidence_refs=keys,
+                    applies_to=group,
+                )
+            )
+        if design_problems:
+            continue
         if request.operation == "rank" and request.field in ("gibbs_hartree", "delta_g_kj_mol"):
             checks.append(
                 CheckResult(
@@ -155,4 +171,9 @@ def analyze(digest: dict, request: AnalysisRequest) -> AnalysisResult:
             )
         values.append({"group": group, "keys": keys, "n": len(rows), **answer})
     rid = fingerprint([d.revision, request.model_dump(), 1])[:16]
-    return AnalysisResult(id=rid, dataset=d, request=request, values=values, checks=checks)
+    if not values:
+        plan.policy = "block"
+        plan.reason = next((c.reason for c in checks if c.outcome == "block"), "无可用结果")
+    return AnalysisResult(
+        id=rid, dataset=d, request=request, values=values, checks=checks, question=plan
+    )

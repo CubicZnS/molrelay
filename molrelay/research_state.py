@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import time
 from typing import Literal
 from uuid import uuid4
 
 from pydantic import Field
 
 from .contracts import Strict
-from .research_data import AnalysisRequest, fingerprint
+from .research_data import AnalysisRequest, build_snapshot, fingerprint
 from .research_ops import AnalysisResult
+from .research_quality import review_source
 from .research_report import render
 
 
@@ -22,6 +24,14 @@ class Edit(Strict):
     id: str = Field(pattern="^[a-f0-9]{32}$")
     action: Literal["close", "dispute", "correct"]
     text: str = Field(default="", max_length=600)
+
+
+class FieldEdit(Strict):
+    id: str = Field(pattern="^[a-f0-9]{16}$")
+    step: str
+    field: str
+    action: Literal["exclude", "acknowledge"]
+    text: str = Field(min_length=1, max_length=600)
 
 
 class Item(Strict):
@@ -37,6 +47,7 @@ class Item(Strict):
     request: AnalysisRequest | None = None
     source_version: str | None = None
     note_field: str | None = None
+    field_review: dict | None = None
 
 
 class Memory(Strict):
@@ -114,6 +125,74 @@ def source_version(digest: dict, q: AnalysisRequest | None) -> str:
             ),
         ]
     )
+
+
+def record_review(m: Memory, state: dict, edit: FieldEdit) -> None:
+    """Use the saved result and current local row. Clients cannot choose a source hash."""
+    results = []
+    for record in [state["initial"], *state.get("turns", [])]:
+        results.extend(record.get("research_results", []))
+        for chart in record.get("artifacts", []):
+            results.extend(chart.get("results", {}).values())
+    saved = next((r for r in results if r["id"] == edit.id), None)
+    if not saved or not edit.text.strip():
+        raise ValueError("Unknown review target or missing reason")
+    result = AnalysisResult.model_validate(saved)
+    snap = build_snapshot(state["digest"])
+    decision = next(
+        (v for v in result.dataset.decisions if v.step == edit.step and v.field == edit.field),
+        None,
+    )
+    if (
+        not decision
+        or edit.step in snap.duplicate_ids
+        or result.dataset.target != snap.target
+        or decision.source_version != snap.source_versions.get(edit.step)
+    ):
+        raise ValueError("Review requires a current unique source")
+    item = Item(
+        kind="review",
+        origin="user",
+        text=f"{edit.step} · {edit.field} · {decision.purpose} · " + edit.text.strip(),
+        result_id=edit.id,
+    )
+    row = snap.records[edit.step]
+    meta = {
+        "step": edit.step,
+        "field": edit.field,
+        "purpose": decision.purpose,
+        "source": review_source(row),
+        "action": edit.action,
+        "id": item.id,
+        "created": int(time.time()),
+    }
+    for prior in m.items:
+        if (
+            prior.field_review
+            and prior.status == "open"
+            and all(prior.field_review[k] == meta[k] for k in ("step", "field", "purpose"))
+        ):
+            prior.status = "superseded"
+            item.supersedes = prior.id
+    item.field_review = meta
+    m.items.append(item)
+
+
+def bind_reviews(m: Memory, digest: dict) -> None:
+    """Materialize active annotations only from local memory, never model or client fields."""
+    rows = digest.get("steps", [])
+    for row in rows:
+        row.pop("field_reviews", None)
+    for item in m.items:
+        meta = item.field_review
+        if not meta or item.status != "open":
+            continue
+        matches = [row for row in rows if row["key"] == meta["step"]]
+        if len(matches) != 1 or review_source(matches[0]) != meta["source"]:
+            item.status = "stale"
+            item.reason = "复核依据已变化"
+        else:
+            matches[0].setdefault("field_reviews", []).append(meta)
 
 
 def refresh(m: Memory, digest: dict) -> None:

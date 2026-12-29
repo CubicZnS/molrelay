@@ -619,3 +619,26 @@ stream. Checked reports admit only ordered result references and an optional
 plot. Suggestions carry a validated read-only tool request or identify a
 manual review. Duplicate identifiers cannot resolve a file. Saved publication
 metadata is additive and older transcripts remain readable.
+
+## M7 research scope and measurement eligibility
+
+The optional AnalysisRequest.design binds factors, controls, strata,
+independent_id and pair_key to observed fields. A question-v1 plan references
+the target, evidence revision, operation, response, optional predictor, scope,
+required fields and role origins. Explicit selections narrow the denominator.
+Check controls and identifier uniqueness inside each stratum before computing.
+A pair key guards identity and does not implement a paired estimator.
+analyze_questions handles up to six proposals independently. Preserve valid
+results and identify unresolved requests with at most one clarification.
+
+quality-v1 decisions attach to record, field and use. Follow declared field
+dependencies and source issues, including grouping and control inputs. Allow
+limited use only with evidence of independence. Unknown dependencies, conflicting
+sources or incompatible units cannot be cleared by acknowledging a warning.
+Adapter rules stay separate from the generic dependency traversal.
+
+Field reviews persist locally with the result, observation, operation, field,
+reason, time and source revision. Rebind against current evidence before
+analysis and recalculation. Historical output remains available for inspection.
+Legacy roster recovery is read-only and requires matching target and membership.
+Keep missing denominators unknown. No controller or worker migration is needed.

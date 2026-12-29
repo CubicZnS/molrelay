@@ -209,3 +209,38 @@ Local verification passed 284 tests. An additional 24 offline checks covered
 the six conflict fixtures in both languages, each with and without streaming.
 All 24 took the restricted path without a writer call. This measures the
 publication boundary on known conflicts only.
+
+## M7 synthetic transfer replay
+
+Run `PYTHONPATH=. python tests/test_research_transfer.py` from the repository
+root. Each row prints variant, passing families, tool calls and evidence bytes.
+The six families share a four-record mean calculation. Each varies the field,
+factor and unit. Variants cover complete, missing, review conflict, stratified,
+fixed-control and revised observations. The oracle checks membership, expected
+IDs, exclusions, missing IDs, values, blocks and source identity.
+
+| Backend | Cases passed | False allows | False refusals | Calls | Evidence bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| d0b7b64 with legacy arguments | 30/36 | 6 | 0 | 36 | 0 |
+| M7 | 36/36 | 0 | 0 | 36 | 0 |
+
+For the legacy comparison, export the molrelay directory from d0b7b64 to
+an isolated directory, copy the transfer test and fixture with their relative
+paths and insert `args.pop("design", None)` before the return in case().
+Run the same command there. The old schema rejects both design variants
+if passed unchanged (24/36). Using its native arguments exposes pooling
+across fixed controls in all six families. M7 blocks these while allowing
+the corresponding varying-factor requests.
+
+One local run took about 15 ms before and 19 ms after across the matrix.
+Both planner and writer are scripted. Token usage is unknown. This checks
+execution semantics, not live intent recognition, provider latency or domain
+expertise. No live research data or physical worker was used.
+
+Additional regression tests cover reordered and renamed observations,
+unit conversion, scope denominators, faulty sibling requests, independent
+and shared faults, review expiration and legacy manifests. Review findings
+led to checking grouping inputs, blocking conflicting raw comparisons,
+validating roster membership, scoping overview text and isolating malformed
+requests. Packaged HTML was exercised with synthetic settings and a simulated
+WebKit message channel for review, reopen, invalidation and recalculation.

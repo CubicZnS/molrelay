@@ -183,7 +183,10 @@ def update(state: dict, cmd: Command) -> tuple[dict, dict | None]:
         digest = state["digest"]
         if source_version(digest, result.request) != chart["sources"][result.id]:
             raise ValueError("Stale data")
-        result = analyze(digest, cmd.analysis)
+        query = cmd.analysis
+        if result.request.design and query.design != result.request.design:
+            raise ValueError("A display editor cannot discard bound roles")
+        result = analyze(digest, query)
         if not result.values:
             raise ValueError("No permitted analysis")
         saved = result.model_dump()

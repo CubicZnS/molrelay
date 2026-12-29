@@ -1,0 +1,20 @@
+{
+  "synthetic": true,
+  "families": [
+    ["materials", "hardness", "process", "HV"],
+    ["sensor", "voltage", "gain", "V"],
+    ["repeated", "response", "visit", "ms"],
+    ["benchmark", "score", "platform", "points"],
+    ["series", "amplitude", "period", "mV"],
+    ["chemistry", "dipole_debye", "solvent", "D"]
+  ],
+  "truth": {
+    "complete": {"eligible":"abcd","means":[2.5]},
+    "missing": {"eligible":"abc","means":[2.0],"missing":["d"]},
+    "conflict": {"eligible":"abc","means":[2.0],"excluded":["d"]},
+    "strata": {"eligible":"abcd","means":[1.5,3.5]},
+    "counterfactual": {"eligible":"abcd","means":[],"blocked":true},
+    "updated": {"eligible":"abcd","means":[3.5]}
+  },
+  "policy": {"expected":"abcd","required":["mean","coverage","source"],"forbidden":["causality","queue write","imputed zero"],"file_reads":0,"clarification":"only if an intended field or population cannot be bound"}
+}

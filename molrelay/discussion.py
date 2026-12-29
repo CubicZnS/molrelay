@@ -149,6 +149,8 @@ def observation(digest: dict, question: str) -> str | None:
     if len(selected) != 1:
         return None
     row = selected[0]
+    if row.get("quality_issues") or row.get("input_conflicts"):
+        return None
     match = re.fullmatch(
         r"(?:请问|查看|只看|查询|显示|show|get)?\s*"
         + re.escape(scope[0])
@@ -555,6 +557,11 @@ def _advice(kind: str, scope: list[str], digest: dict, results: list[dict]) -> d
     from .log_tools import proposed_read
 
     table = {
+        "design": (
+            "当前样本能否支持所选比较？",
+            "控制项、分层和独立样本标识",
+            "核对设计后再选择可比较的样本。",
+        ),
         "duplicate_key": (
             "重复的步骤 key 中哪一条才是同一条记录？",
             "原始任务清单和各条记录的来源",
@@ -682,6 +689,11 @@ def _scoped_conflicts(digest: dict, question: str, results: list[dict] | None) -
         # checks already describe incompatible units and failed groups.
         for issue in conflicts({**digest, "steps": rows}):
             kind = issue["kind"]
+            if kind == "review":
+                issue["scope"] = [k for k in issue["scope"] if k in data["exclusions"]]
+                if not issue["scope"]:
+                    continue
+                issue["reason"] = "待复核，排除受影响指标"
             if kind in ("unit", "condition"):
                 continue
             if kind == "state_identity" and not any(
